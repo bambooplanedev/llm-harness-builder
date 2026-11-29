@@ -139,6 +139,17 @@ test('an mcp approval keeps the server and the command as <code> inside the ques
   expect(html).toContain('start mcp server <code>fs</code>: <code>npx server</code>?')
 })
 
+// The terminal asks through approvalPrompt, which escapes; the page must not show a command a bidi override has reordered.
+test('an approval shows format characters in the command as escapes', async () => {
+  const ask = (name: string, command: string) => renderToString(createSSRApp(Trace, { live: {}, task: 'x', events: [
+    { seq: 0, turn: 0, ts: 0, type: 'approval_required', call: { callId: 'c1', name, args: { command } } }] as HarnessEvent[] }))
+  const html = await ask('mcp:fs', 'npx server \u202e--evil \u009b2K')
+  expect(html).not.toMatch(/[\u0080-\u009f\u202e]/)
+  expect(html).toContain('npx server \\u202e--evil \\u009b2K')
+  // A command of several lines reads as it did: a newline and a tab are not escaped.
+  expect(await ask('bash', 'cat <<EOF\n\tline\nEOF')).toContain('cat &lt;&lt;EOF\n\tline\nEOF')
+})
+
 test('proxy notes render: auxiliary with model, tokens and time; compaction with its explanation', async () => {
   const html = await renderToString(createSSRApp(Trace, { live: {}, task: 'x', events: [
     { seq: 0, turn: 0, ts: 0, type: 'proxy_note', kind: 'auxiliary', model: 'claude-haiku-fixture', usage: { promptTokens: 12, completionTokens: 3 }, latencyMs: 40 },
