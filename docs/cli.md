@@ -154,7 +154,8 @@ adds counts even when a rule ignores it, save the `.gitignore` a tool cache writ
 own: `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, or a venv under a dot name (`.venv` with its
 `pyvenv.cfg`). A `node --test` check
 that finds 0 tests is a FAIL too. Before the first run `bench` shows every command it will run and
-where, and the prompt and check JSON-escaped, so a control character shows up as text, and asks
+where, with the prompt and check JSON-escaped and every control or invisible format character (a bidi
+override, a zero-width space) written as `\uXXXX`, in the folder's path as well, and asks
 once; `--yes` accepts without a terminal and prints the same commands before it saves the consent, and a change to a command or to the scripts of
 `package.json` asks again. `setup` runs once in a clone of its own, and the runs link its
 `node_modules` (without `setup`, your repo's): a run that changes its `.bin`, a package's

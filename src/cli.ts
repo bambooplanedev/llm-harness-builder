@@ -452,10 +452,9 @@ function polyglotSource(size: number, first: StartLine | undefined, report: bool
     describe: `exercises: the first ${size} of ${POLYGLOT_MAX} polyglot exercises: train ${sets.train.length}, gate ${sets.gate.length}, test ${sets.test.length}`,
     ...(!report && first && first.sha !== id ? { moved: 'the exercise set or --size changed since this evolve started' } : {}),
     async consent(yes, { proposer, mode, runs }) {
-      // Shown as showable: a URL that does not parse is kept as it is by hostOf.
-      const raw = hostOf(proposer), host = showable(raw)
+      const host = hostOf(proposer)
       // The harness's own server already gets everything the runs send; the proposer gets less.
-      if (raw === hostOf(harnessUrl)) return void console.error(`proposer: ${host}, the harness's own server`)
+      if (host === hostOf(harnessUrl)) return void console.error(`proposer: ${host}, the harness's own server`)
       const text = ["mode: evolve on polyglot — the model's own prompts run unreviewed while Evolve measures them", `proposer: ${host}`, `run limit: mode ${mode}, up to ${runs} runs`,
         'it receives how the runs failed (fixed-word signatures) and the current values of these fields, and proposes an edit to one of them', `fields: ${ALLOWED.join(', ')}`].join('\n')
       const file = path.join(stateDir(), 'consent', 'task-polyglot.evolve.json'), hash = sha256(text)
