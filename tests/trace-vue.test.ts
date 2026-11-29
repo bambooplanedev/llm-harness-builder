@@ -146,6 +146,13 @@ test('an approval shows format characters in the command as escapes', async () =
   const html = await ask('mcp:fs', 'npx server \u202e--evil \u009b2K')
   expect(html).not.toMatch(/[\u0080-\u009f\u202e]/)
   expect(html).toContain('npx server \\u202e--evil \\u009b2K')
+  // The line of an approval nobody is asked about (a bench replay) is the same text.
+  const replay = await renderToString(createSSRApp(Trace, { live: {}, task: 'x', approvable: false, events: [
+    { seq: 0, turn: 0, ts: 0, type: 'approval_required', call: { callId: 'c1', name: 'bash', args: { command: 'ls \u202e' } } }] as HarnessEvent[] }))
+  expect(replay).not.toMatch(/\u202e/)
+  expect(replay).toContain('ls \\u202e')
+  // A command that is not a string shows as JSON, as it did.
+  expect(await ask('bash', { a: 1 } as unknown as string)).toContain('&quot;a&quot;: 1')
   // A command of several lines reads as it did: a newline and a tab are not escaped.
   expect(await ask('bash', 'cat <<EOF\n\tline\nEOF')).toContain('cat &lt;&lt;EOF\n\tline\nEOF')
 })
