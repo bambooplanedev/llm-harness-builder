@@ -1,6 +1,6 @@
 // src/core/bench.ts — result shape of `bench` and the pure helpers that summarise it. No fs, no process.
 import { showable, type DoneReason, type HarnessEvent } from './events.js'
-import type { HarnessConfig } from './config.js'
+import { keyNote, type HarnessConfig } from './config.js'
 import { costCheck, tokensGate, type Cost } from './evolve-cost.js'
 import type { RunLite } from './evolve.js'
 import { groupBy, mean, permP } from './stats.js'
@@ -64,6 +64,38 @@ export type ActiveTrace = { id: string; harness: string; round: number; started:
 
 /** demo and bench pass yes: true — that approves the harness files' mcpServers, loop.untilBash and hooks.userPrompt too, not only the model's commands. The Bench page shows the same words. */
 export const autoApproves = (cmd: 'demo' | 'bench' | 'evolve') => `${cmd} approves everything without asking: the model's commands and the harness files' mcpServers, loop.untilBash and hooks.userPrompt, in fresh temp workdirs`
+
+/** A value from a file, as the consent shows it: quoted, on one line, no character a screen would act on. */
+const q = (v: unknown) => showable(JSON.stringify(v))
+
+/** What a harness runs or hands over without asking, one line each; [] when nothing. `c` has passed validateConfig, overrides applied. */
+export function unaskedLines(c: HarnessConfig): string[] {
+  const key = c.backend.apiKeyEnv
+  return [
+    ...Object.entries(c.mcpServers ?? {}).map(([name, m]) => `mcp ${q(name)}: ${q([m.command, ...m.args ?? []])} — gets this process's whole environment${key ? `, except ${q(key)}` : ''}`),
+    ...c.loop.untilBash ? [`loop.untilBash: ${q(c.loop.untilBash)}`] : [],
+    ...c.hooks?.userPrompt ? [`hooks.userPrompt: ${q([c.hooks.userPrompt.command, ...c.hooks.userPrompt.args ?? []])}`] : [],
+    ...c.tools.bashEnv?.length ? [`bash, loop.untilBash, task checks and setup get: ${q(c.tools.bashEnv)}`] : [],
+  ]
+}
+
+/** A backend that comes from a file, not from the form: the model, the kind, the address, and where the key goes. */
+export const backendLines = (c: HarnessConfig): string[] =>
+  [`model ${q(c.backend.model)}, ${q(c.backend.kind)} at ${q(c.backend.baseUrl)}`, keyNote(c.backend) ?? 'no key']
+
+/** The text a bench started from the page is accepted by: what each harness brings first, the job and its size, the approval last.
+ *  The numbers are the caller's to check: they are printed as they are. */
+export function benchConsent(job: { task: string; size?: number; n: number; timeoutS?: number }, harnesses: { name: string; config: HarnessConfig }[], backends: boolean): string {
+  const per = job.n * (job.task === 'polyglot' ? job.size ?? 1 : 1)
+  return [
+    ...harnesses.flatMap(h => {
+      const lines = [...unaskedLines(h.config), ...backends ? backendLines(h.config) : []]
+      return lines.length ? [`${q(h.name)}:`, ...lines.map(l => `  ${l}`)] : [`${q(h.name)}: nothing besides the model's commands`]
+    }),
+    `task ${q(job.task)}${job.size ? `, size ${job.size}` : ''}, ${harnesses.length} harnesses × ${per} runs = ${harnesses.length * per} runs${job.timeoutS ? `, ${job.timeoutS} s each at most` : ''}`,
+    autoApproves('bench'),
+  ].join('\n')
+}
 
 /** The tasks `bench` runs and the largest size of each (0 = no sizes), for the page: tasks.ts reads files and cannot reach the browser. A test keeps the two equal. */
 export const BENCH_TASKS: Record<string, number> = { slug: 0, pool: 10, pool2: 10, pool3: 10, sift: 12, triage: 12, judge: 12, polyglot: 47 }

@@ -13,7 +13,9 @@ Running the package with no command does the same. The page has two tabs:
   default). Names of fields stay English, as in the harness file and the CLI.
 - **Bench** shows a `bench` run, whether it is still going in another terminal or finished long ago:
   its table, the live trace of the run in flight, and **Run bench again**, which repeats it into a
-  new JSON. Press `⇄` on a run to compare it with the open one — which config knobs differ, the
+  new JSON. Before it starts, the page shows what the recorded harnesses run without asking (MCP
+  servers, `loop.untilBash`, a prompt hook, the variables in `tools.bashEnv`) and which model, address
+  and key each one uses, and starts once you tick the box under that text. Press `⇄` on a run to compare it with the open one — which config knobs differ, the
   per-turn path of both with the first divergence marked, and the time and tokens each turn cost.
 
 ![The Bench tab on the example bench shipped with the package: two harnesses on one task, and a passing run compared with a failing one](screenshot.png)

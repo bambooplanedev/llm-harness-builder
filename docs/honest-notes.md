@@ -64,6 +64,9 @@ Limits of [llm-harness-builder](../README.md) and of what its [findings](finding
   read the line (with `bench`, with its preflight); in `run` without `--yes` a question about an
   MCP server, `loop.untilBash` or `hooks.userPrompt` can come first. In the UI, opening a keyed harness or a bench run
   sends nothing until you press ↻ or Run.
+- The page's question before **Run bench again** guards against a file that came from somewhere and
+  sits still: it shows what that file would run and where your key would go. It does not guard
+  against a command that is running as you: that one can change the file after you read the text.
 - The prompt hook's output goes to the model ahead of the task, as the user's own words: the model
   cannot tell it from what you typed. A hook that builds it from text in a repository you did not
   write lets that text steer the model. In `bench --tasks` and `evolve` the model's `bash` is

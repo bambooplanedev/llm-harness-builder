@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
-import { api, type ActiveTrace, type AnalysisCells, type BenchFile, type BenchHarness, type BenchResult, type BenchRun, type HarnessConfig, type HarnessEvent } from './api'
+import { api, type BenchConsent, type ActiveTrace, type AnalysisCells, type BenchFile, type BenchHarness, type BenchResult, type BenchRun, type HarnessConfig, type HarnessEvent } from './api'
 import { cellsLine } from '../../src/core/analyze'
 import { formatTable, wideCells, WIDE_HEAD, pCells, P_HEAD, rowNames, benchModels, median, mmss, wilson, benchTotal, runTitle, BENCH_TASKS, defaultSize } from '../../src/core/bench'
 import Trace from './Trace.vue'
@@ -82,17 +82,24 @@ const reasonTone = (r: string) => r === 'final' ? 'ok' : r.endsWith('error') ? '
 const hasPeak = computed(() => runs.value.some(r => r.peakTokens !== undefined))
 const peak = (h: BenchHarness) => Math.max(0, ...h.runs.map(r => r.peakTokens ?? 0)) || undefined
 const starting = ref(false)
-async function again() {
-  if (!confirm(`${t('bench.againConfirm')}\n\n${t('bench.autoApproves')}.`)) return
-  await start(() => api.benchAgain(file.value))
-}
+const again = () => start(accept => api.benchAgain(file.value, accept))
+/** The server's question before a start: what the harness files run without asking. Shown as it came — the yes is given to this text. */
+type Call = (accept?: string) => Promise<{ file: string } | BenchConsent>
+const pending = ref<{ call: Call; text: string; hash: string; changed: boolean; done?: () => void }>()
+const accepted = ref(false)
 /** The bench JSON this server started, while it runs (from every tick, so a reload keeps it): Stop bench shows for it. */
 const own = ref('')
 const stopping = ref(false)
-async function start(call: () => Promise<{ file: string }>) {
+async function start(call: Call, accept?: string, done?: () => void) {
   starting.value = true; error.value = ''
-  try { const f = (await call()).file; own.value = f; openFile(f); return true }
-  catch (e) { error.value = (e as Error).message; return false }
+  try {
+    const r = await call(accept)
+    accepted.value = false
+    // An accepted text that is asked again is not the same text any more: the file changed in between.
+    if ('consent' in r) { pending.value = { call, ...r.consent, changed: accept !== undefined, done }; return }
+    pending.value = undefined; done?.()
+    own.value = r.file; openFile(r.file)
+  } catch (e) { error.value = (e as Error).message }
   finally { starting.value = false }
 }
 async function stop() {
@@ -113,7 +120,7 @@ const size = ref(0)
 const runsPer = ref(3)
 watch(task, t => { size.value = defaultSize(t) })
 async function toggleNew() {
-  newOpen.value = !newOpen.value
+  newOpen.value = !newOpen.value; pending.value = undefined
   if (!newOpen.value) return
   // Read afresh on every open: a harness file edited since may run something else unasked now.
   runsUnasked.value = {}
@@ -134,9 +141,9 @@ async function loadUnasked(names: string[]) {
 watch(picked, loadUnasked)
 async function startNew() {
   const b = props.backend
-  const ok = await start(() => api.benchNew({ harnesses: picked.value, task: task.value, ...BENCH_TASKS[task.value] ? { size: size.value } : {}, n: runsPer.value,
-    backend: { kind: b.kind, baseUrl: b.baseUrl, model: b.model, ...b.apiKeyEnv ? { apiKeyEnv: b.apiKeyEnv } : {} } }))
-  if (ok) newOpen.value = false
+  const body = { harnesses: picked.value, task: task.value, ...BENCH_TASKS[task.value] ? { size: size.value } : {}, n: runsPer.value,
+    backend: { kind: b.kind, baseUrl: b.baseUrl, model: b.model, ...b.apiKeyEnv ? { apiKeyEnv: b.apiKeyEnv } : {} } }
+  await start(accept => api.benchNew({ ...body, accept }), undefined, () => { newOpen.value = false })
 }
 // Per-success costs against the first harness on the same model (the same rule as evolve) and the tool-use means; '-' where a run did not report.
 // p is up to 20000 shuffles per number per harness, and a poll hands over a new result every two seconds: it is redone only when a run came in or the file changed.
@@ -190,7 +197,7 @@ function restart() { if (timer) clearTimeout(timer); timer = null; void tick() }
 const onVisible = () => { if (!document.hidden) restart() }
 
 function openFile(f: string) {
-  closeDiff()
+  closeDiff(); pending.value = undefined
   file.value = f; sel.value = 'live'; result.value = null; analysis.value = {}; active.value = null; events.value = []
   unsub?.(); unsub = null
   restart()
@@ -277,6 +284,13 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
       <div class="err">{{ shown(error, names) }}</div>
     </div>
     <div class="col" ref="pane">
+      <div v-if="pending" class="table-wrap new-bench">
+        <p v-if="pending.changed" class="warn">{{ t('evolve.changed') }}</p>
+        <p>{{ t('bench.consent') }}</p>
+        <pre class="consent">{{ pending.text }}</pre>
+        <label class="accept"><input type="checkbox" :checked="accepted" @change="accepted = ($event.target as HTMLInputElement).checked"> I accept these commands</label>
+        <div class="row"><button :disabled="!accepted || starting" @click="start(pending.call, pending.hash, pending.done)">Start</button> <button @click="pending = undefined">Cancel</button></div>
+      </div>
       <div v-if="newOpen" class="table-wrap new-bench">
         <h5 class="group">Harnesses <span class="muted">· {{ t('bench.fromHarnesses') }}</span></h5>
         <div v-for="h in list" :key="h.name">

@@ -1,0 +1,88 @@
+import { test, expect, afterEach } from 'vitest'
+import { createRenderer, nextTick, type App as VueApp } from 'vue'
+// @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
+import Bench from '../web/src/Bench.vue'
+import { setFilm } from '../web/src/film'
+import { harness } from './helpers.js'
+
+// Runs in the `dom` project (vitest.config.ts). The renderer is the DOM-less one of app-vue.test.ts.
+type N = { tag: string; text: string; props: Record<string, any>; children: N[]; parent?: N; checked?: boolean; value?: unknown
+  addEventListener(): void; removeEventListener(): void; scrollHeight: number; scrollTop: number; clientHeight: number }
+const node = (tag: string, text = ''): N => ({ tag, text, props: {}, children: [], addEventListener() {}, removeEventListener() {}, scrollHeight: 0, scrollTop: 0, clientHeight: 0 })
+const all = (n: N): N[] => [n, ...n.children.flatMap(all)]
+const textOf = (n: N): string => n.tag === '#comment' ? '' : n.text + n.children.map(textOf).join('')
+const { createApp } = createRenderer<N, N>({
+  createElement: tag => node(tag), createText: t => node('#text', t), createComment: t => node('#comment', t),
+  setText: (n, t) => { n.text = t }, setElementText: (n, t) => { n.children = [node('#text', t)] },
+  insert: (c, p, anchor) => { c.parent?.children.splice(c.parent.children.indexOf(c), 1); c.parent = p; const i = anchor ? p.children.indexOf(anchor) : -1; i < 0 ? p.children.push(c) : p.children.splice(i, 0, c) },
+  remove: c => { c.parent?.children.splice(c.parent.children.indexOf(c), 1); c.parent = undefined },
+  parentNode: n => n.parent ?? null, nextSibling: n => n.parent?.children[n.parent.children.indexOf(n) + 1] ?? null,
+  patchProp: (n, k, _, v) => { n.props[k] = v },
+})
+
+const saved = globalThis.fetch, g = globalThis as { document?: unknown }
+const apps: VueApp[] = []
+afterEach(() => { apps.splice(0).forEach(a => a.unmount()); globalThis.fetch = saved; delete g.document; setFilm(false) })
+const settle = async () => { for (let i = 0; i < 5; i++) { await new Promise(r => setTimeout(r, 0)); await nextTick() } }
+
+const config = harness({ backend: { kind: 'openai', baseUrl: 'http://10.1.2.3:8080/v1', model: 'secret-model', temperature: 0 } })
+const result = { version: 1, date: '2026-09-13T10:00:00.000Z', task: 't', n: 1, timeoutS: 60, complete: true, harnesses: [{ name: 'tuned', config, pass: 1, reasons: { final: 1 },
+  median: { turns: 2, toolCalls: 1, ms: 100 }, runs: [{ round: 1, verdict: 'PASS', reason: 'final', turns: 2, toolCalls: 1, parseErrors: 0, ms: 100, workdir: '/tmp/wd', trace: 'aabbccdd' }] }] }
+const files = [{ file: 'b1.json', date: result.date, model: ['secret-model'], complete: true }]
+// What the server would say: the text the yes is given to. The page shows it as it is.
+const TEXT = '"tuned":\n  model "secret-model", "openai" at "http://10.1.2.3:8080/v1"\n  no key\ntask "slug", 1 harnesses × 1 runs = 1 runs'
+
+/** Mounts Bench against a fetch that answers by URL; a POST answer is a function of the body. */
+async function mount(posts: Record<string, (body: any) => Response>) {
+  const calls: { url: string; body?: any }[] = []
+  g.document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined
+    if (init?.method === 'POST') { calls.push({ url, body }); return posts[url](body) }
+    if (url === '/api/harnesses') return new Response(JSON.stringify([{ name: 'a' }, { name: 'b' }]))
+    return new Response(JSON.stringify(url.includes('file=') ? { files, result, analysis: {} } : { files }))
+  }) as typeof fetch
+  const root = node('root')
+  const app = createApp(Bench, { backend: config.backend, example: false }); apps.push(app); app.mount(root)
+  await settle()
+  const find = (f: (n: N) => boolean) => all(root).find(f)
+  const button = (label: string) => find(n => n.tag === 'button' && textOf(n).trim() === label)
+  return { root, calls, find, button, click: async (label: string) => { button(label)!.props.onClick({ stopPropagation() {} }); await settle() },
+    open: async () => { find(n => n.props.onClick && textOf(n).includes('b1.json'))!.props.onClick(); await settle() },
+    consent: () => find(n => n.tag === 'pre' && n.props.class === 'consent'),
+    tick: async () => { find(n => n.tag === 'input' && n.props.type === 'checkbox' && n.props.onChange && textOf(n.parent!).includes('I accept'))!.props.onChange({ target: { checked: true } }); await settle() } }
+}
+const ask = (hash: string) => (body: any) => body.accept === hash ? new Response(JSON.stringify({ file: 'b1.json' }), { status: 201 })
+  : new Response(JSON.stringify({ consent: { text: TEXT, hash } }), { status: 409 })
+
+test('Run bench again shows the server\'s text and starts only on a ticked yes, with its hash', async () => {
+  const m = await mount({ '/api/bench/again': ask('h1') })
+  await m.open()
+  expect(m.consent()).toBeUndefined()
+  await m.click('Run bench again')
+  expect(m.calls).toEqual([{ url: '/api/bench/again', body: { file: 'b1.json' } }])
+  expect(textOf(m.consent()!)).toBe(TEXT)
+  expect(m.button('Start')!.props.disabled).toBe(true)
+  await m.tick()
+  expect(m.button('Start')!.props.disabled).toBe(false)
+  await m.click('Start')
+  expect(m.calls[1]).toEqual({ url: '/api/bench/again', body: { file: 'b1.json', accept: 'h1' } })
+  expect(m.consent()).toBeUndefined()
+})
+
+test('film mode: the text a yes is given to is the server\'s, with its model and address', async () => {
+  setFilm(true)
+  const m = await mount({ '/api/bench/again': ask('h1') })
+  await m.open()
+  await m.click('Run bench again')
+  expect(textOf(m.consent()!)).toBe(TEXT)
+})
+
+test('Cancel takes the question away and starts nothing', async () => {
+  const m = await mount({ '/api/bench/again': ask('h1') })
+  await m.open()
+  await m.click('Run bench again')
+  await m.click('Cancel')
+  expect(m.consent()).toBeUndefined()
+  expect(m.calls).toHaveLength(1)
+})
