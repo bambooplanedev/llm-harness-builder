@@ -12,7 +12,7 @@ A harness can take its tools from MCP servers over stdio instead of, or beside, 
     }
 
 Each server starts with `cwd` set to the run's `workdir` — the same relative-path behaviour `bash`
-already has — and every start asks for approval unless `--yes` (`demo` and `bench` never ask). Tool
+already has — and every start asks for approval unless `--yes` (`demo` and `bench` never ask; a bench started from the page asks once, before it starts). Tool
 names stay flat, with no server prefix; a name that collides with a built-in one ends the run before
 the first request to the model. A server's `tools: [...]` is an allow-list; absent or empty means
 everything the server offers.
@@ -160,7 +160,7 @@ aborted while it ran. Ctrl-C and abort kill the hook's whole process group.
 
 The hook asks for approval once, like `loop.untilBash`: after it and before any MCP server starts.
 `run` without `--yes` shows the command and the line `run before the task, with the task on stdin,
-its output sent to the model`; `demo` and `bench` never ask.
+its output sent to the model`; `demo` and `bench` never ask, and a bench started from the page asks once, before it starts.
 
 **Where the hook finds its data.** A `bench --tasks` workdir is a fresh `git clone` at the pinned
 commit, and `setup` runs in a separate clone, so files git ignores are not there. `.wiki/` is one:

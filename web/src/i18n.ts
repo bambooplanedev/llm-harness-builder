@@ -39,7 +39,6 @@ export const en = {
   'bench.noTrace': 'no trace written (JSON predates v2.0.3)',
   'bench.compareTitle': 'compare with the open run',
   'bench.fromHarnesses': 'from ./harnesses',
-  'bench.runsUnasked': 'runs unasked · {cmd}',
   'bench.modelFrom': "the Workbench form's: {model}",
   'bench.wilsonNote': '95% interval = Wilson interval of the PASS rate; two harnesses whose intervals overlap are not told apart by this bench.',
   'form.ollamaV1': 'Ollama via /v1 ignores num_ctx and silently truncates the prompt. Pick kind "ollama".',

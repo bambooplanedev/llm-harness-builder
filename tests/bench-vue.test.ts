@@ -6,9 +6,10 @@ import { setFilm } from '../web/src/film'
 import { harness } from './helpers.js'
 
 // Runs in the `dom` project (vitest.config.ts). The renderer is the DOM-less one of app-vue.test.ts.
-type N = { tag: string; text: string; props: Record<string, any>; children: N[]; parent?: N; checked?: boolean; value?: unknown
-  addEventListener(): void; removeEventListener(): void; scrollHeight: number; scrollTop: number; clientHeight: number }
-const node = (tag: string, text = ''): N => ({ tag, text, props: {}, children: [], addEventListener() {}, removeEventListener() {}, scrollHeight: 0, scrollTop: 0, clientHeight: 0 })
+type N = { tag: string; text: string; props: Record<string, any>; on: Record<string, ((e: object) => void)[]>; children: N[]; options: N[]; parent?: N; checked?: boolean; value?: unknown
+  addEventListener(type: string, fn: (e: object) => void): void; removeEventListener(): void; scrollHeight: number; scrollTop: number; clientHeight: number }
+const node = (tag: string, text = ''): N => ({ tag, text, props: {}, on: {}, children: [], options: [],
+  addEventListener(type, fn) { (this.on[type] ??= []).push(fn) }, removeEventListener() {}, scrollHeight: 0, scrollTop: 0, clientHeight: 0 })
 const all = (n: N): N[] => [n, ...n.children.flatMap(all)]
 const textOf = (n: N): string => n.tag === '#comment' ? '' : n.text + n.children.map(textOf).join('')
 const { createApp } = createRenderer<N, N>({
@@ -50,6 +51,8 @@ async function mount(posts: Record<string, (body: any) => Response | Promise<Res
   return { root, calls, find, button, click: async (label: string) => { button(label)!.props.onClick({ stopPropagation() {} }); await settle() },
     open: async () => { find(n => n.props.onClick && textOf(n).includes('b1.json'))!.props.onClick(); await settle() },
     consent: () => find(n => n.tag === 'pre' && n.props.class === 'consent'),
+    /** Ticks a harness in the New bench form: v-model on a checkbox list reads the box itself. */
+    pick: async (name: string) => { const box = find(n => n.tag === 'input' && n.props.value === name)!; box.checked = true; box.value = name; box.on.change.forEach(f => f({ target: box })); await settle() },
     tick: async () => { find(n => n.tag === 'input' && n.props.type === 'checkbox' && n.props.onChange && textOf(n.parent!).includes('I accept'))!.props.onChange({ target: { checked: true } }); await settle() } }
 }
 const ask = (hash: string) => (body: any) => body.accept === hash ? new Response(JSON.stringify({ file: 'b1.json' }), { status: 201 })
@@ -87,11 +90,15 @@ test('Cancel takes the question away and starts nothing', async () => {
   expect(m.calls).toHaveLength(1)
 })
 
-test('the question goes when another file is opened', async () => {
+test('the question goes when another file is opened or New bench is', async () => {
   const m = await mount({ '/api/bench/again': ask('h1') })
   await m.open()
   await m.click('Run bench again')
   await m.open()
+  expect(m.consent()).toBeUndefined()
+  await m.click('Run bench again')
+  expect(m.consent()).toBeDefined()
+  await m.click('New bench')
   expect(m.consent()).toBeUndefined()
 })
 
@@ -103,5 +110,29 @@ test('an answer that arrives after another file was opened is not shown', async 
   await m.open()
   answer(new Response(JSON.stringify({ consent: { text: TEXT, hash: 'h1' } }), { status: 409 }))
   await settle()
+  expect(m.consent()).toBeUndefined()
+})
+
+test('New bench: the question shows under a 409, the form\'s own Start waits, and a change to the form takes the question away', async () => {
+  const m = await mount({ '/api/bench/new': ask('h2') })
+  await m.click('New bench')
+  await m.pick('a')
+  const starts = () => all(m.root).filter(n => n.tag === 'button' && textOf(n).trim() === 'Start')
+  starts()[0].props.onClick(); await settle()
+  expect(m.calls[0].body).toMatchObject({ harnesses: ['a'], task: 'slug' })
+  expect(m.calls[0].body.accept).toBeUndefined()
+  expect(textOf(m.consent()!)).toBe(TEXT)
+  // two Start buttons now: the question's, which waits for the box, and the form's, which waits for the question
+  expect(starts().map(b => b.props.disabled)).toEqual([true, true])
+  await m.tick()
+  starts()[0].props.onClick(); await settle()
+  expect(m.calls[1].body).toMatchObject({ harnesses: ['a'], accept: 'h2' })
+  expect(m.consent()).toBeUndefined()
+  // started: the form is closed
+  expect(starts()).toEqual([])
+  await m.click('New bench')
+  starts()[0].props.onClick(); await settle()
+  expect(m.consent()).toBeDefined()
+  await m.pick('b')
   expect(m.consent()).toBeUndefined()
 })

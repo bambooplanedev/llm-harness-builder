@@ -34,7 +34,6 @@ export const uk: Record<Key, string> = {
   'bench.noTrace': 'трейс не записано (JSON старіший за v2.0.3)',
   'bench.compareTitle': 'порівняти з відкритим прогоном',
   'bench.fromHarnesses': 'з ./harnesses',
-  'bench.runsUnasked': 'запустить без підтвердження · {cmd}',
   'bench.modelFrom': 'з форми Workbench: {model}',
   'bench.wilsonNote': '95% інтервал — інтервал Вілсона для частки PASS; два харнеси, чиї інтервали перекриваються, цей бенч не розрізняє.',
   'form.ollamaV1': 'Ollama через /v1 ігнорує num_ctx і мовчки обрізає промпт. Оберіть kind «ollama».',

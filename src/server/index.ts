@@ -13,7 +13,7 @@ import { createBackend, type Backend } from '../core/backends/index.js'
 import { keyRedactor } from '../core/redact.js'
 import { unreachable } from '../core/preflight.js'
 import type { HarnessEvent } from '../core/events.js'
-import { benchFileName, BENCH_TASKS, benchConsent } from '../core/bench.js'
+import { benchFileName, BENCH_TASKS, benchConsent, unaskedLines } from '../core/bench.js'
 import { TASKS, checkSlug } from '../core/tasks.js'
 import { childEnv } from '../core/tools/env.js'
 import { loadRepoTasks, consentText, consentHash, hasConsent, saveConsent } from '../core/repo-tasks.js'
@@ -221,6 +221,7 @@ export async function startServer(opts: ServerOpts) {
       if (opts.cli && m('POST', /^\/api\/bench\/new$/)) {
         // The bench approves everything it runs: only fields checked here reach its argv, each as `--x=value`.
         const body = await readBody(req) as Record<string, unknown>
+        if (busy()) return json(res, 409, { error: busy() }) // before the consent question: nobody accepts while the slot is taken
         const errors: string[] = []
         const names = Array.isArray(body.harnesses) ? [...new Set(body.harnesses)] : []
         if (names.length < 1 || names.length > 8) errors.push('harnesses: pick 1 to 8')
@@ -235,17 +236,28 @@ export async function startServer(opts: ServerOpts) {
         const backend = b as unknown as HarnessConfig['backend']
         const missing = backErrs.length ? undefined : keyMissing(backend)
         errors.push(...backErrs, ...missing ? [missing] : [])
-        const files: string[] = []
+        const files: string[] = [], picked: { name: string; config: HarnessConfig }[] = []
         for (const name of names) {
           if (typeof name !== 'string' || !safeName(name) || name.includes('..')) { errors.push('harnesses: a name is not a plain file name'); continue }
           const file = path.resolve(opts.harnessesDir, `${name}.json`)
-          let cfg: { backend?: { apiKeyEnv?: unknown } }
+          let cfg: { name?: unknown; backend?: { apiKeyEnv?: unknown } }
           try { cfg = JSON.parse(await readFile(file, 'utf8')) } catch { errors.push(`${name}: no readable harness file of that name`); continue }
           // loadHarness keeps a file's own apiKeyEnv unless --api-key-env overrides it: with no form key, the file's key would go to the form's URL.
           if (!backend.apiKeyEnv && cfg?.backend?.apiKeyEnv !== undefined) errors.push(`${name}: its backend.apiKeyEnv differs from the form's`)
+          // The config the child will build from the file and the four flags below: checked here, so the question is about what runs.
+          const config = { ...cfg, backend: { ...cfg?.backend, kind: b.kind, baseUrl: b.baseUrl, model: b.model, ...backend.apiKeyEnv ? { apiKeyEnv: backend.apiKeyEnv } : {} } } as unknown as HarnessConfig
+          const bad = backErrs.length ? [] : validateConfig(cfg === null ? null : config)
+          errors.push(...bad.map(e => `${name}: ${e}`))
           files.push(file)
+          // The file the user ticked first; the name it gives itself beside it when that is another.
+          if (!bad.length) picked.push({ name: config.name === name ? name : `${name} (${config.name})`, config })
         }
         if (errors.length) return json(res, 400, { errors })
+        // A model and an address the user chose need no yes; what a harness file starts or hands over besides them does.
+        if (picked.some(h => unaskedLines(h.config).length)) {
+          const text = benchConsent({ task: body.task as string, size: size as number | undefined, n: n as number }, picked, false)
+          if (body.accept !== sha256(text)) return json(res, 409, { consent: { text, hash: sha256(text) } })
+        }
         const { status, body: out } = await startBench([`--task=${body.task}`, ...size !== undefined ? [`--size=${size}`] : [], `--n=${n}`,
           `--model=${backend.model}`, `--base-url=${backend.baseUrl}`, `--kind=${backend.kind}`, ...backend.apiKeyEnv ? [`--api-key-env=${backend.apiKeyEnv}`] : [], ...files])
         return json(res, status, out)

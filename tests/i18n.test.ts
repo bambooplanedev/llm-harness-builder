@@ -58,8 +58,8 @@ test('uk.ts uses the ASCII apostrophe only', async () => {
 const plain = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '')
 
 test('t fills {params}; a {name} with no param stays as written', () => {
-  expect(t('bench.runsUnasked', { cmd: 'loop.untilBash: npm test' })).toBe('runs unasked · loop.untilBash: npm test')
-  expect(t('bench.runsUnasked')).toBe('runs unasked · {cmd}')
+  expect(t('bench.modelFrom', { model: 'qwen' })).toBe("the Workbench form's: qwen")
+  expect(t('bench.modelFrom')).toBe("the Workbench form's: {model}")
 })
 
 test('Start here keeps its buttons inside the sentence, word for word as before', async () => {
@@ -113,12 +113,12 @@ test('under uk, Start here and a hint read in Ukrainian; buttons and labels stay
 })
 
 test('t falls back to English for a key the current language lacks, and still fills its {params}', () => {
-  const u = uk as Partial<Record<Key, string>>, saved = u['bench.runsUnasked']
-  delete u['bench.runsUnasked']
+  const u = uk as Partial<Record<Key, string>>, saved = u['bench.modelFrom']
+  delete u['bench.modelFrom']
   try {
     lang.value = 'uk'
-    expect(t('bench.runsUnasked', { cmd: 'npm test' })).toBe('runs unasked · npm test')
-  } finally { u['bench.runsUnasked'] = saved }
+    expect(t('bench.modelFrom', { model: 'qwen' })).toBe("the Workbench form's: qwen")
+  } finally { u['bench.modelFrom'] = saved }
 })
 
 test('tn: English one/other; Ukrainian one/few/many on 1, 2, 5, 11, 21', () => {

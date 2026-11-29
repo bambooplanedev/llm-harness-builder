@@ -117,32 +117,18 @@ watch(() => !starting.value && !own.value, idle => { if (idle) stopping.value = 
 const newOpen = ref(false)
 const list = ref<{ name: string; description?: string }[]>([])
 const picked = ref<string[]>([])
-/** What each picked harness runs without asking, besides the model's commands. */
-const runsUnasked = ref<Record<string, string[]>>({})
 const task = ref('slug')
 const size = ref(0)
 const runsPer = ref(3)
 watch(task, t => { size.value = defaultSize(t) })
+// The question was about one job: any change to the form is another job, asked about afresh.
+watch(() => [picked.value.join('\n'), task.value, size.value, runsPer.value, props.backend.kind, props.backend.baseUrl, props.backend.model, props.backend.apiKeyEnv], drop)
 async function toggleNew() {
   newOpen.value = !newOpen.value; drop()
   if (!newOpen.value) return
-  // Read afresh on every open: a harness file edited since may run something else unasked now.
-  runsUnasked.value = {}
   try { list.value = await api.harnesses() } catch (e) { error.value = (e as Error).message; return }
   picked.value = picked.value.filter(n => list.value.some(h => h.name === n))
-  await loadUnasked(picked.value)
 }
-async function loadUnasked(names: string[]) {
-  for (const n of names) if (!runsUnasked.value[n]) {
-    try {
-      const c = await api.harness(n)
-      runsUnasked.value[n] = [...Object.entries(c.mcpServers ?? {}).map(([k, m]) => `mcpServers.${k}: ${[m.command, ...m.args ?? []].join(' ')}`),
-        ...c.loop?.untilBash ? [`loop.untilBash: ${c.loop.untilBash}`] : [],
-        ...c.hooks?.userPrompt ? [`hooks.userPrompt: ${[c.hooks.userPrompt.command, ...c.hooks.userPrompt.args ?? []].join(' ')}`] : []]
-    } catch (e) { error.value = (e as Error).message }
-  }
-}
-watch(picked, loadUnasked)
 async function startNew() {
   const b = props.backend
   const body = { harnesses: picked.value, task: task.value, ...BENCH_TASKS[task.value] ? { size: size.value } : {}, n: runsPer.value,
@@ -299,7 +285,6 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <h5 class="group">Harnesses <span class="muted">· {{ t('bench.fromHarnesses') }}</span></h5>
         <div v-for="h in list" :key="h.name">
           <label><input type="checkbox" :value="h.name" v-model="picked"> <b>{{ h.name }}</b></label> <span v-if="h.description" class="muted film-hide">{{ shown(h.description, names) }}</span>
-          <div v-for="c in picked.includes(h.name) ? runsUnasked[h.name] ?? [] : []" :key="c" class="hint clip" :title="shown(c, names)">{{ shown(t('bench.runsUnasked', { cmd: c }), names) }}</div>
         </div>
         <div class="row"><b>Model</b> <span class="muted">{{ shown(t('bench.modelFrom', { model: props.backend.model || '(none picked)' }), names) }} · {{ props.backend.kind }} {{ shown(props.backend.baseUrl, names) }}<template v-if="props.backend.apiKeyEnv"> · key {{ props.backend.apiKeyEnv }}</template></span></div>
         <div class="row">
@@ -309,7 +294,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </div>
         <div class="warn">{{ tn('bench.runsWarn', picked.length * runsPer) }}</div>
         <div class="hint">{{ t('bench.autoApproves') }}</div>
-        <button :disabled="starting || !picked.length || !props.backend.model" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
+        <button :disabled="starting || !!pending || !picked.length || !props.backend.model" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
       </div>
       <template v-if="result">
         <div class="bench-head">
