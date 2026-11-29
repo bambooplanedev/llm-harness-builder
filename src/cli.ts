@@ -24,7 +24,7 @@ import { validateWorkdir } from './core/tools/sandbox.js'
 import { BackendError, isStop, sendRetrying, type Backend, type ChatRequest, type Delta, type NormalizedResponse } from './core/backends/types.js'
 import { approvalPrompt, mcpCounts, quitWithoutWork, showable, showableText, type HarnessEvent, type ToolCall } from './core/events.js'
 import { startServer } from './server/index.js'
-import { TraceWriter, type Meta } from './server/runs.js'
+import { TraceWriter, readTraceFile, type Meta } from './core/trace.js'
 import { TASKS, type Task } from './core/tasks.js'
 import { loadPolyglot, polyglotTasks, polyglotBinding, removeAllPolyglotSync, POLYGLOT_MAX } from './core/polyglot.js'
 import { childEnv, bashEnvNote } from './core/tools/env.js'
@@ -1002,13 +1002,6 @@ async function cmdReplay(argv: string[]) {
   if (values.json) { console.log(JSON.stringify({ trace: file, turn: Number(values.turn), n: Number(values.n), payload, recorded, replies: out })); return }
   console.log(`${file} turn ${values.turn}: ${values.n} samples${temperature === undefined ? '' : ` at temperature ${temperature}`}, ${out.length} distinct${recorded === undefined ? '; the recorded turn has no reply to compare with' : ''}`)
   for (const o of out) console.log(`  ${o.count}x ${o.sameAsRecorded ? 'same as recorded' : 'differs'}${o.truncated ? ', cut by max tokens' : ''}${o.promptTokens === undefined ? '' : `, ${o.promptTokens} prompt tok`}\n     ${o.reply.slice(0, 300).replace(/\n/g, ' ')}`)
-}
-
-/** A trace file's meta line and events; a half-written last line is skipped, as replay and serve do. */
-async function readTraceFile(file: string): Promise<{ harness?: string; events: HarnessEvent[] }> {
-  const lines = (await readFile(file, 'utf8')).split('\n').filter(Boolean).flatMap(l => { try { return [JSON.parse(l)] } catch { return [] } })
-  const meta = lines.find(l => 'meta' in l)?.meta as Meta['meta'] | undefined
-  return { harness: meta?.harness, events: lines.filter(l => !('meta' in l)) }
 }
 
 /** One argument of analyze: a bench JSON (its runs' traces sit next to it), or one trace by id or path. */

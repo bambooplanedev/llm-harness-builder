@@ -1,7 +1,6 @@
-import { appendFile, readFile, readdir, writeFile, mkdir, realpath, open, rename, stat } from 'node:fs/promises'
-import { renameSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { appendFile, readFile, readdir, mkdir, realpath, open, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { TraceWriter, type Meta } from '../core/trace.js'
 import { withNotes } from '../core/notes-run.js'
 import { notesKey, notesPath } from '../core/notes.js'
 import type { RunParams } from '../core/config.js'
@@ -12,15 +11,6 @@ import { benchModels, type BenchResult, type BenchFile, type ActiveTrace } from 
 import { analyzeTrace, analysisCells, type AnalysisCells } from '../core/analyze.js'
 
 export type RunSummary = { id: string; harness: string; task: string; workdir: string; started: number; reason?: string; turns?: number; toolCallCount?: number; active: boolean; session?: string; agent?: string; parent?: string; agentType?: string }
-export type Meta = { meta: {
-  id: string; harness: string; task: string; workdir: string; started: number
-  /** Only on runs started by `bench`: the bench JSON's basename (a label, not a key) and the round. */
-  bench?: { file: string; round: number }
-  /** Only on runs a `proxy` records: its upstream, and its pid, which tells serve a live writer from a killed one. */
-  proxy?: { upstream: string; pid: number }
-  /** Only on proxy runs of Claude Code: its session, which agent this run is, its parent agent and agent type. */
-  session?: string; agent?: string; parent?: string; agentType?: string
-} }
 /** Live-only: fanned out to listeners, never written to the run file, no seq. */
 export type DeltaMsg = Delta & { type: 'delta' }
 type Listener = (e: HarnessEvent | DeltaMsg) => void
@@ -31,48 +21,6 @@ const CHUNK = 64 * 1024
 
 /** Safe single path segment: no separators, so path.join can never leave the directory. */
 export const safeName = (n: string) => /^[\w.-]{1,64}$/.test(n)
-
-/**
- * Writes one run's trace file: the meta line, then one JSON event per line. The only place that
- * knows the on-disk format RunStore.read/list/benchOpen read back, so `serve` and the CLI cannot
- * drift apart.
- *
- * `part: true` writes to `<id>.jsonl.part` and renames on close, which keeps a live or killed run
- * out of every listing; `serve` writes the final name from the start, because its Runs list is
- * meant to show a run while it is still going.
- */
-export class TraceWriter {
-  readonly id: string
-  /** Final path, the one that exists once the run has ended. */
-  readonly file: string
-  private path: string
-
-  /** `id` is minted here unless the caller already has one (the proxy names a run before it opens its file). */
-  constructor(private dir: string, private part = false, id: string = randomUUID().slice(0, 8)) {
-    this.id = id
-    this.file = path.join(dir, `${this.id}.jsonl`)
-    this.path = part ? `${this.file}.part` : this.file
-  }
-
-  /** Creates the runs directory and writes the meta line; everything after this is append-only. */
-  async open(meta: Omit<Meta['meta'], 'id'>): Promise<void> {
-    await mkdir(this.dir, { recursive: true })
-    await writeFile(this.path, JSON.stringify({ meta: { id: this.id, ...meta } } satisfies Meta) + '\n')
-  }
-
-  append(...events: HarnessEvent[]): Promise<void> {
-    return appendFile(this.path, events.map(e => JSON.stringify(e) + '\n').join(''))
-  }
-
-  close(): Promise<void> {
-    return this.part ? rename(this.path, this.file) : Promise.resolve()
-  }
-
-  /** Same as close(), for a signal handler that must finish before process.exit. Never throws. */
-  closeSync(): void {
-    if (this.part) try { renameSync(this.path, this.file) } catch {}
-  }
-}
 
 /** First and last line of a run file without reading it whole: run files grow to hundreds of KB and are listed on every page load. */
 async function firstAndLastLine(file: string): Promise<[string, string]> {

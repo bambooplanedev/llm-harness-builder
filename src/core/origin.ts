@@ -1,4 +1,4 @@
-// src/server/origin.ts — who may talk to serve and the proxy: a request to a local Host, and from a browser only a page
+// src/core/origin.ts — who may talk to serve and the proxy: a request to a local Host, and from a browser only a page
 // this same server served. A page on another port of localhost (a dev server, any local app) is another origin.
 import type http from 'node:http'
 
