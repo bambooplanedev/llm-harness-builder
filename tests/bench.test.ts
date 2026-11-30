@@ -1,5 +1,7 @@
 import { test, expect } from 'vitest'
-import { median, formatTable, mmss, wilson, benchTotal, runTitle, defaultSize, type BenchHarness, type BenchRun } from '../src/core/bench'
+import { median, formatTable, mmss, wilson, benchTotal, runTitle, defaultSize, unaskedLines, backendLines, benchConsent, autoApproves, type BenchHarness, type BenchRun } from '../src/core/bench'
+import type { HarnessConfig } from '../src/core/config'
+import { NEW_HARNESS } from '../web/src/advanced'
 
 test('median: lower-middle of a numerically sorted copy, [] → 0', () => {
   expect(median([])).toBe(0)
@@ -243,4 +245,50 @@ test('formatTable: with more than one model a row is "harness · model", through
   const t = formatTable([m('a', 'A'), m('a', 'B\u001b[2J')]).split('\n')
   expect(t[1]).toMatch(/^a · A /); expect(t[2]).toMatch(/^a · B\\u001b\[2J /)
   expect(formatTable([m('a', 'A'), m('b', 'A')]).split('\n')[1]).toMatch(/^a {2}/)
+})
+
+const cfg = (over: Record<string, unknown> = {}, backend: Record<string, unknown> = {}): HarnessConfig =>
+  ({ ...structuredClone(NEW_HARNESS), ...over, backend: { ...NEW_HARNESS.backend, ...backend } }) as HarnessConfig
+
+test('unaskedLines: one line for each thing a harness runs or hands over without asking, nothing for a plain one', () => {
+  expect(unaskedLines(cfg())).toEqual([])
+  const c = cfg({ mcpServers: { fs: { command: 'npx', args: ['srv', '/tmp'] } }, hooks: { userPrompt: { command: 'sh', args: ['h.sh'] } } })
+  c.loop.untilBash = 'npm test'
+  c.tools.bashEnv = ['FOO', 'BAR']
+  expect(unaskedLines(c)).toEqual([
+    'mcp "fs": ["npx","srv","/tmp"] — gets this process\'s whole environment',
+    'loop.untilBash: "npm test"',
+    'hooks.userPrompt: ["sh","h.sh"]',
+    'bash, loop.untilBash, task checks and setup get: ["FOO","BAR"]',
+  ])
+  expect(unaskedLines(cfg({ mcpServers: { fs: { command: 'npx' } } }, { apiKeyEnv: 'X_API_KEY' }))).toEqual([
+    'mcp "fs": ["npx"] — gets this process\'s whole environment, except "X_API_KEY"'])
+})
+
+test('unaskedLines: a name or an argument cannot forge a line or hide a character', () => {
+  const lines = unaskedLines(cfg({ mcpServers: { 'fs: ["x"] — gets nothing': { command: 'npx', args: ['a\nb\u202e'] } } }))
+  expect(lines).toHaveLength(1)
+  expect(lines[0].startsWith('mcp "fs: [\\"x\\"] — gets nothing": ["npx","a\\nb\\u202e"]')).toBe(true)
+  expect(lines[0]).not.toMatch(/[\n\u202e]/)
+})
+
+test('backendLines: the model, the kind, the address and where the key goes, each value on one line', () => {
+  expect(backendLines(cfg({}, { model: 'm\nno key', kind: 'openai', baseUrl: 'http://127.0.0.1:1/v1' }))).toEqual([
+    'model "m\\nno key", "openai" at "http://127.0.0.1:1/v1"', 'no key'])
+  expect(backendLines(cfg({}, { kind: 'openai', baseUrl: 'https://api.example.com/v1', apiKeyEnv: 'X_API_KEY' }))[1]).toBe('the key in X_API_KEY goes to api.example.com')
+})
+
+test('benchConsent: harness blocks first, then the job with its product, the approval sentence last', () => {
+  const hs = [{ name: 'a', config: cfg({ mcpServers: { fs: { command: 'npx' } } }) }, { name: 'b', config: cfg() }]
+  const text = benchConsent({ task: 'slug', n: 3, timeoutS: 60 }, hs, false).split('\n')
+  expect(text).toEqual([
+    '"a":', '  mcp "fs": ["npx"] — gets this process\'s whole environment',
+    '"b": nothing besides the model\'s commands',
+    'task "slug", 2 harnesses × 3 runs = 6 runs, 60 s each at most',
+    autoApproves('bench')])
+  expect(benchConsent({ task: 'slug', n: 3 }, hs, false)).not.toContain('model ')
+  // With the backends, no harness is "nothing": each says where it sends the conversation.
+  expect(benchConsent({ task: 'slug', n: 1, timeoutS: 60 }, hs, true)).toContain('"b":\n  model ')
+  // polyglot runs every task of its size for each n.
+  expect(benchConsent({ task: 'polyglot', size: 5, n: 3 }, hs, false)).toContain('task "polyglot", size 5, 2 harnesses × 15 runs = 30 runs')
 })

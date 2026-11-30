@@ -35,6 +35,15 @@ async function j<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
+/** The text a page-started bench is accepted by, and the hash that says which text the yes was given to. */
+export type BenchConsent = { consent: { text: string; hash: string } }
+async function startOrAsk(url: string, body: object): Promise<{ file: string } | BenchConsent> {
+  const { r, body: b } = await send(url, { method: 'POST', body: JSON.stringify(body) })
+  if (r.status === 409 && b.consent) return b as BenchConsent
+  if (!r.ok) throw failed(r, b)
+  return b as { file: string }
+}
+
 export const api = {
   models: (kind: string, baseUrl: string, apiKeyEnv?: string) =>
     j<string[]>('/api/models', { method: 'POST', body: JSON.stringify({ kind, baseUrl, ...(apiKeyEnv ? { apiKeyEnv } : {}) }) }),
@@ -51,9 +60,10 @@ export const api = {
   dirs: (path: string) => j<{ path: string; parent: string | null; dirs: { name: string; path: string }[] }>(`/api/dirs?path=${encodeURIComponent(path)}`),
   bench: (file?: string, example?: boolean) => j<{ files: BenchFile[]; own?: string; result?: BenchResult; active?: ActiveTrace; analysis?: Record<string, AnalysisCells> }>(
     `/api/bench?${new URLSearchParams({ ...file ? { file } : {}, ...example ? { example: '1' } : {} })}`),
-  benchAgain: (file: string) => j<{ file: string }>('/api/bench/again', { method: 'POST', body: JSON.stringify({ file }) }),
-  benchNew: (body: { harnesses: string[]; task: string; size?: number; n: number; backend: { kind: string; baseUrl: string; model: string; apiKeyEnv?: string } }) =>
-    j<{ file: string }>('/api/bench/new', { method: 'POST', body: JSON.stringify(body) }),
+  /** Like evolveStart: a 409 that carries a consent is an answer — nothing started, the user has to say yes to its text first. */
+  benchAgain: (file: string, accept?: string) => startOrAsk('/api/bench/again', { file, accept }),
+  benchNew: (body: { harnesses: string[]; task: string; size?: number; n: number; backend: { kind: string; baseUrl: string; model: string; apiKeyEnv?: string }; accept?: string }) =>
+    startOrAsk('/api/bench/new', body),
   benchStop: () => j<{ ok: true }>('/api/bench/stop', { method: 'POST' }),
   evolveStatus: () => j<EvolveStatus>('/api/evolve'),
   /** undefined: started. A consent: nothing started, the user has to say yes to it first. */

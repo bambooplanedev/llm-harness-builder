@@ -1,4 +1,5 @@
 import http from 'node:http'
+import { createHash } from 'node:crypto'
 import { readFile, readdir, writeFile, mkdir, mkdtemp, rm, stat, realpath } from 'node:fs/promises'
 import type { ChildProcess } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -12,7 +13,7 @@ import { createBackend, type Backend } from '../core/backends/index.js'
 import { keyRedactor } from '../core/redact.js'
 import { unreachable } from '../core/preflight.js'
 import type { HarnessEvent } from '../core/events.js'
-import { benchFileName, BENCH_TASKS } from '../core/bench.js'
+import { benchFileName, BENCH_TASKS, benchConsent } from '../core/bench.js'
 import { TASKS, checkSlug } from '../core/tasks.js'
 import { childEnv } from '../core/tools/env.js'
 import { loadRepoTasks, consentText, consentHash, hasConsent, saveConsent } from '../core/repo-tasks.js'
@@ -94,6 +95,14 @@ export async function startServer(opts: ServerOpts) {
   const proxies = opts.cli && proxyRunner(opts.cli, opts.proxyKillMs)
 
   const exists = (f: string) => stat(f).then(() => true, () => false)
+  const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
+  /** A bench's task and size as the CLI wants them: a known task; one with sizes needs one in range, one without takes none. */
+  const sizeErrors = (task: unknown, size: unknown): string[] => {
+    const max = typeof task === 'string' && Object.hasOwn(BENCH_TASKS, task) ? BENCH_TASKS[task] : undefined
+    if (max === undefined) return [`task must be one of ${Object.keys(BENCH_TASKS).join('|')}`]
+    if (max ? Number.isInteger(size) && (size as number) >= 1 && (size as number) <= max : size === undefined) return []
+    return [max ? `size must be an integer from 1 to ${max} for ${task}` : `size: ${task} has no sizes`]
+  }
   /** The one bench start: 409 while one runs, else spawns `opts.cli([bench, --out, ...args])`; 201 once its JSON exists (past preflight), else 502 with its stderr. */
   async function startBench(args: string[], cleanup?: () => void): Promise<{ status: 201 | 409 | 502; body: { file?: string; error?: string } }> {
     if (busy()) return { status: 409, body: { error: busy() } }
@@ -201,17 +210,27 @@ export async function startServer(opts: ServerOpts) {
       }
       if (opts.cli && m('POST', /^\/api\/bench\/again$/)) {
         // The same bench once more, from its own JSON: the harnesses as recorded, the task, size, n and timeout. A new JSON, the old one stays.
-        const { file } = await readBody(req)
+        const { file, accept } = await readBody(req)
         if (!benchName(file)) return json(res, 400, { error: 'bad name' })
+        if (busy()) return json(res, 409, { error: busy() }) // before the consent question: nobody accepts while the slot is taken
         const opened = await store.benchOpen(file)
         if (!opened) return json(res, 404, { error: 'not a bench file' })
         const r = opened.result
         if (r.taskName === 'tasks') return json(res, 400, { error: 'a bench on your own tasks runs again from the CLI: bench --tasks <repo>' })
+        // The file is somebody's text until checked: what the question shows and what argv carries are the same checked values.
+        const task: unknown = r.taskName ?? 'slug', pos = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 1
+        const errors = [...sizeErrors(task, r.size),
+          ...pos(r.n) ? [] : ['n must be a positive integer'], ...pos(r.timeoutS) ? [] : ['timeoutS must be a positive integer'],
+          // By place, never by the name in the file: that name is what has not been checked.
+          ...r.harnesses.flatMap((h, i) => validateConfig(h?.config).map(e => `harness ${i + 1}: ${e}`))]
+        if (errors.length) return json(res, 400, { errors })
+        const text = benchConsent({ task: task as string, size: r.size, n: r.n, timeoutS: r.timeoutS }, r.harnesses.map(h => ({ name: h.config.name, config: h.config })), true)
+        if (accept !== sha256(text)) return json(res, 409, { consent: { text, hash: sha256(text) } })
         const dir = await mkdtemp(path.join(tmpdir(), 'lhb-again-'))
         const harnesses = await Promise.all(r.harnesses.map(async (h, i) => { const f = path.join(dir, `${i}.json`); await writeFile(f, JSON.stringify(h.config)); return f }))
         const cleanup = () => void rm(dir, { recursive: true, force: true })
         // `--x=value`: a value from the file that starts with `-` stays a value. The CLI checks every one of them.
-        const { status, body } = await startBench([`--task=${r.taskName ?? 'slug'}`, ...r.size ? [`--size=${r.size}`] : [], `--n=${r.n}`, `--timeout=${r.timeoutS}`, ...harnesses], cleanup)
+        const { status, body } = await startBench([`--task=${task}`, ...r.size ? [`--size=${r.size}`] : [], `--n=${r.n}`, `--timeout=${r.timeoutS}`, ...harnesses], cleanup)
         if (status === 409) cleanup() // no child, so no exit to clean up on
         return json(res, status, body)
       }
@@ -221,12 +240,8 @@ export async function startServer(opts: ServerOpts) {
         const errors: string[] = []
         const names = Array.isArray(body.harnesses) ? [...new Set(body.harnesses)] : []
         if (names.length < 1 || names.length > 8) errors.push('harnesses: pick 1 to 8')
-        const max = typeof body.task === 'string' && Object.hasOwn(BENCH_TASKS, body.task) ? BENCH_TASKS[body.task] : undefined
-        if (max === undefined) errors.push(`task must be one of ${Object.keys(BENCH_TASKS).join('|')}`)
         const { size, n } = body
-        // As the CLI wants it: a task with sizes needs one in range, a task without takes none.
-        if (max !== undefined && (max ? !(Number.isInteger(size) && (size as number) >= 1 && (size as number) <= max) : size !== undefined))
-          errors.push(max ? `size must be an integer from 1 to ${max} for ${body.task}` : `size: ${body.task} has no sizes`)
+        errors.push(...sizeErrors(body.task, size))
         if (!(Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 50)) errors.push('n must be an integer from 1 to 50')
         const f = (body.backend ?? {}) as Record<string, unknown>
         const b = { kind: f.kind, baseUrl: f.baseUrl, model: f.model, temperature: 0, ...(f.apiKeyEnv !== undefined ? { apiKeyEnv: f.apiKeyEnv } : {}) }

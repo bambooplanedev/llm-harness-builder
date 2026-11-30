@@ -594,17 +594,33 @@ test('POST /api/bench/again starts bench from the JSON\'s own harnesses and answ
   const u = `http://127.0.0.1:${s.port}`
   try {
     script = `require('fs').writeFileSync(OUT, '{}'); setTimeout(() => {}, 300)`
-    const ok = await postJson(`${u}/api/bench/again`, { file: 'b1.json' })
+    // Nothing starts before a yes to the text of what the recorded harnesses run and where they send it.
+    const ask = await postJson(`${u}/api/bench/again`, { file: 'b1.json' })
+    expect(ask.status).toBe(409)
+    const { consent } = await ask.json()
+    expect(got).toEqual([])
+    expect(consent.text).toContain(`at ${JSON.stringify(config().backend.baseUrl)}`)
+    expect(consent.text).toContain('\n  no key\n')
+    expect(consent.text).toContain('1 harnesses × 2 runs = 2 runs, 60 s each at most')
+    const wrong = await postJson(`${u}/api/bench/again`, { file: 'b1.json', accept: 'x' })
+    expect(wrong.status).toBe(409)
+    expect((await wrong.json()).consent.hash).toBe(consent.hash)
+    expect(got).toEqual([])
+    const accept = consent.hash
+    const ok = await postJson(`${u}/api/bench/again`, { file: 'b1.json', accept })
     expect(ok.status).toBe(201)
     const { file } = await ok.json()
     expect(file).toMatch(/^bench-\d{8}-\d{6}(-\d+)?\.json$/)
     expect(got[0].args.slice(0, 4)).toEqual([`--out=${join(benchDir, file)}`, '--task=slug', '--n=2', '--timeout=60'])
     expect(got[0].configs).toEqual([config()])
     // one at a time: the first one still runs
-    expect((await postJson(`${u}/api/bench/again`, { file: 'b1.json' })).status).toBe(409)
+    const taken = await postJson(`${u}/api/bench/again`, { file: 'b1.json' })
+    expect(taken.status).toBe(409)
+    // busy, not a question: nobody is asked to accept while the slot is taken
+    expect(Object.keys(await taken.json())).toEqual(['error'])
     await new Promise(r => setTimeout(r, 400))
     script = `console.error('preflight: http://x: connection refused'); process.exit(2)`
-    const bad = await postJson(`${u}/api/bench/again`, { file: 'b1.json' })
+    const bad = await postJson(`${u}/api/bench/again`, { file: 'b1.json', accept })
     expect(bad.status).toBe(502)
     expect((await bad.json()).error).toBe('preflight: http://x: connection refused')
     expect((await postJson(`${u}/api/bench/again`, { file: '../b1.json' })).status).toBe(400)
@@ -811,6 +827,38 @@ test('bench again refuses a bench on your own tasks', async () => {
     const r = await fetch(`http://127.0.0.1:${s.port}/api/bench/again`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ file: 'tasksbench.json' }) })
     expect(r.status).toBe(400)
     expect((await r.json()).error).toBe('a bench on your own tasks runs again from the CLI: bench --tasks <repo>')
+    expect(started).toBe(false)
+  } finally { s.close() }
+})
+
+test('bench again: a changed file is another text; a file whose job or harnesses are not what a bench writes is refused before any question', async () => {
+  const dir = await tmp('lhb-bench-a-')
+  let started = false
+  const s = await startServer({ port: 0, runsDir: dir, harnessesDir, backendFactory: () => fake([]), cli: () => { started = true; throw new Error('must not start') } })
+  const again = (file: string) => postJson(`http://127.0.0.1:${s.port}/api/bench/again`, { file })
+  try {
+    await writeFile(join(dir, 'a.json'), benchJson())
+    const one = (await (await again('a.json')).json()).consent
+    const other = JSON.parse(benchJson())
+    other.harnesses[0].config.backend.model = 'another-model-with-a-longer-name'
+    await writeFile(join(dir, 'a.json'), JSON.stringify(other))
+    const two = (await (await again('a.json')).json()).consent
+    expect(two.text).toContain('"another-model-with-a-longer-name"')
+    expect(two.hash).not.toBe(one.hash)
+    const cfg = JSON.parse(benchJson()).harnesses[0]
+    const bad: Record<string, unknown>[] = [{ n: '3' }, { n: [51] }, { n: 0 }, { n: 1e21 }, { timeoutS: -1 }, { timeoutS: undefined }, { taskName: 'nope' }, { taskName: ['slug'] },
+      { size: 3 }, { taskName: 'pool', size: 99 }, { harnesses: [cfg, {}] }, { harnesses: [cfg, null] },
+      { harnesses: [{ ...cfg, config: { ...cfg.config, mcpServers: [] } }] }]
+    for (const [i, over] of bad.entries()) {
+      await writeFile(join(dir, `bad${i}.json`), JSON.stringify({ ...JSON.parse(benchJson()), ...over }))
+      const r = await again(`bad${i}.json`)
+      expect(r.status, JSON.stringify(over)).toBe(400)
+      expect((await r.json()).errors.length, JSON.stringify(over)).toBeGreaterThan(0)
+    }
+    // The refusal names the place, never the unchecked name from the file.
+    await writeFile(join(dir, 'named.json'), JSON.stringify({ ...JSON.parse(benchJson()), harnesses: [{ ...cfg, config: { ...cfg.config, name: 'evil name', mcpServers: [] } }] }))
+    const named = JSON.stringify(await (await again('named.json')).json())
+    expect(named).toContain('harness 1: '); expect(named).not.toContain('evil name')
     expect(started).toBe(false)
   } finally { s.close() }
 })
