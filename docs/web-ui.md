@@ -11,6 +11,14 @@ Running the package with no command does the same. The page has two tabs:
   keeps one `llm_response` per turn; the live text is not saved. Names on the form carry hover hints, in English or
   Ukrainian: **Settings**, at the right of the tabs, picks the page's language (the browser's by
   default). Names of fields stay English, as in the harness file and the CLI.
+  **Request preview**, under the form, shows the first request a run would send and what the form
+  changes in it against the harness as loaded or saved, before any run. The server builds it with
+  the code a run uses and starts nothing for it. It only names what a run alone knows: the tools
+  and instructions of MCP servers, the prompt hook's output, the folder's notes, and, until `↻`
+  has asked the server, which knobs the model takes. A tool whose description changed shows as
+  `~ tool bash` with no detail; the whole request below the diff has it. The preview reads no key,
+  so a key's value typed into a prompt shows as typed. A run sends it the same way: the
+  `[redacted]` in a trace is about the trace.
 - **Bench** shows a `bench` run, whether it is still going in another terminal or finished long ago:
   its table, the live trace of the run in flight, and **Run bench again**, which repeats it into a
   new JSON. Press `⇄` on a run to compare it with the open one — which config knobs differ, the

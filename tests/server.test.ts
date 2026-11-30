@@ -1064,3 +1064,78 @@ test('POST /api/notes lists, deletes one or all; a bad repo is 400', async () =>
     expect((await fetch(u)).status).not.toBe(200)
   } finally { await s.close() }
 })
+
+// ---- POST /api/preview ------------------------------------------------------------
+/** A server whose every way out is a trap: a preview must use none of them. */
+async function previewServer() {
+  let hits = 0
+  const model = http.createServer((_, res) => { hits++; res.end('{}') })
+  await new Promise<void>(r => model.listen(0, '127.0.0.1', r))
+  const dir = await tmp('lhb-pv-'), mark = join(dir, 'ran')
+  await writeFile(join(dir, 'mark.cjs'), `require('node:fs').writeFileSync(${JSON.stringify(mark)}, 'x')`)
+  const s = await startServer({ port: 0, runsDir: join(dir, 'runs'), harnessesDir: dir,
+    backendFactory: () => { throw new Error('a preview asks no backend') }, cli: () => { throw new Error('a preview starts nothing') } })
+  const child = { command: process.execPath, args: [join(dir, 'mark.cjs')] }
+  const config = (over: Partial<HarnessConfig> = {}, backend: object = {}) => harness({
+    backend: { kind: 'openai', baseUrl: `http://127.0.0.1:${(model.address() as { port: number }).port}/v1`, model: 'm', temperature: 0, ...backend } as HarnessConfig['backend'],
+    mcpServers: { x: child }, hooks: { userPrompt: child }, loop: { maxTurns: 5, untilBash: `${process.execPath} ${join(dir, 'mark.cjs')}` }, ...over })
+  return { u: `http://127.0.0.1:${s.port}/api/preview`, config, hits: () => hits, ran: () => stat(mark).then(() => true, () => false),
+    close: async () => { await s.close(); await new Promise(r => model.close(r)) } }
+}
+
+test('preview: computes the first request and touches nothing — no backend, no child, no key', async () => {
+  const p = await previewServer(), KEY = 'sk-preview-' + '7'.repeat(13)
+  process.env.LHB_SRV_PREVIEW_API_KEY = KEY
+  try {
+    const r = await postJson(p.u, { config: p.config({ systemPrompt: `sys ${KEY}` }, { apiKeyEnv: 'LHB_SRV_PREVIEW_API_KEY' }), task: 'do it' })
+    expect(r.status).toBe(200)
+    const text = await r.text(), body = JSON.parse(text)
+    expect(body.payload.messages).toEqual([{ role: 'system', content: `sys ${KEY}` }, { role: 'user', content: 'do it' }])
+    expect(body.payload.tools.map((t: any) => t.function.name)).toEqual(['read_file', 'bash'])
+    // not redacted: nothing looked the key up
+    expect(text).toContain(KEY)
+    expect(p.hits()).toBe(0)
+    expect(await p.ran()).toBe(false)
+  } finally { delete process.env.LHB_SRV_PREVIEW_API_KEY; await p.close() }
+})
+
+test('preview: a key variable that is not set is still 200; an empty task is allowed', async () => {
+  const p = await previewServer()
+  try {
+    const r = await postJson(p.u, { config: p.config({}, { apiKeyEnv: 'LHB_SRV_PREVIEW_UNSET_API_KEY' }), task: '' })
+    expect(r.status).toBe(200)
+    expect((await r.json()).payload.messages[1]).toEqual({ role: 'user', content: '' })
+  } finally { await p.close() }
+})
+
+test('preview: what the page says of the model is used, and a system prompt too large is said, not built', async () => {
+  const p = await previewServer(), ollama = { kind: 'ollama', temperature: 0.2 }
+  try {
+    const off = await (await postJson(p.u, { config: p.config({}, ollama), task: 'do', info: { takes: { temperature: false }, maxOutput: 4096 } })).json()
+    expect(off.payload.options ?? {}).not.toHaveProperty('temperature')
+    const big = p.config({ toolCalls: { mode: 'prompted', enforceSchema: false, promptedTemplate: '{{tools}}'.repeat(5000), parseErrorHint: 'H' } })
+    expect(await (await postJson(p.u, { config: big, task: 'do' })).json()).toEqual({ tooLarge: expect.any(Number) })
+    const refused = await (await postJson(p.u, { config: p.config({}, ollama), task: 'do', info: { takes: { tools: false } } })).json()
+    expect(refused).toEqual({ refuse: 'tools' })
+  } finally { await p.close() }
+})
+
+test('preview: bad bodies are 400', async () => {
+  const p = await previewServer(), config = p.config()
+  const bad = async (body: unknown) => { const r = typeof body === 'string' ? await fetch(p.u, { method: 'POST', body }) : await postJson(p.u, body); return [r.status, Object.keys(await r.json())] }
+  try {
+    for (const body of [
+      { config: { ...config, systemPrompt: 5 }, task: 'do' },
+      { config: { ...config, backend: { ...config.backend, baseUrl: 'not a url' } }, task: 'do' },
+      { config, task: 5 }, { config },
+      { config, task: 'do', info: 5 }, { config, task: 'do', info: [] }, { config, task: 'do', info: null },
+      { config, task: 'do', info: { router: true } }, { config, task: 'do', info: { takesFrom: 'x' } },
+      { config, task: 'do', info: { takes: { temperature: true } } }, { config, task: 'do', info: { takes: { nope: false } } }, { config, task: 'do', info: { takes: [] } },
+      { config, task: 'do', info: { maxOutput: 0 } }, { config, task: 'do', info: { maxOutput: 1.5 } }, { config, task: 'do', info: { maxOutput: '4096' } },
+      // sent as text: only JSON.parse makes __proto__ an own key
+      `{"config":${JSON.stringify(config)},"task":"do","info":{"__proto__":{}}}`,
+      `{"config":${JSON.stringify(config)},"task":"do","info":{"takes":{"__proto__":false}}}`,
+    ]) expect(await bad(body), JSON.stringify(body).slice(-60)).toEqual([400, ['errors']])
+    expect(p.hits()).toBe(0)
+  } finally { await p.close() }
+})

@@ -209,3 +209,6 @@ button.link:hover:not(:disabled) { background: none; }
 .sources { margin: 6px 0; font: 12px/1.5 var(--mono, monospace); }
 .sources .src-row { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 1px 0; font: inherit; color: inherit; cursor: pointer; }
 .sources .src-row:disabled { cursor: default; }
+.preview { margin: 8px 0; }
+.preview-toggle { margin-top: 8px; }
+.preview pre { max-height: 320px; overflow: auto; margin: 6px 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

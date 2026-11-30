@@ -5,6 +5,7 @@ import type { Delta, ServerInfo } from '../../src/core/backends/types'
 import type { BenchFile, BenchResult, BenchHarness, BenchRun, ActiveTrace } from '../../src/core/bench'
 import type { AnalysisCells } from '../../src/core/analyze'
 import type { Note } from '../../src/core/notes'
+import type { Preview } from '../../src/core/run'
 /** One recording proxy `serve` runs for the page (GET /api/proxies). */
 export type ProxyItem = { id: string; name: string; upstream: string; port: number; started: number; lines: string[]; tail: string; exit?: { code: number | null; signal: string | null } }
 export type { HarnessConfig, HarnessEvent, RunSummary, Delta, ServerInfo, BenchFile, BenchResult, BenchHarness, BenchRun, ActiveTrace, AnalysisCells, Note }
@@ -39,6 +40,9 @@ export const api = {
     j<string[]>('/api/models', { method: 'POST', body: JSON.stringify({ kind, baseUrl, ...(apiKeyEnv ? { apiKeyEnv } : {}) }) }),
   modelInfo: (kind: string, baseUrl: string, model: string, apiKeyEnv?: string) =>
     j<ServerInfo>('/api/model-info', { method: 'POST', body: JSON.stringify({ kind, baseUrl, model, ...(apiKeyEnv ? { apiKeyEnv } : {}) }) }),
+  /** The first request a run of `config` would send; the server starts and asks nothing for it. */
+  preview: (config: HarnessConfig, task: string, info?: { takes?: ServerInfo['takes']; maxOutput?: number }) =>
+    j<Preview>('/api/preview', { method: 'POST', body: JSON.stringify({ config, task, info }) }),
   harnesses: () => j<{ name: string; description?: string }[]>('/api/harnesses'),
   harness: (name: string) => j<HarnessConfig>(`/api/harnesses/${name}`),
   saveHarness: (name: string, c: HarnessConfig) => j(`/api/harnesses/${name}`, { method: 'PUT', body: JSON.stringify(c) }),
