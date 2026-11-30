@@ -6,7 +6,7 @@ import { runAgent, mayAsk } from '../src/core/run.js'
 import type { HarnessConfig, RunParams } from '../src/core/config.js'
 import { approvalPrompt, type HarnessEvent } from '../src/core/events.js'
 import { BackendError, sendRetrying } from '../src/core/backends/types.js'
-import { READ_FILE_RANGES } from '../src/core/tools/index.js'
+import { READ_FILE_RANGES, TOOL_SCHEMAS } from '../src/core/tools/index.js'
 import { renderTools } from '../src/core/prompts.js'
 import { notesBlock } from '../src/core/notes.js'
 import { fakeBackend, harness, tmp, type FakeResponse } from './helpers.js'
@@ -1373,4 +1373,103 @@ test('prompt hook: event order', async () => {
   expect(types(ev).indexOf('prompt_hook')).toBeGreaterThanOrEqual(0)
   expect(types(ev).indexOf('prompt_hook')).toBeLessThan(types(ev).indexOf('llm_request'))
   expect(mayAsk(base({ tools: { enabled: [], approveBash: false }, hooks: { userPrompt: { command: 'x' } } }))).toBe(true)
+})
+
+// ---- whole requests -------------------------------------------------------------
+// The tests above look at one field each. These pin the request as a whole, so that moving its assembly cannot lose a field.
+const OLLAMA = { kind: 'ollama' as const, baseUrl: 'http://x', model: 'fake-model', temperature: 0.2 }
+const told = (queue: FakeResponse[], info: object) => Object.assign(Fake(queue), { async serverInfo() { return info } })
+const PLAIN = { model: 'fake-model', temperature: 0.2, numCtx: 4096, maxTokens: 512, think: undefined, tools: [TOOL_SCHEMAS.read_file, TOOL_SCHEMAS.bash], responseSchema: undefined }
+const SYS_USER = [{ role: 'system', content: 'sys' }, { role: 'user', content: 'do' }]
+const full = (over: Partial<HarnessConfig> = {}, backend: object = {}) => base({ backend: { ...OLLAMA, numCtx: 4096, maxTokens: 512, ...backend } as HarnessConfig['backend'], ...over })
+const REPEAT = { maxTurns: 10, maxRepeats: 3 }
+
+test('request: a plain turn, whole', async () => {
+  const be = Fake([{ content: 'fin' }])
+  await collect({ config: full(), task: 'do', workdir: await wd() }, { backend: be })
+  expect(be.requests).toEqual([{ ...PLAIN, messages: SYS_USER }])
+})
+
+test('request: a hot turn, whole', async () => {
+  const be = Fake([readA, readA, { content: 'fin' }])
+  await collect({ config: full({ loop: { ...REPEAT, repeatTemperature: 0.9 } }), task: 'do', workdir: await wd() }, { backend: be })
+  expect(be.requests[2].messages.map(m => m.role)).toEqual(['system', 'user', 'assistant', 'tool', 'assistant', 'tool'])
+  expect(be.requests[2]).toEqual({ ...PLAIN, temperature: 0.9, messages: [...SYS_USER, ...be.requests[2].messages.slice(2)] })
+})
+
+test('request: a thinking turn, whole', async () => {
+  for (const [think, sent] of [[undefined, undefined], [false, true]] as const) {
+    const be = Fake([readA, readA, { content: 'fin' }])
+    await collect({ config: full({ systemPrompt: THINK_SYS, loop: { ...REPEAT, repeatThinkTokens: 1024 } }, { think }), task: 'do', workdir: await wd() }, { backend: be })
+    expect(be.requests[1]).toMatchObject({ maxTokens: 512, messages: [{ role: 'system', content: THINK_SYS }, SYS_USER[1], {}, {}] })
+    expect(be.requests[2]).toEqual({ ...PLAIN, think: sent, maxTokens: 1024, messages: [{ role: 'system', content: 'sys\n/think' }, SYS_USER[1], ...be.requests[2].messages.slice(2)] })
+    expect(be.requests[2].messages).toHaveLength(6)
+    expect(be.requests[1].think).toBe(think)
+  }
+})
+
+test('request: freshContext reset in prompted mode keeps the template', async () => {
+  const cfg = full({ loop: { maxTurns: 10, maxRepeats: 1, freshContext: 1 }, toolCalls: { mode: 'prompted', enforceSchema: false, promptedTemplate: 'T:{{tools}}', parseErrorHint: 'HINT' } })
+  const call = '{"name":"read_file","args":{"path":"a.txt"}}'
+  const be = Fake([{ content: `{"calls":[${call}],"final":null}` }, { content: `{"calls":[${call}],"final":null}` }, { content: '{"calls":[],"final":"fin"}' }])
+  const ev = await collect({ config: cfg, task: 'do', workdir: await wd() }, { backend: be })
+  expect(resets(ev)).toHaveLength(1)
+  expect(be.requests[0].messages[0].content).toContain('T:')
+  expect(be.requests[0].messages[0].content).toContain('read_file')
+  expect(be.requests[2]).toEqual({ ...be.requests[0], messages: [be.requests[0].messages[0], { role: 'user', content: expect.stringMatching(/^do\n\nNote: /) }] })
+  expect(be.requests[0]).toEqual({ ...PLAIN, tools: undefined, messages: be.requests[0].messages })
+})
+
+test('request: what the model does not take is left out on plain, hot and thinking turns alike', async () => {
+  const hot = async (takes: object, loop: object, systemPrompt = 'sys') => {
+    const be = told([readA, readA, { content: 'fin' }], { takes })
+    await collect({ config: full({ systemPrompt, loop: { ...REPEAT, ...loop } }, { think: false }), task: 'do', workdir: await wd() }, { backend: be })
+    return be.requests
+  }
+  const T = await hot({ temperature: false }, { repeatTemperature: 0.9 })
+  expect(T.map(r => r.temperature)).toEqual([undefined, undefined, undefined])
+  expect(T[0]).toEqual({ ...PLAIN, temperature: undefined, think: false, messages: SYS_USER })
+  const M = await hot({ maxTokens: false }, { repeatTemperature: 0.9 })
+  expect(M.map(r => r.maxTokens)).toEqual([undefined, undefined, undefined])
+  expect(M[2].temperature).toBe(0.9)
+  const MT = await hot({ maxTokens: false }, { repeatThinkTokens: 1024 }, THINK_SYS)
+  expect(MT.map(r => r.maxTokens)).toEqual([undefined, undefined, undefined])
+  const K = await hot({ think: false }, { repeatTemperature: 0.9 })
+  expect(K.map(r => r.think)).toEqual([undefined, undefined, undefined])
+  expect(K[0]).toEqual({ ...PLAIN, messages: SYS_USER })
+})
+
+test('request: built-in tools come before MCP tools', async () => {
+  const be = Fake([{ content: 'fin' }])
+  await collect({ config: withMcp(), task: 'do', workdir: await wd() }, { backend: be, mcp: async () => fakeMcp(), ...yes })
+  expect(be.requests[0].tools).toEqual([TOOL_SCHEMAS.read_file, TOOL_SCHEMAS.bash, fakeMcp().tools[0]])
+})
+
+test('request: readRanges together with bashTimeoutS', async () => {
+  const be = Fake([{ content: 'fin' }])
+  await collect({ config: full({ tools: { enabled: ['bash', 'read_file'], approveBash: false, readRanges: true, bashTimeoutS: 60 } }), task: 'do', workdir: await wd() }, { backend: be })
+  expect(TOOL_SCHEMAS.bash.description).toContain('30s')
+  expect(be.requests[0].tools).toEqual([{ ...TOOL_SCHEMAS.bash, description: TOOL_SCHEMAS.bash.description.replace('30s', '60s') }, READ_FILE_RANGES])
+})
+
+test('request: Anthropic cap — backend.maxTokens beats maxOutput; another kind never takes maxOutput', async () => {
+  const cap = async (backend: object) => {
+    const be = told([{ content: 'fin' }], { maxOutput: 64000 })
+    await collect({ config: base({ backend: backend as HarnessConfig['backend'] }), task: 'do', workdir: await wd() }, { backend: be })
+    return be.requests[0].maxTokens
+  }
+  const A = { kind: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'm', temperature: 0 }
+  expect(await cap({ ...A, maxTokens: 2048 })).toBe(2048)
+  expect(await cap(A)).toBe(64000)
+  expect(await cap(OLLAMA)).toBeUndefined()
+})
+
+test('a refusal comes before the prompt hook', async () => {
+  let calls = 0
+  const be = told([{ content: 'x' }], { takes: { tools: false }, takesFrom: 'test' })
+  const ev = await collect({ config: hooked('plain', { backend: OLLAMA }), task: 'do', workdir: await wd() },
+    { backend: be, ...yes, promptHook: async () => { calls++; return { ms: 1, exitCode: 0, context: 'CTX' } } })
+  expect(last(ev).reason).toBe('backend_error')
+  expect(calls).toBe(0)
+  expect(be.requests).toHaveLength(0)
 })
