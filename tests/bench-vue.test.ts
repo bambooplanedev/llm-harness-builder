@@ -33,7 +33,7 @@ const files = [{ file: 'b1.json', date: result.date, model: ['secret-model'], co
 const TEXT = '"tuned":\n  model "secret-model", "openai" at "http://10.1.2.3:8080/v1"\n  no key\ntask "slug", 1 harnesses × 1 runs = 1 runs'
 
 /** Mounts Bench against a fetch that answers by URL; a POST answer is a function of the body. */
-async function mount(posts: Record<string, (body: any) => Response>) {
+async function mount(posts: Record<string, (body: any) => Response | Promise<Response>>) {
   const calls: { url: string; body?: any }[] = []
   g.document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
@@ -85,4 +85,23 @@ test('Cancel takes the question away and starts nothing', async () => {
   await m.click('Cancel')
   expect(m.consent()).toBeUndefined()
   expect(m.calls).toHaveLength(1)
+})
+
+test('the question goes when another file is opened', async () => {
+  const m = await mount({ '/api/bench/again': ask('h1') })
+  await m.open()
+  await m.click('Run bench again')
+  await m.open()
+  expect(m.consent()).toBeUndefined()
+})
+
+test('an answer that arrives after another file was opened is not shown', async () => {
+  let answer = (_: Response) => {}
+  const m = await mount({ '/api/bench/again': () => new Promise<Response>(r => { answer = r }) })
+  await m.open()
+  await m.click('Run bench again')
+  await m.open()
+  answer(new Response(JSON.stringify({ consent: { text: TEXT, hash: 'h1' } }), { status: 409 }))
+  await settle()
+  expect(m.consent()).toBeUndefined()
 })

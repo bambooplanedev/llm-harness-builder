@@ -87,16 +87,20 @@ const again = () => start(accept => api.benchAgain(file.value, accept))
 type Call = (accept?: string) => Promise<{ file: string } | BenchConsent>
 const pending = ref<{ call: Call; text: string; hash: string; changed: boolean; done?: () => void }>()
 const accepted = ref(false)
+/** The question goes when what it was asked about goes; an answer still on its way is then not shown. */
+let asks = 0
+const drop = () => { pending.value = undefined; asks++ }
 /** The bench JSON this server started, while it runs (from every tick, so a reload keeps it): Stop bench shows for it. */
 const own = ref('')
 const stopping = ref(false)
 async function start(call: Call, accept?: string, done?: () => void) {
   starting.value = true; error.value = ''
+  const my = ++asks
   try {
     const r = await call(accept)
     accepted.value = false
     // An accepted text that is asked again is not the same text any more: the file changed in between.
-    if ('consent' in r) { pending.value = { call, ...r.consent, changed: accept !== undefined, done }; return }
+    if ('consent' in r) { if (my === asks) pending.value = { call, ...r.consent, changed: accept !== undefined, done }; return }
     pending.value = undefined; done?.()
     own.value = r.file; openFile(r.file)
   } catch (e) { error.value = (e as Error).message }
@@ -120,7 +124,7 @@ const size = ref(0)
 const runsPer = ref(3)
 watch(task, t => { size.value = defaultSize(t) })
 async function toggleNew() {
-  newOpen.value = !newOpen.value; pending.value = undefined
+  newOpen.value = !newOpen.value; drop()
   if (!newOpen.value) return
   // Read afresh on every open: a harness file edited since may run something else unasked now.
   runsUnasked.value = {}
@@ -197,7 +201,7 @@ function restart() { if (timer) clearTimeout(timer); timer = null; void tick() }
 const onVisible = () => { if (!document.hidden) restart() }
 
 function openFile(f: string) {
-  closeDiff(); pending.value = undefined
+  closeDiff(); drop()
   file.value = f; sel.value = 'live'; result.value = null; analysis.value = {}; active.value = null; events.value = []
   unsub?.(); unsub = null
   restart()

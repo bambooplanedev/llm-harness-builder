@@ -21,7 +21,7 @@ export const en = {
   'start.run': 'Pick a model on the left, then Create demo project → Run.',
   'bench.killed': '{msg} — if the run was killed, runs/{id}.jsonl.part is left behind; rename it to .jsonl',
   'bench.comparedRun': '{msg} — the compared run',
-  'bench.consent': 'Nothing has run yet. This is what the bench will run without asking, and where it sends the conversation; read it, tick the box, press Start.',
+  'bench.consent': 'Nothing has run yet. This is what the bench will run without asking; read it, tick the box, press Start.',
   'bench.autoApproves': autoApproves('bench'),
   'form.keyNote': 'the key in {env} goes to {host}',
   'refuse.tools': '{model} takes no tools{from}: set toolCalls.mode: "prompted"',
