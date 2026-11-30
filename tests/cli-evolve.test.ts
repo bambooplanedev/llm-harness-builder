@@ -211,17 +211,18 @@ test('an evolve the page starts: the child finds the consent the server saved, f
   evHarness(cwd)
   const savedState = process.env.LHB_STATE_DIR
   process.env.LHB_STATE_DIR = env.LHB_STATE_DIR // the server saves the consent where the child will look for it
-  const s = await startServer({ port: 0, runsDir: join(cwd, 'runs'), harnessesDir: cwd, cli: a => spawnCli(a, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }) })
-  const u = `http://127.0.0.1:${s.port}`
-  const start = (accept?: string) => fetch(`${u}/api/evolve/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20_000),
+  const start = (u: string, accept?: string) => fetch(`${u}/api/evolve/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20_000),
     body: JSON.stringify({ harness: 'h', repo, mode: 'hours', accept }) })
+  let s: Awaited<ReturnType<typeof startServer>> | undefined
   try {
-    const ask = await start()
+    s = await startServer({ port: 0, runsDir: join(cwd, 'runs'), harnessesDir: cwd, cli: a => spawnCli(a, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }) })
+    const u = `http://127.0.0.1:${s.port}`
+    const ask = await start(u)
     expect(ask.status).toBe(409)
     const { consent } = await ask.json() as { consent: { text: string; hash: string } }
     expect(consent.text).toContain('the harness, without asking:')
-    expect((await start(consent.hash)).status).toBe(201)
-    const until = AbortSignal.timeout(90_000)
+    expect((await start(u, consent.hash)).status).toBe(201)
+    const until = AbortSignal.timeout(60_000)
     let last: { code: number | null; err: string } | undefined
     while (!last && !until.aborted) {
       last = (await (await fetch(`${u}/api/evolve`, { signal: until })).json() as { last?: typeof last }).last
@@ -230,5 +231,5 @@ test('an evolve the page starts: the child finds the consent the server saved, f
     // A child that computed another hash would stop at the question: no terminal, no --yes.
     expect(last?.err).not.toContain('pass --yes')
     expect(last?.code, last?.err).toBe(0)
-  } finally { await s.close(); savedState === undefined ? delete process.env.LHB_STATE_DIR : process.env.LHB_STATE_DIR = savedState }
+  } finally { await s?.close(); savedState === undefined ? delete process.env.LHB_STATE_DIR : process.env.LHB_STATE_DIR = savedState }
 }, 120_000)
