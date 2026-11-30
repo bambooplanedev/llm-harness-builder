@@ -87,7 +87,7 @@ export function turnRequest(config: HarnessConfig, p: { messages: ChatMessage[];
   }
 }
 
-/** A system prompt longer than this is not built for a preview: a template may hold {{tools}} any number of times. */
+/** A system prompt and tools longer than this, together, are not built for a preview. */
 export const PREVIEW_MAX_SYSTEM = 1_000_000
 export type Preview = { payload: unknown } | { refuse: 'tools' | 'schema' | 'maxTokens' } | { tooLarge: number }
 
@@ -101,12 +101,15 @@ export function previewRequest(config: HarnessConfig, task: string, info?: Serve
   if (!asksInfo(config.backend)) info = undefined
   const { refuseKind } = knobsOff(config, info)
   if (refuseKind) return { refuse: refuseKind }
-  if (config.toolCalls.mode === 'prompted') {
-    const t = config.toolCalls.promptedTemplate, n = t.split('{{tools}}').length - 1
-    const size = config.systemPrompt.length + 2 + t.length + n * (renderTools(builtinSchemas(config), config.toolCalls.format).length - '{{tools}}'.length)
-    if (size > PREVIEW_MAX_SYSTEM) return { tooLarge: size }
-  } else if (config.systemPrompt.length > PREVIEW_MAX_SYSTEM) return { tooLarge: config.systemPrompt.length }
-  const { schemas, system, messages } = openingParts(config, task)
+  // Sized before it is built. Prompted: the template may hold {{tools}} any number of times. Native: the tools go as they
+  // are, and a harness may name one any number of times.
+  const schemas = builtinSchemas(config), t = config.toolCalls.promptedTemplate
+  const len: Record<string, number> = {} // one tool name is one schema within a harness
+  const size = config.systemPrompt.length + (config.toolCalls.mode === 'prompted'
+    ? 2 + t.length + (t.split('{{tools}}').length - 1) * (renderTools(schemas, config.toolCalls.format).length - '{{tools}}'.length)
+    : schemas.reduce((n, x) => n + (len[x.name] ??= JSON.stringify(x).length), 0))
+  if (size > PREVIEW_MAX_SYSTEM) return { tooLarge: size }
+  const { system, messages } = openingParts(config, task)
   const req = turnRequest(config, { messages, schemas, systemThinking: system }, { takes: info?.takes ?? {}, maxTokens: maxTokensOf(config, info), hot: false })
   return { payload: payloadBuilder(config.backend)(req) }
 }

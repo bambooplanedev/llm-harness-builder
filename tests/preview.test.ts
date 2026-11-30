@@ -54,6 +54,18 @@ test('a template of many {{tools}} is too large in prompted mode, and not used i
   expect(previewRequest(harness({ toolCalls: { ...PROMPTED, mode: 'native', promptedTemplate } }), 'do')).toHaveProperty('payload')
 })
 
+test('a tool named a hundred thousand times is too large in native mode too', () => {
+  const tools = { enabled: Array(100_000).fill('bash'), approveBash: false, bashTimeoutS: 60 }
+  expect(previewRequest(harness({ tools }), 'do')).toEqual({ tooLarge: expect.any(Number) })
+  expect(previewRequest(harness({ tools, toolCalls: PROMPTED }), 'do')).toEqual({ tooLarge: expect.any(Number) })
+  // and a system prompt alone
+  expect(previewRequest(harness({ systemPrompt: 'x'.repeat(1_000_001), tools: { enabled: [], approveBash: false } }), 'do')).toEqual({ tooLarge: 1_000_001 })
+})
+
+test('the task goes as it is typed', () => {
+  expect((previewRequest(harness(), '  do \n') as { payload: { messages: { content: string }[] } }).payload.messages[1].content).toBe('  do \n')
+})
+
 test('the size said for a preview that fits the cap is the system prompt\'s own', () => {
   // just under the cap: built, and its real length is what the rule computed
   const config = harness({ toolCalls: { ...PROMPTED, promptedTemplate: 'a{{tools}}b{{tools}}' } })
