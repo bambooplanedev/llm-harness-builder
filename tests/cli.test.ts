@@ -1,4 +1,4 @@
-import { test, expect } from 'vitest'
+import { test, expect, onTestFinished } from 'vitest'
 import { spawn, spawnSync, execSync } from 'node:child_process'
 import { writeFile, readFile, readdir, stat, cp } from 'node:fs/promises'
 import { chmodSync, existsSync, writeFileSync, mkdirSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
@@ -1009,6 +1009,34 @@ test('serve --port 0 listens on a free port and says which', async () => {
     expect((await fetch(`http://127.0.0.1:${port}/api/harnesses`)).status).toBe(200)
   } finally { p.kill() }
 }, 30_000)
+
+// Every server test hands startServer its own `cli`: only here does serve start the child it would start for a user.
+test('a bench started from the page of a real serve runs to its end', async () => {
+  const cwd = tmpSync('lhb-cwd-')
+  const p = spawnCli(['serve', '--no-open', '--port', '0'], { cwd, env: { ...process.env, LHB_FAKE_BACKEND: fakeFile(cwd, [{ keep: true, content: 'done' }]) } })
+  // Also when the test times out: a serve that never says its port, or a child that never ends, is not left running.
+  onTestFinished(() => { p.kill() })
+  const port = await new Promise<number>((done, fail) => {
+    let err = ''
+    p.stderr!.on('data', (b: Buffer) => { err += b; const m = /serving on http:\/\/localhost:(\d+)/.exec(err); if (m) done(Number(m[1])) })
+    p.on('exit', code => fail(new Error(`serve exited ${code}: ${err}`)))
+  })
+  const origin = `http://127.0.0.1:${port}`
+  // One limit for the start and one for the run, both inside the test's own: a failure is an assertion, not a bare timeout.
+  const r = await fetch(`${origin}/api/bench/new`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, signal: AbortSignal.timeout(20_000),
+    body: JSON.stringify({ harnesses: ['bare'], task: 'slug', n: 1, backend: { kind: 'openai', baseUrl: 'http://127.0.0.1:1/v1', model: 'fake' } }) })
+  expect(r.status).toBe(201)
+  const { file } = await r.json() as { file: string }
+  expect(existsSync(join(cwd, 'runs', file))).toBe(true)
+  // To its end: the child ran, not only wrote its header.
+  const until = AbortSignal.timeout(20_000)
+  let complete = false
+  while (!complete && !until.aborted) {
+    complete = await fetch(`${origin}/api/bench?file=${file}`, { signal: until }).then(async x => (await x.json() as { result?: { complete: boolean } }).result?.complete === true, () => false)
+    if (!complete) await new Promise(r => setTimeout(r, 200))
+  }
+  expect(complete).toBe(true)
+}, 60_000)
 
 const hasPython = spawnSync('python3', ['--version']).status === 0
 /** The CLI in a real terminal (a pty), with keystrokes played in; returns what it printed and its exit code. */
