@@ -772,3 +772,53 @@ test('preview: a request that differs where the diff does not look says order on
   expect(textOf(block(bad.root)!)).toContain('backend.temperature must be a number')
   expect(all(block(bad.root)!).some(x => x.tag === 'pre')).toBe(false)
 })
+
+test('preview: what the page knows of the model goes along, and its late arrival or a new task asks again', async () => {
+  const app = await mount({ ...PV, '/api/model-info': { takes: { temperature: false }, maxOutput: 4096, nCtx: 8192, takesFrom: 'x' }, '/api/preview': fakePreview })
+  await press(app.root, 'Request preview')
+  expect(previews(app).at(-1)!.body.info).toEqual({ takes: { temperature: false }, maxOutput: 4096 })
+  const n = previews(app).length
+  const box = all(app.root).find(x => x.tag === 'textarea' && x.props.class === 'task')!
+  box.value = 'another task'; box.on.input?.forEach(f => f({ target: box })); await settle()
+  expect(previews(app).length).toBe(n + 2)
+  expect(previews(app).at(-1)!.body.task).toBe('another task')
+  await app.refresh()
+  expect(previews(app).length).toBeGreaterThan(n + 2)
+})
+
+test('preview: the base moves on a save, and takes the form\'s backend whole — its key or its lack of one', async () => {
+  const keyed = harness({ systemPrompt: 'KEYED', backend: { kind: 'openai', baseUrl: 'https://api.example.com/v1', model: 'k', temperature: 0, apiKeyEnv: 'BASE_API_KEY' } })
+  const app = await mount({ ...PV, '/api/harnesses/tuned': keyed, '/api/preview': fakePreview })
+  await app.load('tuned')   // the form has a model already: its own backend stays
+  await press(app.root, 'Request preview')
+  const base = () => previews(app).at(-1)!.body.config, form = () => previews(app).at(-2)!.body.config
+  expect(base()).toMatchObject({ systemPrompt: 'KEYED', backend: { kind: 'ollama', model: 'form-secret' } })
+  expect(base().backend).not.toHaveProperty('apiKeyEnv')
+  await ranges(app.root, true)
+  expect([form().tools.readRanges, base().tools.readRanges]).toEqual([true, undefined])
+  await press(app.root, 'Save as')
+  expect(app.calls.some(c => c.url === '/api/harnesses/h' && c.body?.tools?.readRanges)).toBe(true)
+  expect(base().tools.readRanges).toBe(true)
+  expect(textOf(block(app.root)!)).toContain(en['preview.noChange'])
+})
+
+test('preview: the lines for too large, cut, no base and an MCP server; a refused call is shown escaped', async () => {
+  const big = await mount({ ...PV, '/api/preview': { tooLarge: 1234567 } })
+  await press(big.root, 'Request preview')
+  expect(textOf(block(big.root)!)).toContain(en['preview.tooLarge'].replace('{n}', '1234567'))
+  const long = await mount({ ...PV, '/api/preview': { payload: { messages: [{ role: 'system', content: 'x'.repeat(30000) }] } } })
+  await press(long.root, 'Request preview')
+  expect(textOf(block(long.root)!)).toMatch(/The request below is cut: 1\d{4} more characters/)
+  expect(textOf(all(block(long.root)!).find(x => x.tag === 'pre')!)).toHaveLength(20000)
+  let n = 0
+  const noBase = await mount({ ...PV, '/api/harnesses/tuned': harness({ mcpServers: { 'form-secret-fs': { command: 'x' } } }),
+    '/api/preview': (b: any) => n++ % 2 ? new Response(JSON.stringify({ errors: ['unknown tool: a\u202eb'] }), { status: 400 }) : fakePreview(b) })
+  await noBase.load('tuned')
+  setFilm(true)
+  await press(noBase.root, 'Request preview')
+  const text = textOf(block(noBase.root)!)
+  expect(text).toContain(en['preview.noBase'])
+  expect(text).toContain('unknown tool: a\\u202eb')
+  expect(text).toContain(en['preview.laterMcp'].replace('{name}', 'model-fs'))
+  expect(all(block(noBase.root)!).some(x => x.tag === 'pre')).toBe(true)
+})

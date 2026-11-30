@@ -1094,6 +1094,8 @@ test('preview: computes the first request and touches nothing — no backend, no
     expect(body.payload.tools.map((t: any) => t.function.name)).toEqual(['read_file', 'bash'])
     // not redacted: nothing looked the key up
     expect(text).toContain(KEY)
+    // a child or a request the route did not wait for would land a little later
+    await new Promise(r => setTimeout(r, 300))
     expect(p.hits()).toBe(0)
     expect(await p.ran()).toBe(false)
   } finally { delete process.env.LHB_SRV_PREVIEW_API_KEY; await p.close() }
@@ -1127,7 +1129,7 @@ test('preview: bad bodies are 400', async () => {
     for (const body of [
       { config: { ...config, systemPrompt: 5 }, task: 'do' },
       { config: { ...config, backend: { ...config.backend, baseUrl: 'not a url' } }, task: 'do' },
-      { config, task: 5 }, { config },
+      { config, task: 5 }, { config }, 'null',
       { config, task: 'do', info: 5 }, { config, task: 'do', info: [] }, { config, task: 'do', info: null },
       { config, task: 'do', info: { router: true } }, { config, task: 'do', info: { takesFrom: 'x' } },
       { config, task: 'do', info: { takes: { temperature: true } } }, { config, task: 'do', info: { takes: { nope: false } } }, { config, task: 'do', info: { takes: [] } },

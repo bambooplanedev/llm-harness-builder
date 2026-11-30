@@ -70,7 +70,8 @@ const diff = computed(() => {
   return d && !isNoChange(d) ? d : undefined
 })
 const whole = computed(() => now.value && 'payload' in now.value ? JSON.stringify(safe(now.value.payload), null, 2) : '')
-const failed = computed(() => now.value && 'error' in now.value ? fromFile(now.value.error) : '')
+/** Why a call was refused: the form's, or else the base's (the loaded harness may not fit the form's backend). Its text names keys of the file. */
+const failed = computed(() => { const e = [now.value, was.value].find(a => a && 'error' in a) as { error: string } | undefined; return e ? fromFile(e.error) : '' })
 </script>
 <template>
   <div class="preview">

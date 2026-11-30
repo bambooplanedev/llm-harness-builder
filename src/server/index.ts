@@ -19,6 +19,7 @@ import { loadRepoTasks, consentText, consentHash, hasConsent, saveConsent } from
 import { readNotes, removeNotes, notesPath, notesKey } from '../core/notes.js'
 import { splitSets, splitOf, runCount, MODES, neededFlips, referenceLabel, ALLOWED } from '../core/evolve.js'
 import { previewRequest } from '../core/run.js'
+import type { Knob } from '../core/backends/types.js'
 
 /** `cli` starts `llm-harness-builder <args>` (args[0] is `bench`, `evolve` or `proxy`) with stdout and stderr piped; without it the page cannot start a job.
  *  `proxyKillMs`: how long Stop waits after SIGINT before SIGKILL (5000).
@@ -58,7 +59,7 @@ const readBody = (req: http.IncomingMessage) => new Promise<any>((resolve, rejec
   req.on('error', fail)
 })
 
-const KNOBS = ['temperature', 'maxTokens', 'think', 'reasoningEffort', 'tools', 'responseSchema']
+const KNOBS = Object.keys({ temperature: 1, maxTokens: 1, think: 1, reasoningEffort: 1, tools: 1, responseSchema: 1 } satisfies Record<Knob, 1>)
 const plainObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 /** What the page says the server said of the model, for a preview. It comes from the page, so only the two fields a
  *  request depends on are taken, and only in the form the server gives them. */
@@ -419,7 +420,7 @@ export async function startServer(opts: ServerOpts) {
       if (m('POST', /^\/api\/preview$/)) {
         // The first request a run of this config would send. Nothing is started, asked or read on the way: no backend,
         // no child, no key, no environment. The body is not logged.
-        const { config, task, info } = await readBody(req)
+        const { config, task, info } = (await readBody(req)) ?? {}
         const errors = [...validateConfig(config), ...(typeof task === 'string' ? [] : ['task must be a string']), ...infoErrors(info)]
         if (errors.length) return json(res, 400, { errors })
         return json(res, 200, previewRequest(config, task, info))

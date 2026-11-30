@@ -143,7 +143,7 @@ async function load(name: string, keepBackend = false) {
   config.value = { ...c, backend: keepBackend || config.value.backend.model ? config.value.backend : c.backend }
   rebase()
 }
-async function saveAs(name: string) { error.value = ''; try { config.value.name = name; await api.saveHarness(name, outbound(config.value)); rebase(); await refreshLists() } catch (e) { error.value = (e as Error).message } }
+async function saveAs(name: string) { error.value = ''; try { config.value.name = name; const saved = JSON.stringify(config.value); await api.saveHarness(name, outbound(config.value)); baseConfig.value = JSON.parse(saved); await refreshLists() } catch (e) { error.value = (e as Error).message } }
 function open(id: string, runTaskText: string, active = false, example = false) {
   compareWith(''); showGroups(false); exampleOpen.value = example; unsub?.(); events.value = []; live.value = {}; verdict.value = ''; runId.value = id; runTask.value = runTaskText; openActive.value = active
   unsub = api.events(id,
