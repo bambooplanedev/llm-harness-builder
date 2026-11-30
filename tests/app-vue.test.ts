@@ -3,6 +3,8 @@ import { createRenderer, nextTick, type App as VueApp } from 'vue'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
 import App from '../web/src/App.vue'
 import { lang } from '../web/src/i18n'
+import { en } from '../web/src/i18n'
+import { setFilm } from '../web/src/film'
 import { uk } from '../web/src/uk'
 import { harness } from './helpers.js'
 
@@ -30,7 +32,7 @@ const { createApp } = createRenderer<N, N>({
 const saved = globalThis.fetch, savedConfirm = globalThis.confirm
 const apps: VueApp[] = []
 // Unmounted, so a poll App keeps while evolve runs never outlives its test.
-afterEach(() => { apps.splice(0).forEach(a => a.unmount()); globalThis.fetch = saved; globalThis.confirm = savedConfirm; lang.value = 'en' })
+afterEach(() => { apps.splice(0).forEach(a => a.unmount()); globalThis.fetch = saved; globalThis.confirm = savedConfirm; lang.value = 'en'; setFilm(false) })
 const settle = async () => { for (let i = 0; i < 5; i++) { await new Promise(r => setTimeout(r, 0)); await nextTick() } }
 /** Mounts App against a fetch that answers by URL (a function answer gets the body and may return a Response); `infos` counts what the form asked of /api/model-info. */
 async function mount(answers: Record<string, unknown>) {
@@ -38,7 +40,7 @@ async function mount(answers: Record<string, unknown>) {
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     calls.push({ url, body })
-    const a = typeof answers[url] === 'function' ? (answers[url] as (b: any) => unknown)(body) : answers[url]
+    const a = await (typeof answers[url] === 'function' ? (answers[url] as (b: any) => unknown)(body) : answers[url])
     return a instanceof Response ? a : new Response(JSON.stringify(a ?? {}))
   }) as typeof fetch
   const root = node('root')
@@ -648,4 +650,175 @@ test('A/B groups: only main runs can be marked; compare opens one stream per mar
     apps.splice(0).forEach(a => a.unmount())
     expect(open.every(s => s.closed)).toBe(true)
   } finally { globalThis.EventSource = savedES }
+})
+
+// ---- Request preview --------------------------------------------------------------
+/** What the server would answer: a body made of the config it was sent, enough for the diff to have something to say. */
+const fakePreview = (b: any) => ({ payload: { model: b.config.backend.model, temperature: b.config.backend.temperature,
+  messages: [{ role: 'system', content: b.config.systemPrompt }, { role: 'user', content: b.task }],
+  tools: b.config.tools.enabled.map((n: string) => ({ type: 'function', function: { name: n, description: n === 'read_file' && b.config.tools.readRanges ? 'ranges' : 'plain' } })) } })
+const PV = { '/api/harnesses': [{ name: 'tuned' }], '/api/runs': [], '/api/models': ['form-secret'], '/api/model-info': { takes: {} } }
+const previews = (app: { calls: { url: string; body?: any }[] }) => app.calls.filter(c => c.url === '/api/preview')
+const block = (root: N) => all(root).find(n => n.props.class === 'preview')
+const press = async (root: N, label: string) => { all(root).find(n => n.tag === 'button' && textOf(n) === label)!.props.onClick(); await settle() }
+const ranges = async (root: N, on: boolean) => { all(root).find(n => n.tag === 'input' && n.props.type === 'checkbox' && textOf(n.parent!).includes('read_file line ranges'))!.props.onChange({ target: { checked: on } }); await settle() }
+
+test('preview: closed sends nothing; opening sends the form and then the base', async () => {
+  const app = await mount({ ...PV, '/api/preview': fakePreview })
+  await ranges(app.root, true)
+  expect(previews(app)).toHaveLength(0)
+  expect(block(app.root)).toBeUndefined()
+  await press(app.root, 'Request preview')
+  expect(previews(app).map(c => !!c.body.config.tools.readRanges)).toEqual([true, false])
+  expect(previews(app)[0].body).toMatchObject({ task: expect.any(String), config: { backend: { model: 'form-secret' } } })
+  await press(app.root, 'Hide request preview')
+  await ranges(app.root, false)
+  expect(previews(app)).toHaveLength(2)
+})
+
+test('preview: a toggle deep in the form shows in the diff; the same request says no change', async () => {
+  const app = await mount({ ...PV, '/api/preview': fakePreview })
+  await press(app.root, 'Request preview')
+  expect(textOf(block(app.root)!)).toContain(en['preview.noChange'])
+  expect(textOf(block(app.root)!)).not.toContain('~ tool')
+  await ranges(app.root, true)
+  expect(previews(app).at(-2)!.body.config.tools.readRanges).toBe(true)
+  expect(textOf(block(app.root)!)).toContain('~ tool read_file')
+  expect(textOf(block(app.root)!)).not.toContain(en['preview.noChange'])
+  expect(textOf(all(block(app.root)!).find(n => n.tag === 'pre')!)).toContain('"description": "ranges"')
+})
+
+test('preview: an answer to a form that has changed since is not shown', async () => {
+  let release = (_: unknown) => {}, held = false
+  const app = await mount({ ...PV, '/api/preview': (b: any) => !held && b.config.tools.readRanges ? (held = true, new Promise(r => { release = r })) : fakePreview(b) })
+  await press(app.root, 'Request preview')
+  await ranges(app.root, true)   // its answer is held
+  await ranges(app.root, false)  // answered at once
+  expect(textOf(block(app.root)!)).toContain(en['preview.noChange'])
+  release({ payload: { model: 'stale', messages: [{ role: 'system', content: 'STALE' }] } }); await settle()
+  expect(textOf(block(app.root)!)).not.toContain('STALE')
+  expect(textOf(block(app.root)!)).toContain(en['preview.noChange'])
+})
+
+test('preview: with no model picked it says so and asks nothing', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/preview': fakePreview })
+  await press(app.root, 'Request preview')
+  expect(textOf(block(app.root)!)).toBe(en['app.pickModel'])
+  expect(previews(app)).toHaveLength(0)
+})
+
+test('preview: a keyed backend before model info says "not known yet", not a refusal the run would not make', async () => {
+  const app = await mount({ '/api/harnesses': [{ name: 'a' }], '/api/harnesses/a': anthropic, '/api/runs': [], '/api/preview': { refuse: 'maxTokens' } })
+  await app.load('a')
+  await press(app.root, 'Request preview')
+  expect(app.infos()).toHaveLength(0)
+  expect(textOf(block(app.root)!)).toContain(en['preview.unknownInfo'])
+  expect(textOf(block(app.root)!)).not.toContain('max_tokens')
+  // told by the server, the same answer is a refusal
+  app.calls.length = 0
+  await app.refresh()
+  expect(textOf(block(app.root)!)).not.toContain(en['preview.unknownInfo'])
+  expect(textOf(block(app.root)!)).toContain('the API needs a number')
+})
+
+test('preview: text from the file is escaped and stands below the page\'s own lines', async () => {
+  const evil = 'sys \u202ex' + ' '.repeat(200) + en['preview.noChange']
+  const app = await mount({ ...PV, '/api/harnesses/tuned': harness({ systemPrompt: 'old' }), '/api/preview': (b: any) => fakePreview({ ...b, config: { ...b.config, systemPrompt: b.config.tools.readRanges ? evil : 'old' } }) })
+  await press(app.root, 'Request preview')
+  await ranges(app.root, true)
+  const b = block(app.root)!, own = b.children.find(n => n.props.class === 'preview-own')!, file = b.children.find(n => n.props.class === 'preview-file')!
+  expect(b.children.filter(n => n.tag === 'div')).toEqual([own, file])
+  expect(textOf(file)).toContain('sys \\u202ex')
+  expect(textOf(b)).not.toContain('\u202e')
+  expect(textOf(own)).not.toContain(en['preview.noChange'])
+  expect(all(own).some(n => n.tag === 'pre')).toBe(false)
+})
+
+test('preview: film mode shows neither the form\'s model nor the base\'s', async () => {
+  const app = await mount({ '/api/harnesses': [{ name: 'tuned' }], '/api/runs': [], '/api/models': [], '/api/model-info': { takes: {} },
+    '/api/harnesses/tuned': harness({ backend: { kind: 'ollama', baseUrl: 'http://base-host:11434', model: 'base-secret', temperature: 0 }, systemPrompt: 'made for base-secret' }),
+    '/api/preview': fakePreview })
+  await app.load('tuned')            // no model in the form yet: the harness brings its own
+  await app.type('form-secret', true)
+  setFilm(true)
+  await press(app.root, 'Request preview')
+  const text = textOf(block(app.root)!)
+  expect(text).toContain('made for model')
+  expect(text).not.toContain('base-secret')
+  expect(text).not.toContain('form-secret')
+})
+
+test('preview: the base moves on a load, not on a family button or a toggle', async () => {
+  const app = await mount({ ...PV, '/api/harnesses/tuned': harness({ systemPrompt: 'TUNED' }), '/api/preview': fakePreview })
+  await press(app.root, 'Request preview')
+  const base = () => previews(app).at(-1)!.body.config, form = () => previews(app).at(-2)!.body.config
+  const first = base().systemPrompt
+  await press(app.root, 'qwen3')
+  expect(form().toolCalls.mode).toBe('prompted')
+  expect(base()).toMatchObject({ systemPrompt: first, toolCalls: { mode: 'native' } })
+  await app.load('tuned')
+  expect(base()).toMatchObject({ systemPrompt: 'TUNED', backend: { model: 'form-secret' } })
+  expect(textOf(block(app.root)!)).toContain(en['preview.noChange'])
+})
+
+test('preview: a request that differs where the diff does not look says order only; a rejected call shows its message', async () => {
+  let n = 0
+  const app = await mount({ ...PV, '/api/preview': (b: any) => ({ payload: { ...fakePreview(b).payload, messages: [{ role: 'system', content: n++ % 2 ? 'a\nb' : 'b\na' }] } }) })
+  await press(app.root, 'Request preview')
+  expect(textOf(block(app.root)!)).toContain(en['preview.orderOnly'])
+  expect(textOf(block(app.root)!)).not.toContain(en['preview.noChange'])
+  const bad = await mount({ ...PV, '/api/preview': () => new Response(JSON.stringify({ errors: ['backend.temperature must be a number'] }), { status: 400 }) })
+  await press(bad.root, 'Request preview')
+  expect(textOf(block(bad.root)!)).toContain('backend.temperature must be a number')
+  expect(all(block(bad.root)!).some(x => x.tag === 'pre')).toBe(false)
+})
+
+test('preview: what the page knows of the model goes along, and its late arrival or a new task asks again', async () => {
+  const app = await mount({ ...PV, '/api/model-info': { takes: { temperature: false }, maxOutput: 4096, nCtx: 8192, takesFrom: 'x' }, '/api/preview': fakePreview })
+  await press(app.root, 'Request preview')
+  expect(previews(app).at(-1)!.body.info).toEqual({ takes: { temperature: false }, maxOutput: 4096 })
+  const n = previews(app).length
+  const box = all(app.root).find(x => x.tag === 'textarea' && x.props.class === 'task')!
+  box.value = 'another task'; box.on.input?.forEach(f => f({ target: box })); await settle()
+  expect(previews(app).length).toBe(n + 2)
+  expect(previews(app).at(-1)!.body.task).toBe('another task')
+  await app.refresh()
+  expect(previews(app).length).toBeGreaterThan(n + 2)
+})
+
+test('preview: the base moves on a save, and takes the form\'s backend whole — its key or its lack of one', async () => {
+  const keyed = harness({ systemPrompt: 'KEYED', backend: { kind: 'openai', baseUrl: 'https://api.example.com/v1', model: 'k', temperature: 0, apiKeyEnv: 'BASE_API_KEY' } })
+  const app = await mount({ ...PV, '/api/harnesses/tuned': keyed, '/api/preview': fakePreview })
+  await app.load('tuned')   // the form has a model already: its own backend stays
+  await press(app.root, 'Request preview')
+  const base = () => previews(app).at(-1)!.body.config, form = () => previews(app).at(-2)!.body.config
+  expect(base()).toMatchObject({ systemPrompt: 'KEYED', backend: { kind: 'ollama', model: 'form-secret' } })
+  expect(base().backend).not.toHaveProperty('apiKeyEnv')
+  await ranges(app.root, true)
+  expect([form().tools.readRanges, base().tools.readRanges]).toEqual([true, undefined])
+  await press(app.root, 'Save as')
+  expect(app.calls.some(c => c.url === '/api/harnesses/h' && c.body?.tools?.readRanges)).toBe(true)
+  expect(base().tools.readRanges).toBe(true)
+  expect(textOf(block(app.root)!)).toContain(en['preview.noChange'])
+})
+
+test('preview: the lines for too large, cut, no base and an MCP server; a refused call is shown escaped', async () => {
+  const big = await mount({ ...PV, '/api/preview': { tooLarge: 1234567 } })
+  await press(big.root, 'Request preview')
+  expect(textOf(block(big.root)!)).toContain(en['preview.tooLarge'].replace('{n}', '1234567'))
+  const long = await mount({ ...PV, '/api/preview': { payload: { messages: [{ role: 'system', content: 'x'.repeat(30000) }] } } })
+  await press(long.root, 'Request preview')
+  expect(textOf(block(long.root)!)).toMatch(/The request below is cut: 1\d{4} more characters/)
+  expect(textOf(all(block(long.root)!).find(x => x.tag === 'pre')!)).toHaveLength(20000)
+  let n = 0
+  const noBase = await mount({ ...PV, '/api/harnesses/tuned': harness({ mcpServers: { 'form-secret-fs': { command: 'x' } } }),
+    '/api/preview': (b: any) => n++ % 2 ? new Response(JSON.stringify({ errors: ['unknown tool: a\u202eb'] }), { status: 400 }) : fakePreview(b) })
+  await noBase.load('tuned')
+  setFilm(true)
+  await press(noBase.root, 'Request preview')
+  const text = textOf(block(noBase.root)!)
+  expect(text).toContain(en['preview.noBase'])
+  expect(text).toContain('unknown tool: a\\u202eb')
+  expect(text).toContain(en['preview.laterMcp'].replace('{name}', 'model-fs'))
+  expect(all(block(noBase.root)!).some(x => x.tag === 'pre')).toBe(true)
 })

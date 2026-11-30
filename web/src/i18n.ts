@@ -180,6 +180,22 @@ export const en = {
   'h.reasons': 'How the runs ended.\nfinal — the model gave an answer; max_turns — out of turns; repeat_loop — a repeat loop; parse_failed — a call could not be parsed; *_error — a server or MCP error; aborted — interrupted, including by the timeout; proxy_stopped — the recording proxy stopped.',
   'h.evolveSets': "Evolve splits the tasks of lhb-tasks.json into three sets, by the set field or, without it, by the task name.\nIt looks at how the model failed on the first set, checks each change on the second, and runs the last one only at the end, to say how much the kept changes helped.",
   'h.evolveReport': "Evolve's own report, as the CLI prints it, in English.\nIt lists each round, the changes kept and refused, and the final test.",
+  'preview.open': "Request preview",
+  'preview.close': "Hide request preview",
+  'preview.firstOnly': "The first request of a run, as this form would send it. What the harness runs on this machine is not shown here.",
+  'preview.laterMcp': "MCP server {name}: its tools, and its instructions if the harness takes them, are added when a run starts it.",
+  'preview.laterMcpPrompted': "MCP server {name}: its tools go into the system prompt when a run starts it.",
+  'preview.laterHook': "The prompt hook: its output (up to 10,000 characters) goes before the task, and it can stop the run.",
+  'preview.laterNotes': "Notes of the working folder, if there are any, go after the task.",
+  'preview.unknownInfo': "What this model takes is not known yet (press ↻): a run leaves out the knobs the model does not take, or refuses.",
+  'preview.badJson': "The MCP servers box holds JSON that cannot be read: there is nothing to preview.",
+  'preview.tooLarge': "Too large to preview: the system prompt and tools would be {n} characters.",
+  'preview.noBase': "No comparison: the harness as loaded or saved gives no request on this backend.",
+  'preview.noChange': "No change against the harness as loaded or saved.",
+  'preview.orderOnly': "Changed only in order, repeats or blank lines of the system prompt, or in the order of tools: see the request below.",
+  'preview.cut': "The request below is cut: {n} more characters.",
+  'preview.title': "against the harness as loaded or saved",
+  'preview.hint': "+ and − are lines of the system prompt and tools that this form adds to or takes from the request of the harness as loaded or saved. ~ is a tool whose description or parameters changed: the request below shows how.",
 }
 export type Key = keyof typeof en
 /** The base of a key that has `.one/.few/.many/.other` forms. */

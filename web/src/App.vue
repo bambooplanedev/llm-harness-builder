@@ -4,7 +4,7 @@ import { api, type Delta, type EvolveStatus, type HarnessConfig, type HarnessEve
 import { DEMO_TASK } from '../../src/core/prompts'
 import { isLoopbackUrl, listsModelsByItself } from '../../src/core/config'
 import { knobsOff } from '../../src/core/knobs'
-import { NEW_HARNESS } from './advanced'
+import { NEW_HARNESS, outbound } from './advanced'
 import ConfigForm from './ConfigForm.vue'
 import ContextBar from './ContextBar.vue'
 import Trace from './Trace.vue'
@@ -12,6 +12,7 @@ import Bench from './Bench.vue'
 import Evolve from './Evolve.vue'
 import Proxy from './Proxy.vue'
 import Groups from './Groups.vue'
+import Preview from './Preview.vue'
 import { t, T, lang, LANGS, langName, setLang } from './i18n'
 import { shown } from './film'
 
@@ -20,6 +21,12 @@ const tab = ref<'workbench' | 'bench' | 'evolve' | 'proxy'>('workbench')
 const benchExample = ref(false)
 const openExamples = () => { benchExample.value = true; tab.value = 'bench' }
 const config = ref<HarnessConfig>(structuredClone(NEW_HARNESS))
+/** The harness as it was loaded or saved: what Request preview compares the form with. Set where the form is replaced
+ *  from outside or written out, never by a watch: the form's own buttons replace `config` too.
+ *  A JSON copy: structuredClone throws on a reactive proxy, and `load` leaves one inside. */
+const baseConfig = ref<HarnessConfig>(structuredClone(NEW_HARNESS))
+const rebase = () => { baseConfig.value = JSON.parse(JSON.stringify(config.value)) }
+const previewOpen = ref(false)
 /** Film mode hides the picked model and server. */
 const names = computed(() => ({ models: [config.value.backend.model], urls: [config.value.backend.baseUrl] }))
 const harnessNames = ref<string[]>([])
@@ -134,8 +141,9 @@ async function load(name: string, keepBackend = false) {
   if (!name) return
   const c = await api.harness(name)
   config.value = { ...c, backend: keepBackend || config.value.backend.model ? config.value.backend : c.backend }
+  rebase()
 }
-async function saveAs(name: string) { error.value = ''; try { config.value.name = name; await api.saveHarness(name, outbound(config.value)); await refreshLists() } catch (e) { error.value = (e as Error).message } }
+async function saveAs(name: string) { error.value = ''; try { config.value.name = name; const saved = JSON.stringify(config.value); await api.saveHarness(name, outbound(config.value)); baseConfig.value = JSON.parse(saved); await refreshLists() } catch (e) { error.value = (e as Error).message } }
 function open(id: string, runTaskText: string, active = false, example = false) {
   compareWith(''); showGroups(false); exampleOpen.value = example; unsub?.(); events.value = []; live.value = {}; verdict.value = ''; runId.value = id; runTask.value = runTaskText; openActive.value = active
   unsub = api.events(id,
@@ -162,15 +170,9 @@ const createDemo = () => api.demo().then(d => { workdir.value = demoDir.value = 
 const canCheck = () => isDone() && runId.value === ownRun.value && !!demoDir.value && workdir.value === demoDir.value && runTask.value === DEMO_TASK
 const check = () => { verdict.value = ''; api.demoCheck(workdir.value, outbound(config.value)).then(r => (verdict.value = r.verdict)).catch(e => (error.value = e.message)) }
 
-/** v-model.number leaves numCtx as '' when the field is cleared; drop it so validateConfig sees undefined, not a bad number. */
-function outbound(c: HarnessConfig): HarnessConfig {
-  const n = c.backend.numCtx as unknown
-  const numCtx = Number.isInteger(n) && (n as number) > 0 ? (n as number) : undefined
-  return { ...c, backend: { ...c.backend, numCtx } }
-}
 
 /** Loads a bench run's harness and workdir into the form; the user presses Run themselves. */
-function toWorkbench(c: HarnessConfig, wd: string) { config.value = c; workdir.value = wd; tab.value = 'workbench' }
+function toWorkbench(c: HarnessConfig, wd: string) { config.value = c; rebase(); workdir.value = wd; tab.value = 'workbench' }
 
 const evolve = ref<EvolveStatus>({})
 let evolveAsk = 0, evolveTimer: ReturnType<typeof setTimeout> | undefined, gone = false
@@ -218,6 +220,8 @@ watch(() => config.value.backend.model, () => {
     <div class="layout" v-else>
       <div class="col left">
         <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError" :model-info="modelInfo" :harness-names="harnessNames" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
+        <button class="preview-toggle" @click="previewOpen = !previewOpen">{{ t(previewOpen ? 'preview.close' : 'preview.open') }}</button>
+        <Preview v-if="previewOpen" :config="config" :base="baseConfig" :task="task" :info="modelInfo" :mcp-error="mcpError" />
       </div>
       <div class="col">
         <label class="film-hide" :title="t('h.workdir')">Workdir</label>

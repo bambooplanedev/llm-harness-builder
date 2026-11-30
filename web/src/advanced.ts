@@ -9,6 +9,13 @@ export const NEW_HARNESS: HarnessConfig = {
   context: { maxToolOutputChars: 4000 }, loop: { maxTurns: 15 },
 }
 
+/** v-model.number leaves numCtx as '' when the field is cleared; drop it so validateConfig sees undefined, not a bad number. */
+export function outbound(c: HarnessConfig): HarnessConfig {
+  const n = c.backend.numCtx as unknown
+  const numCtx = Number.isInteger(n) && (n as number) > 0 ? (n as number) : undefined
+  return { ...c, backend: { ...c.backend, numCtx } }
+}
+
 /** The Advanced knobs' effective values: absent is the built-in behaviour, so absent and the same-as-built-in compare equal. */
 const knobs = (c: HarnessConfig) => [
   !!c.tools.requireReadBeforeEdit, c.tools.editMissEscalation, c.tools.readMaxBytes, c.tools.bashMaxBytes, c.tools.bashTimeoutS, !!c.tools.readRanges, !!c.notes?.enabled,
