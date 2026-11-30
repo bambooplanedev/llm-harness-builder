@@ -5,7 +5,7 @@ import ReqDiff from './ReqDiff.vue'
 import Sources from './Sources.vue'
 import { t, tn, T } from './i18n'
 import type { Delta, HarnessEvent } from './api'
-import { mcpApprovalServer, mcpCounts, UNTIL_BASH, PROMPT_HOOK } from '../../src/core/events'
+import { mcpApprovalServer, mcpCounts, showableText, UNTIL_BASH, PROMPT_HOOK } from '../../src/core/events'
 import { analyzeTrace, summaryLine } from '../../src/core/analyze'
 import { diffsBySeq, versusBySeq, sourcesOf } from './reqDiffs'
 import { lineLabels, type Source } from '../../src/core/sources'
@@ -22,8 +22,10 @@ const emit = defineEmits<{ approve: [callId: string, ok: boolean] }>()
 const names = computed(() => ({ models: [...namesIn(props.events).models, ...props.compareEvents ? namesIn(props.compareEvents).models : [], ...props.names?.models ?? []], urls: props.names?.urls ?? [] }))
 /** What the screen shows: in film mode a copy with model names, servers and paths replaced. */
 const shownEvents = computed(() => film.value ? filmDeep(props.events, names.value) : props.events)
-/** A live approval shows the command exactly as it will run, film mode or not: you approve what executes. */
-const command = (seq: number) => (props.events.find(e => e.seq === seq) as Extract<HarnessEvent, { type: 'approval_required' }>).call.args.command
+/** A live approval shows the real command, film mode or not: you approve what executes. As in the terminal's question, what a
+ *  screen would act on (a bidi override, a C1 control) is an escape; a newline and a tab stay. */
+const shownCommand = (c: unknown) => showableText(typeof c === 'string' ? c : c == null ? '' : JSON.stringify(c, null, 2))
+const command = (seq: number) => shownCommand((props.events.find(e => e.seq === seq) as Extract<HarnessEvent, { type: 'approval_required' }>).call.args.command)
 
 /** The same words as the CLI line (cli.ts describe). */
 const hookWhat = (e: Extract<HarnessEvent, { type: 'prompt_hook' }>) => e.chars ? `${e.chars} chars of context`
@@ -147,7 +149,7 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
           <T v-else k="trace.askRun"><template #cmd><code>{{ command(e.seq) }}</code></template></T>
           <button @click="emit('approve', e.call.callId, true)">Run</button> <button @click="emit('approve', e.call.callId, false)">Deny</button>
         </template>
-        <template v-else>approval_required: <code>{{ e.call.args.command }}</code> ({{ t('trace.autoApproved') }})</template>
+        <template v-else>approval_required: <code>{{ shownCommand(e.call.args.command) }}</code> ({{ t('trace.autoApproved') }})</template>
       </div>
       <div v-else-if="e.type === 'final_check'" class="ev tool_result" :class="{ err: !e.passed }">final check <code>{{ e.command }}</code>: {{ e.passed ? 'passed' : t('trace.checkFailed') }}<template v-if="!e.passed"><br>{{ e.output }}</template></div>
       <div v-else-if="e.type === 'context_reset'" class="ev parse_error">{{ tn('trace.reset', e.chars) }}</div>
