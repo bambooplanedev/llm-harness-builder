@@ -1,6 +1,8 @@
 import { test, expect } from 'vitest'
 import { writeFileSync, readFileSync, realpathSync, renameSync } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { startServer } from '../src/server/index.js'
+import { spawnCli } from './helpers.js'
 import { harnessFile as harness, cli, tmp, tasksRepo, tasksEnv, clonesIn, ALWAYS, evFake, evHarness, evTasks, journal, ONE_EACH, allRuns, evRaw, evFirst, writeJournal } from './helpers.js'
 import { SIG } from '../src/core/evolve.js'
 
@@ -201,3 +203,33 @@ test('evolve --tasks shows a repo path with a bidi override as an escape', async
   expect(r.stderr).toMatch(/^tasks: 3 from .*my\\u202erepo at /m)
   expect(r.stderr).not.toMatch(/\u202e/)
 }, 60_000)
+
+// The server's tests hand it a stub for the child: only here does a real child check the yes the page gave.
+test('an evolve the page starts: the child finds the consent the server saved, for the same text', async () => {
+  const env = await tasksEnv(evFake()), cwd = await tmp('lhb-cwd-')
+  const repo = await tasksRepo(evTasks(ONE_EACH))
+  evHarness(cwd)
+  const savedState = process.env.LHB_STATE_DIR
+  process.env.LHB_STATE_DIR = env.LHB_STATE_DIR // the server saves the consent where the child will look for it
+  const start = (u: string, accept?: string) => fetch(`${u}/api/evolve/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20_000),
+    body: JSON.stringify({ harness: 'h', repo, mode: 'hours', accept }) })
+  let s: Awaited<ReturnType<typeof startServer>> | undefined
+  try {
+    s = await startServer({ port: 0, runsDir: join(cwd, 'runs'), harnessesDir: cwd, cli: a => spawnCli(a, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }) })
+    const u = `http://127.0.0.1:${s.port}`
+    const ask = await start(u)
+    expect(ask.status).toBe(409)
+    const { consent } = await ask.json() as { consent: { text: string; hash: string } }
+    expect(consent.text).toContain('the harness, without asking:')
+    expect((await start(u, consent.hash)).status).toBe(201)
+    const until = AbortSignal.timeout(60_000)
+    let last: { code: number | null; err: string } | undefined
+    while (!last && !until.aborted) {
+      last = (await (await fetch(`${u}/api/evolve`, { signal: until })).json() as { last?: typeof last }).last
+      if (!last) await new Promise(r => setTimeout(r, 200))
+    }
+    // A child that computed another hash would stop at the question: no terminal, no --yes.
+    expect(last?.err).not.toContain('pass --yes')
+    expect(last?.code, last?.err).toBe(0)
+  } finally { await s?.close(); savedState === undefined ? delete process.env.LHB_STATE_DIR : process.env.LHB_STATE_DIR = savedState }
+}, 120_000)

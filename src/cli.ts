@@ -28,7 +28,7 @@ import { TraceWriter, readTraceFile, type Meta } from './core/trace.js'
 import { TASKS, type Task } from './core/tasks.js'
 import { loadPolyglot, polyglotTasks, polyglotBinding, removeAllPolyglotSync, POLYGLOT_MAX } from './core/polyglot.js'
 import { childEnv, bashEnvNote } from './core/tools/env.js'
-import { median, formatTable, rowNames, BENCH_TASKS, benchTotal, runTitle, benchFileName, autoApproves, type BenchRun, type BenchHarness, type BenchResult } from './core/bench.js'
+import { median, formatTable, rowNames, BENCH_TASKS, benchTotal, runTitle, benchFileName, autoApproves, unaskedLines, backendLines, type BenchRun, type BenchHarness, type BenchResult } from './core/bench.js'
 import { GUARD_BLOCKED, EDIT_MISS } from './core/tools/errors.js'
 import { createBackend } from './core/backends/index.js'
 import { keyRedactor, type Redactor } from './core/redact.js'
@@ -749,7 +749,8 @@ async function cmdEvolve(argv: string[]) {
   overStop()
   console.error(`mode ${mode}: up to ${count.all} runs: ${count.probe} probe, ${count.sweeps} sweeps, ${count.test} test`)
   console.error(autoApproves('evolve'))
-  await src.consent(values.yes, { proposer: proposer.backend.baseUrl, fields: ALLOWED, mode, runs: count.all })
+  // `harness`: the same lines the page's question holds, from the config this run uses — a child the page starts recomputes the page's hash.
+  await src.consent(values.yes, { proposer: proposer.backend.baseUrl, fields: ALLOWED, mode, runs: count.all, harness: [...unaskedLines(config), ...backendLines(config)] })
   // A torn last line goes, or the next line would be appended onto it; only after consent, and only on the run path.
   if (torn && !torn.endsWith('\n')) truncateSync(jf, Buffer.byteLength(torn.slice(0, torn.lastIndexOf('\n') + 1)))
   // The next version is checked now, not after a candidate's runs: a file the journal has no line for is not ours.

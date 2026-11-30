@@ -13,7 +13,7 @@ import { createBackend, type Backend } from '../core/backends/index.js'
 import { keyRedactor } from '../core/redact.js'
 import { unreachable } from '../core/preflight.js'
 import type { HarnessEvent } from '../core/events.js'
-import { benchFileName, BENCH_TASKS, benchConsent, unaskedLines } from '../core/bench.js'
+import { benchFileName, BENCH_TASKS, benchConsent, unaskedLines, backendLines } from '../core/bench.js'
 import { TASKS, checkSlug } from '../core/tasks.js'
 import { childEnv } from '../core/tools/env.js'
 import { loadRepoTasks, consentText, consentHash, hasConsent, saveConsent } from '../core/repo-tasks.js'
@@ -316,7 +316,8 @@ export async function startServer(opts: ServerOpts) {
         const sets = splitSets(t.tasks), split = splitOf(sets, false, mode as keyof typeof MODES)
         if (typeof split === 'string') return bad(split)
         const lim = MODES[mode as keyof typeof MODES], runs = runCount(sets, lim.repeats, lim.rounds).all
-        const ev = { proposer: config.backend.baseUrl, fields: ALLOWED, mode, runs }
+        // The harness is a file: what it starts unasked and where its key goes are part of what the yes is given to.
+        const ev = { proposer: config.backend.baseUrl, fields: ALLOWED, mode, runs, harness: [...unaskedLines(config), ...backendLines(config)] }
         const setSizes = { train: sets.train.length, gate: sets.gate.length, test: sets.test.length }
         const facts = { sets: setSizes, declarable: split.declarable, runs, priced, ...split.declarable ? { needed: neededFlips() } : { reference: referenceLabel(split) } }
         if (check) return json(res, 200, { mode, ...facts })

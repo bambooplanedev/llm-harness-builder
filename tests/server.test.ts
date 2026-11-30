@@ -11,7 +11,8 @@ import viteConfig from '../web/vite.config.js'
 import type { HarnessConfig } from '../src/core/config.js'
 import { fakeBackend, gitRepo, gitCommit, harness, tmp, type FakeResponse } from './helpers.js'
 import { notesKey, notesPath, readNotes, appendNotes } from '../src/core/notes.js'
-import { loadRepoTasks, hasConsent, consentHash } from '../src/core/repo-tasks.js'
+import { loadRepoTasks, hasConsent, consentHash, saveConsent } from '../src/core/repo-tasks.js'
+import { unaskedLines, backendLines } from '../src/core/bench.js'
 import { ALLOWED } from '../src/core/evolve.js'
 
 const fake = fakeBackend
@@ -943,7 +944,7 @@ async function evolveServer() {
 test('bench and evolve share one job slot', async () => {
   const e = await evolveServer()
   try {
-    const t = await loadRepoTasks(e.repo), ev = { proposer: config().backend.baseUrl, fields: ALLOWED, mode: 'hours', runs: 9 }
+    const t = await loadRepoTasks(e.repo), ev = { proposer: config().backend.baseUrl, fields: ALLOWED, mode: 'hours', runs: 9, harness: harnessLines() }
     const first = await e.start({ accept: consentHash(t, ev) })
     expect(first.status).toBe(201)
     const nb = await postJson(`${e.u}/api/bench/new`, { harnesses: ['tuned'], task: 'slug', n: 1, backend: form })
@@ -961,6 +962,37 @@ test('bench and evolve share one job slot', async () => {
     expect((await (await fetch(`${e.u}/api/evolve`)).json()).bench).toBe(true)
     expect(e.got).toHaveLength(2)
   } finally { await e.s.close() }
+})
+
+/** What evolve's consent says about the harness file `tuned`: what it runs unasked, and its model, address and key. */
+const harnessLines = (c = config({ name: 'tuned' })) => [...unaskedLines(c), ...backendLines(c)]
+
+test('evolve consent names what the harness runs unasked and where it sends the conversation; a change to either asks again', async () => {
+  const e = await evolveServer()
+  process.env.LHB_EVC_API_KEY = 'k'.repeat(24)
+  try {
+    const t = await loadRepoTasks(e.repo), old = { proposer: config().backend.baseUrl, fields: ALLOWED, mode: 'hours', runs: 9 }
+    // A yes given to the text before it named the harness is not a yes to this one.
+    await saveConsent(t, old)
+    const ask = async (over: object = {}) => {
+      await writeFile(join(e.hdir, 'tuned.json'), JSON.stringify({ ...config({ name: 'tuned' }), ...over }))
+      const r = await e.start()
+      const body = await r.json()
+      expect(r.status, JSON.stringify(body)).toBe(409)
+      return body.consent as { text: string; hash: string }
+    }
+    const plain = await ask()
+    expect(plain.text).toContain(`\nthe harness, without asking:\n  model ${JSON.stringify(config().backend.model)}, "openai" at ${JSON.stringify(config().backend.baseUrl)}\n  no key`)
+    const mcp = await ask({ mcpServers: { fs: { command: 'npx', args: ['srv'] } } })
+    expect(mcp.text).toContain('\n  mcp "fs": ["npx","srv"] — gets this process\'s whole environment\n')
+    const hashes = [plain.hash, mcp.hash]
+    for (const backend of [{ model: 'other' }, { baseUrl: 'http://127.0.0.1:9/v1' }, { baseUrl: 'https://api.example.com/v1', apiKeyEnv: 'LHB_EVC_API_KEY' }])
+      hashes.push((await ask({ backend: { ...config().backend, ...backend } })).hash)
+    expect(new Set(hashes).size).toBe(5)
+    const keyed = await ask({ backend: { ...config().backend, baseUrl: 'https://api.example.com/v1', apiKeyEnv: 'LHB_EVC_API_KEY' } })
+    expect(keyed.text).toContain('\n  the key in LHB_EVC_API_KEY goes to api.example.com')
+    expect(e.got).toEqual([])
+  } finally { await e.s.close(); delete process.env.LHB_EVC_API_KEY }
 })
 
 test('the first evolve start asks for consent and spawns nothing', async () => {
@@ -989,7 +1021,7 @@ test('an accepted start saves consent and spawns evolve; a changed task asks aga
     expect((await e.start({ accept: hash })).status).toBe(201)
     const real = await realpath(e.repo)
     expect(e.got).toEqual([['evolve', join(e.hdir, 'tuned.json'), `--tasks=${real}`, '--mode=hours']])
-    expect(await hasConsent(await loadRepoTasks(e.repo), { proposer: config().backend.baseUrl, fields: ALLOWED, mode: 'hours', runs: 9 })).toBe(true)
+    expect(await hasConsent(await loadRepoTasks(e.repo), { proposer: config().backend.baseUrl, fields: ALLOWED, mode: 'hours', runs: 9, harness: harnessLines() })).toBe(true)
     finish(e.kids[0], 0)
     await writeFile(join(e.repo, 'lhb-tasks.json'), TASKS3.replace('node a.js', 'node a2.js'))
     await gitCommit(e.repo)

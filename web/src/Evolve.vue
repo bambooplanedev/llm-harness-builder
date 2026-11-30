@@ -149,7 +149,7 @@ const clearNotes = () => { if (confirm(t('evolve.clearConfirm'))) void loadNotes
       <div class="warn block">{{ t('evolve.warning') }}</div>
       <p v-if="changed" class="warn">{{ t('evolve.changed') }}</p>
       <p>{{ t('evolve.consent') }}</p>
-      <pre>{{ consent.consent.text }}</pre>
+      <pre class="consent">{{ consent.consent.text }}</pre>
       <label class="accept"><input type="checkbox" :checked="accepted" @change="accepted = ($event.target as HTMLInputElement).checked"> I accept these commands</label>
     </section>
 

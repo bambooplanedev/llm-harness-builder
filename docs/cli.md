@@ -21,7 +21,12 @@ with `bash` on, `loop.untilBash`, `hooks.userPrompt`, any `mcpServers`) is refus
 model's commands and the harness files' `mcpServers`, `loop.untilBash` and `hooks.userPrompt` alike, and say so on
 stderr. `bench --tasks` and `evolve` ask once, before the first run, to accept the commands of your
 `lhb-tasks.json` (`--yes` accepts without a terminal and prints the commands first, then saves the
-consent); after that they approve everything, like `demo`.
+consent); after that they approve everything, like `demo`. The question of `evolve --tasks` also lists what the
+harness file itself runs without asking (MCP servers, `loop.untilBash`, a prompt hook, the variables
+in `tools.bashEnv`) and its model, address and key, on the Evolve tab too; a change to any of them
+asks again. A yes given before this version is asked for once more, and without `--yes` off a
+terminal that is a refusal. The remembered yes is one per repo, so two harnesses taken in turn on
+one repo ask at each switch.
 
 ## run
 

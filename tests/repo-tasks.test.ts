@@ -127,6 +127,12 @@ test('repo-tasks: the evolve consent names the mode, the proposer and the fields
   const text = consentText(t, ev)
   expect(text.startsWith(consentText(t) + '\n')).toBe(true)
   for (const s of ["mode: evolve — the model's own prompts run unreviewed while Evolve measures them", 'proposer: localhost:8080', 'fields: systemPrompt, loop.maxRepeats', 'run limit: mode night, up to 25 runs']) expect(text).toContain(s)
+  // What the harness itself runs and where it sends the conversation: after the evolve lines, so a text without them is what it was.
+  const withHarness = consentText(t, { ...ev, harness: ['mcp "x": ["y"]', 'no key'] })
+  expect(withHarness).toBe(text + '\nthe harness, without asking:\n  mcp "x": ["y"]\n  no key')
+  expect(consentText(t, { ...ev, harness: [] })).toBe(text)
+  expect(consentHash(t, { ...ev, harness: ['a'] })).not.toBe(consentHash(t, { ...ev, harness: ['b'] }))
+  expect(consentHash(t, { ...ev, harness: ['a'] })).not.toBe(consentHash(t, ev))
   expect(await hasConsent(t, ev)).toBe(false)
   await saveConsent(t, ev)
   expect(await hasConsent(t, ev)).toBe(true)
