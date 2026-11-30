@@ -1,6 +1,6 @@
-import { NO_THINK_LINE, listsModelsByItself, type HarnessConfig, type RunParams } from './config.js'
+import { NO_THINK_LINE, asksInfo, type HarnessConfig, type RunParams } from './config.js'
 import { mcpApprovalName, UNTIL_BASH, PROMPT_HOOK, type Ev, type HarnessEvent, type ToolCall, type DoneReason } from './events.js'
-import { createBackend, sendRetrying, isStop, BackendError, type Backend, type ChatMessage, type ChatRequest, type Delta, type NormalizedResponse, type Usage } from './backends/index.js'
+import { createBackend, payloadBuilder, sendRetrying, isStop, BackendError, type Backend, type ChatMessage, type ChatRequest, type Delta, type NormalizedResponse, type ServerInfo, type ToolSchema, type Usage } from './backends/index.js'
 import { TOOL_SCHEMAS, READ_FILE_RANGES, runTool } from './tools/index.js'
 import { GUARD_BLOCKED } from './tools/errors.js'
 import { cutLines } from './tools/fs.js'
@@ -43,6 +43,73 @@ const FRESH_NOTE = 'Note: an earlier attempt at this task was cleared from this 
  *  trace exists or a request goes out, so a run nobody can answer is refused instead of left waiting. */
 export const mayAsk = (c: HarnessConfig): boolean =>
   (c.tools.approveBash && c.tools.enabled.includes('bash')) || c.loop.untilBash !== undefined || c.hooks?.userPrompt !== undefined || Object.keys(c.mcpServers ?? {}).length > 0
+
+type Takes = NonNullable<ServerInfo['takes']>
+
+/** Anthropic needs a max_tokens: absent from the harness, it is the model's own cap (knobsOff refused when neither is known). */
+const maxTokensOf = (config: HarnessConfig, info: ServerInfo | undefined) =>
+  config.backend.kind === 'anthropic' ? config.backend.maxTokens ?? info?.maxOutput : config.backend.maxTokens
+
+// Depends on the '30s' in TOOL_SCHEMAS.bash.description (tools/index.ts).
+const builtinSchemas = (config: HarnessConfig): ToolSchema[] =>
+  config.tools.enabled.map(n => n === 'read_file' && config.tools.readRanges ? READ_FILE_RANGES : n === 'bash' && config.tools.bashTimeoutS ? { ...TOOL_SCHEMAS[n], description: TOOL_SCHEMAS[n].description.replace('30s', `${config.tools.bashTimeoutS}s`) } : TOOL_SCHEMAS[n])
+
+/** What a run opens with: the tools, the system message and the first history. `task` is the one that goes out: notes and
+ *  the prompt hook's context are on it already. `redact` cleans the MCP servers' instructions; nothing here reads a key. */
+export function openingParts(config: HarnessConfig, task: string, o: { mcp?: Pick<McpSession, 'tools' | 'servers'>; redact?: (s: string) => string } = {}): { schemas: ToolSchema[]; system: string; messages: ChatMessage[] } {
+  const schemas = [...builtinSchemas(config), ...(o.mcp?.tools ?? [])]
+  // mcpServers.<name>.useInstructions: each server's instructions after the prompt, under its name, redacted like its tool results.
+  const base = config.systemPrompt + (o.mcp?.servers ?? []).map(s => s.instructions ? `\n\nInstructions from MCP server "${s.server}":\n${o.redact ? o.redact(s.instructions) : s.instructions}` : '').join('')
+  const system = config.toolCalls.mode === 'prompted'
+    ? base + '\n\n' + config.toolCalls.promptedTemplate.split('{{tools}}').join(renderTools(schemas, config.toolCalls.format))
+    : base
+  return { schemas, system, messages: [{ role: 'system', content: system }, { role: 'user', content: task }] }
+}
+
+/** The request of one turn. `hot`: the turn after a repeat, for loop.repeatTemperature and loop.repeatThinkTokens;
+ *  `systemThinking`: the system message such a thinking turn carries instead of the history's own. */
+export function turnRequest(config: HarnessConfig, p: { messages: ChatMessage[]; schemas: ToolSchema[]; systemThinking: string },
+  o: { takes: Takes; maxTokens?: number; answerSchema?: ChatRequest['responseSchema']; hot: boolean }): ChatRequest {
+  const { takes } = o, prompted = config.toolCalls.mode === 'prompted', hermes = prompted && config.toolCalls.format === 'hermes'
+  const thinkTokens = config.loop.repeatThinkTokens, think = o.hot && thinkTokens !== undefined
+  return {
+    model: config.backend.model, messages: think ? [{ role: 'system', content: p.systemThinking }, ...p.messages.slice(1)] : p.messages,
+    temperature: takes.temperature === false ? undefined : o.hot && config.loop.repeatTemperature !== undefined ? config.loop.repeatTemperature : config.backend.temperature,
+    numCtx: config.backend.numCtx, maxTokens: takes.maxTokens === false ? undefined : think ? thinkTokens : o.maxTokens,
+    // A thinking turn needs the template's switch on as well: with it off, the /think line would be overruled.
+    think: config.backend.think === undefined || takes.think === false ? undefined : think || config.backend.think,
+    ...(config.backend.reasoningEffort === undefined || takes.reasoningEffort === false ? {} : { reasoningEffort: config.backend.reasoningEffort }),
+    tools: prompted || !p.schemas.length ? undefined : p.schemas,
+    // The schema is the form of the final answer, not of the turns before it, so it goes out only where no call can be made.
+    // Such a run is one request: nothing in it can loop, run a script or write a file.
+    responseSchema: prompted ? (!hermes && config.toolCalls.enforceSchema ? PROMPTED_SCHEMA : undefined)
+      : !p.schemas.length && config.toolCalls.enforceSchema ? o.answerSchema : undefined,
+  }
+}
+
+/** A system prompt longer than this is not built for a preview: a template may hold {{tools}} any number of times. */
+export const PREVIEW_MAX_SYSTEM = 1_000_000
+export type Preview = { payload: unknown } | { refuse: 'tools' | 'schema' | 'maxTokens' } | { tooLarge: number }
+
+/**
+ * The first request a run of this harness would send, without a run: no backend is asked, no MCP server or hook is
+ * started, no key, environment or file is read. What only a run knows is not in it: the tools and instructions of MCP
+ * servers, the prompt hook's context, the folder's notes. `info`: what the server said of the model, when the caller has it;
+ * it is dropped where a run would not ask. The config is validated by the caller.
+ */
+export function previewRequest(config: HarnessConfig, task: string, info?: ServerInfo): Preview {
+  if (!asksInfo(config.backend)) info = undefined
+  const { refuseKind } = knobsOff(config, info)
+  if (refuseKind) return { refuse: refuseKind }
+  if (config.toolCalls.mode === 'prompted') {
+    const t = config.toolCalls.promptedTemplate, n = t.split('{{tools}}').length - 1
+    const size = config.systemPrompt.length + 2 + t.length + n * (renderTools(builtinSchemas(config), config.toolCalls.format).length - '{{tools}}'.length)
+    if (size > PREVIEW_MAX_SYSTEM) return { tooLarge: size }
+  } else if (config.systemPrompt.length > PREVIEW_MAX_SYSTEM) return { tooLarge: config.systemPrompt.length }
+  const { schemas, system, messages } = openingParts(config, task)
+  const req = turnRequest(config, { messages, schemas, systemThinking: system }, { takes: info?.takes ?? {}, maxTokens: maxTokensOf(config, info), hot: false })
+  return { payload: payloadBuilder(config.backend)(req) }
+}
 
 export async function* runAgent(params: RunParams, opts: RunOpts = {}): AsyncGenerator<HarnessEvent> {
   const { config, workdir, answerSchema } = params
@@ -132,7 +199,7 @@ export async function* runAgent(params: RunParams, opts: RunOpts = {}): AsyncGen
     if (mcp) for (const s of mcp.servers) yield ev({ type: 'mcp_server_start', ...s })
     // Once, before the first request: what the model does not take is not sent, or, when that would change the harness, nothing is.
     // Not for keyless openai (llama-server): its answer holds no `takes`, and a router loads the model it is asked about.
-    const info = listsModelsByItself(config.backend) && config.backend.kind === 'openai' ? undefined : await backend.serverInfo?.(config.backend.model)
+    const info = asksInfo(config.backend) ? await backend.serverInfo?.(config.backend.model) : undefined
     const knobs = knobsOff(config, info, answerSchema), takes = info?.takes ?? {}
     if (knobs.refuse) { yield ev({ type: 'error', message: knobs.refuse }); yield done('backend_error'); return }
     if (knobs.off.length) yield ev({ type: 'knobs_off', off: knobs.off })
@@ -155,17 +222,8 @@ export async function* runAgent(params: RunParams, opts: RunOpts = {}): AsyncGen
       }
       if (sent) task = sent + '\n\n' + task
     }
-    // Anthropic needs a max_tokens: absent from the harness, it is the model's own cap (knobsOff refused when neither is known).
-    const maxTokens = config.backend.kind === 'anthropic' ? config.backend.maxTokens ?? info?.maxOutput : config.backend.maxTokens
-
-    // Depends on the '30s' in TOOL_SCHEMAS.bash.description (tools/index.ts).
-    const schemas = [...config.tools.enabled.map(n => n === 'read_file' && config.tools.readRanges ? READ_FILE_RANGES : n === 'bash' && config.tools.bashTimeoutS ? { ...TOOL_SCHEMAS[n], description: TOOL_SCHEMAS[n].description.replace('30s', `${config.tools.bashTimeoutS}s`) } : TOOL_SCHEMAS[n]), ...(mcp?.tools ?? [])]
-    // mcpServers.<name>.useInstructions: each server's instructions after the prompt, under its name, redacted like its tool results.
-    const base = config.systemPrompt + (mcp?.servers ?? []).map(s => s.instructions ? `\n\nInstructions from MCP server "${s.server}":\n${redact.text(s.instructions)}` : '').join('')
-    const system = prompted
-      ? base + '\n\n' + config.toolCalls.promptedTemplate.split('{{tools}}').join(renderTools(schemas, config.toolCalls.format))
-      : base
-    const messages: ChatMessage[] = [{ role: 'system', content: system }, { role: 'user', content: task }]
+    const maxTokens = maxTokensOf(config, info)
+    const { schemas, system, messages } = openingParts(config, task, { mcp, redact: s => redact.text(s) })
     if (block) yield ev({ type: 'notes_loaded', ids: params.notes!.map(n => n.id), chars: block.length })
     // loop.repeatThinkTokens: the system message of a thinking turn. It is sent for that turn only and never enters the history.
     const thinkTokens = config.loop.repeatThinkTokens
@@ -203,20 +261,7 @@ export async function* runAgent(params: RunParams, opts: RunOpts = {}): AsyncGen
       turn++
 
       const { dropped: droppedChars, tokens: estimatedTokens } = applyBudget(messages, config.context?.budgetTokens ?? 0)
-      const think = hot && thinkTokens !== undefined
-      const req: ChatRequest = {
-        model: config.backend.model, messages: think ? [{ role: 'system', content: systemThinking }, ...messages.slice(1)] : messages,
-        temperature: takes.temperature === false ? undefined : hot && config.loop.repeatTemperature !== undefined ? config.loop.repeatTemperature : config.backend.temperature,
-        numCtx: config.backend.numCtx, maxTokens: takes.maxTokens === false ? undefined : think ? thinkTokens : maxTokens,
-        // A thinking turn needs the template's switch on as well: with it off, the /think line would be overruled.
-        think: config.backend.think === undefined || takes.think === false ? undefined : think || config.backend.think,
-        ...(config.backend.reasoningEffort === undefined || takes.reasoningEffort === false ? {} : { reasoningEffort: config.backend.reasoningEffort }),
-        tools: prompted || !schemas.length ? undefined : schemas,
-        // The schema is the form of the final answer, not of the turns before it, so it goes out only where no call can be made.
-        // Such a run is one request: nothing in it can loop, run a script or write a file.
-        responseSchema: prompted ? (!hermes && config.toolCalls.enforceSchema ? PROMPTED_SCHEMA : undefined)
-          : !schemas.length && config.toolCalls.enforceSchema ? answerSchema : undefined,
-      }
+      const req = turnRequest(config, { messages, schemas, systemThinking }, { takes, maxTokens, answerSchema, hot })
       const payload = backend.buildPayload(req)
       const exactTokens = await backend.countTokens?.(payload, opts.signal)
       yield ev({ type: 'context_stats', estimatedTokens, exactTokens, budgetTokens: config.context?.budgetTokens, droppedChars, usage: lastUsage })

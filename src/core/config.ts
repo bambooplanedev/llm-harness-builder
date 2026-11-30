@@ -60,6 +60,10 @@ export const isLoopbackUrl = (s: unknown): boolean => isHttpUrl(s) && LOOPBACK.h
  *  on the refresh button. */
 export const listsModelsByItself = (b: { apiKeyEnv?: unknown }): boolean => b.apiKeyEnv === undefined
 
+/** Whether a run asks the server what the model takes. Not for keyless openai (llama-server): its answer holds no `takes`,
+ *  and a router loads the model it is asked about. */
+export const asksInfo = (b: { kind?: unknown; apiKeyEnv?: unknown }): boolean => !(listsModelsByItself(b) && b.kind === 'openai')
+
 /** The checks of `backend` that need no model: kind, URL and the key's rules. POST /api/models runs these alone. */
 export function backendErrors(b: Record<string, unknown>): string[] {
   const e: string[] = []

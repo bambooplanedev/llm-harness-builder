@@ -1,5 +1,5 @@
 import { apiKey, isHttpUrl, keyErrors, keyProblem, type HarnessConfig } from '../config.js'
-import { defaultFetch, type Backend } from './types.js'
+import { defaultFetch, type Backend, type ChatRequest } from './types.js'
 import { OpenAIBackend } from './openai.js'
 import { OllamaBackend } from './ollama.js'
 import { AnthropicBackend } from './anthropic.js'
@@ -18,4 +18,12 @@ export function createBackend(b: HarnessConfig['backend'], env: NodeJS.ProcessEn
   if (!key) throw new Error(`backend.apiKeyEnv: ${keyProblem(b, env)}`)
   if (b.kind === 'anthropic') return new AnthropicBackend(b.baseUrl, defaultFetch, key, b.apiKeyEnv)
   return new OpenAIBackend(b.baseUrl, defaultFetch, key)
+}
+
+/** The body a backend of this kind makes of a request, with no backend to send it: no key is read, and its fetch throws.
+ *  baseUrl is the real one (OpenRouter's body differs) and must be valid: the caller validates first. */
+export function payloadBuilder(b: HarnessConfig['backend']): (req: ChatRequest) => unknown {
+  const never = (() => { throw new Error('a payload builder sends nothing') }) as unknown as typeof defaultFetch
+  const be = b.kind === 'ollama' ? new OllamaBackend(b.baseUrl, never) : b.kind === 'anthropic' ? new AnthropicBackend(b.baseUrl, never, '', '') : new OpenAIBackend(b.baseUrl, never)
+  return req => be.buildPayload(req)
 }
