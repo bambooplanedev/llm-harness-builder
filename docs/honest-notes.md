@@ -64,7 +64,7 @@ Limits of [llm-harness-builder](../README.md) and of what its [findings](finding
   read the line (with `bench`, with its preflight); in `run` without `--yes` a question about an
   MCP server, `loop.untilBash` or `hooks.userPrompt` can come first. In the UI, opening a keyed harness or a bench run
   sends nothing until you press ↻ or Run.
-- The page's question before **Run bench again** guards against a file that came from somewhere and
+- The page's question before **Run bench again** or **New bench** guards against a file that came from somewhere and
   sits still: it shows what that file would run and where your key would go. It does not guard
   against a command that is running as you: that one can change the file after you read the text, and it can write the remembered
   consent of `bench --tasks` and `evolve` itself.

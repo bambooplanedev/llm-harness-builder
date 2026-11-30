@@ -708,6 +708,53 @@ test('POST /api/bench/new validates and passes only what it checked', async () =
   } finally { await b.s.close(); delete process.env.LHB_NEW_SET_API_KEY }
 })
 
+test('POST /api/bench/new asks before a harness that runs something unasked, with the text of what will run', async () => {
+  const b = await benchServer(() => `require('fs').writeFileSync(OUT, '{}'); setTimeout(() => {}, 200)`)
+  const mcp = { mcpServers: { fs: { command: 'npx', args: ['srv'] } } }
+  const save = (file: string, c: unknown) => writeFile(join(b.hdir, `${file}.json`), JSON.stringify(c))
+  await save('plain', config({ name: 'plain' }))
+  await save('mcp', config({ name: 'mcp', ...mcp }))
+  await save('env', config({ name: 'env', tools: { ...config().tools, bashEnv: ['FOO'] } }))
+  await save('renamed', config({ name: 'tuned', ...mcp }))
+  await save('keyed', config({ name: 'keyed', ...mcp, backend: { ...config().backend, apiKeyEnv: 'LHB_NEWA_API_KEY' } }))
+  await save('broken', { ...config({ name: 'broken' }), mcpServers: [] })
+  await save('null', null)
+  const post = (over: object) => postJson(`${b.u}/api/bench/new`, { harnesses: ['mcp'], task: 'slug', n: 2, backend: form, ...over })
+  process.env.LHB_NEWA_API_KEY = 'a'.repeat(24); process.env.LHB_NEWB_API_KEY = 'b'.repeat(24)
+  try {
+    const ask = await post({ harnesses: ['plain', 'mcp'] })
+    expect(ask.status).toBe(409)
+    const { consent } = await ask.json()
+    expect(consent.text.split('\n').slice(0, 4)).toEqual(['"plain": nothing besides the model\'s commands', '"mcp":',
+      '  mcp "fs": ["npx","srv"] — gets this process\'s whole environment', 'task "slug", 2 harnesses × 2 runs = 4 runs'])
+    // the model and the address are the form's, which the user picked: not in the question
+    expect(consent.text).not.toContain('model ')
+    expect((await post({ harnesses: ['plain', 'mcp'], accept: 'x' })).status).toBe(409)
+    expect(b.got).toEqual([])
+    const ok = await post({ harnesses: ['plain', 'mcp'], accept: consent.hash })
+    expect(ok.status).toBe(201)
+    expect(b.got[0].slice(-2)).toEqual([join(b.hdir, 'plain.json'), join(b.hdir, 'mcp.json')])
+    // one at a time, and that is said before any question
+    expect(Object.keys(await (await post({})).json())).toEqual(['error'])
+    await exited(b.children[0])
+    // a yes to one job is not a yes to another
+    expect((await post({ harnesses: ['plain', 'mcp'], n: 3, accept: consent.hash })).status).toBe(409)
+    // variables handed to what the model runs are asked about too
+    expect((await (await post({ harnesses: ['env'] })).json()).consent.text).toContain('get: ["FOO"]')
+    // the header is the file the user ticked; a file that calls itself something else shows both
+    expect((await (await post({ harnesses: ['renamed'] })).json()).consent.text).toContain('"renamed (tuned)":')
+    // the key the MCP server is denied is the one that will be in use: the form's, not the file's
+    const keyed = (await (await post({ harnesses: ['keyed'], backend: { ...form, apiKeyEnv: 'LHB_NEWB_API_KEY' } })).json()).consent.text
+    expect(keyed).toContain('except "LHB_NEWB_API_KEY"'); expect(keyed).not.toContain('LHB_NEWA_API_KEY')
+    for (const bad of ['broken', 'null']) {
+      const r = await post({ harnesses: [bad] })
+      expect(r.status, bad).toBe(400)
+      expect((await r.json()).errors[0], bad).toMatch(new RegExp(`^${bad}: `))
+    }
+    expect(b.got).toHaveLength(1)
+  } finally { await b.s.close(); delete process.env.LHB_NEWA_API_KEY; delete process.env.LHB_NEWB_API_KEY }
+})
+
 test('POST /api/bench/stop signals only the bench this server started', async () => {
   const marker = join(await tmp('lhb-stop-'), 'got-sigint')
   let script = `require('fs').writeFileSync(OUT, '{}'); process.on('SIGINT', () => { require('fs').writeFileSync(${JSON.stringify(marker)}, ''); process.exit(130) }); setInterval(() => {}, 1000)`

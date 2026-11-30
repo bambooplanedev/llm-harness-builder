@@ -51,7 +51,9 @@ opens the recorded runs and bench that ship with the package: read-only, no mode
 - **Advanced** folds the rarer knobs of the form. Nothing is removed, and the fold shows how many of
   them are set. Each shipped harness carries a `description`, shown beside the picker.
 - **New bench** on the Bench tab starts a bench from the page: harnesses from `./harnesses`, a task,
-  `--n`, and the model of the Workbench form. **Stop bench** stops it the way Ctrl-C does: the
+  `--n`, and the model of the Workbench form. When a picked harness has MCP servers, `loop.untilBash`,
+  a prompt hook or `tools.bashEnv`, the page first shows what will run without asking and starts once
+  you tick the box. **Stop bench** stops it the way Ctrl-C does: the
   finished runs stay in the JSON.
 
 Every run, from the UI or the CLI, is kept in `./runs/*.jsonl`. Start `serve` from the same
