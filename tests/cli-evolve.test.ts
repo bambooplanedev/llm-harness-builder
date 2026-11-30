@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest'
-import { writeFileSync, readFileSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import { writeFileSync, readFileSync, realpathSync, renameSync } from 'node:fs'
+import { join, dirname } from 'node:path'
 import { harnessFile as harness, cli, tmp, tasksRepo, tasksEnv, clonesIn, ALWAYS, evFake, evHarness, evTasks, journal, ONE_EACH, allRuns, evRaw, evFirst, writeJournal } from './helpers.js'
 import { SIG } from '../src/core/evolve.js'
 
@@ -189,3 +189,15 @@ test('evolve --rounds 6 on a finished journal refuses and names how it ran: roun
   expect(evRaw(cwd)).toBe(before)
 }, 120_000)
 
+// The line above evolve's question names the folder, which is someone else's text when the repo was cloned or unpacked.
+test('evolve --tasks shows a repo path with a bidi override as an escape', async () => {
+  const made = await tasksRepo(evTasks({ train: 1, gate: 1, test: 1 }))
+  const repo = join(dirname(made), 'my\u202erepo')
+  renameSync(made, repo)
+  const cwd = await tmp('lhb-cwd-')
+  // No --yes and no terminal: it stops at the question, after the line and before any run.
+  const r = cli(['evolve', evHarness(cwd), '--tasks', repo, '--rounds', '1'], await tasksEnv([]), cwd)
+  expect(r.status, r.stderr).toBe(2)
+  expect(r.stderr).toMatch(/^tasks: 3 from .*my\\u202erepo at /m)
+  expect(r.stderr).not.toMatch(/\u202e/)
+}, 60_000)

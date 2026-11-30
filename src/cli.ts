@@ -429,7 +429,7 @@ async function repoSource(dir: string, first: StartLine | undefined, report: boo
     names: repo.tasks.map(t => t.name), prompts: repo.tasks.map(t => t.prompt),
     paths: (await git(['ls-tree', '-r', '-z', '--name-only', repo.sha], repo.repo)).split('\0').filter(Boolean),
     notesFile: notesPath(await notesKey(repo.repo)),
-    describe: `tasks: ${repo.tasks.length} from ${repo.repo} at ${repo.sha.slice(0, 7)}: train ${sets.train.length}, gate ${sets.gate.length}, test ${sets.test.length}` +
+    describe: `tasks: ${repo.tasks.length} from ${showable(repo.repo)} at ${repo.sha.slice(0, 7)}: train ${sets.train.length}, gate ${sets.gate.length}, test ${sets.test.length}` +
       (repo.uncommitted ? '\nuncommitted changes are not in the clones' : ''),
     ...(first && first.sha !== repo.sha ? { moved: 'the repo has a new commit since this evolve started' } : {}),
     consent: (yes, ev) => askConsent(repo, yes, ev),
@@ -530,7 +530,7 @@ async function cmdBench(argv: string[]) {
   // Read once, before any run: the exercises of a later run are the bytes of now, whatever an earlier run did to the files.
   let work: Work = { tasks: poly ? polyglotTasks(loadPolyglot(), size!) : [builtin!], live: new Map(), async ready() {} }
   if (repo) {
-    console.error(`tasks: ${repo.tasks.length} from ${repo.repo} at ${repo.sha.slice(0, 7)}`)
+    console.error(`tasks: ${repo.tasks.length} from ${showable(repo.repo)} at ${repo.sha.slice(0, 7)}`)
     if (repo.uncommitted) console.error('uncommitted changes are not in the clones')
     await askConsent(repo, values.yes)
     work = repoWork(repo)

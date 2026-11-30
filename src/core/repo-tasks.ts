@@ -6,6 +6,7 @@ import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { childEnv } from './tools/env.js'
 import { notesKey, stateDir } from './notes.js'
+import { showable } from './events.js'
 
 /** Every git command the harness itself runs: no hook, no fsmonitor, no system config, no replace refs, no prompt. */
 export function git(args: string[], cwd: string, extraEnv: Record<string, string> = {}): Promise<string> {
@@ -117,7 +118,8 @@ export function consentText(t: RepoTasks, ev?: EvolveConsent): string {
     ...t.tasks.flatMap(x => [`task ${x.name}`, `  prompt: ${JSON.stringify(x.prompt)}`, `  check: ${JSON.stringify(x.check)}`]),
     'package.json scripts:', ...Object.entries(t.scripts).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`),
     ...(ev ? ["mode: evolve — the model's own prompts run unreviewed while Evolve measures them", `proposer: ${hostOf(ev.proposer)}`, `fields: ${ev.fields.join(', ')}`, `run limit: mode ${ev.mode}, up to ${ev.runs} runs`] : []),
-  ].join('\n')
+  // What a screen would act on is shown as an escape, here as in the approval prompt: JSON.stringify leaves C1 controls and bidi marks as they are.
+  ].map(showable).join('\n')
 }
 
 /** The hash leaves the commit out: a commit that changes neither the tasks nor the scripts asks nothing again. */

@@ -1,8 +1,8 @@
 import { test, expect, onTestFinished } from 'vitest'
 import { spawn, spawnSync, execSync } from 'node:child_process'
 import { writeFile, readFile, readdir, stat, cp } from 'node:fs/promises'
-import { chmodSync, existsSync, writeFileSync, mkdirSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, existsSync, writeFileSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync } from 'node:fs'
+import { join, dirname } from 'node:path'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { harnessFile as harness, ROOT, listen, cli, cliAsync, tmp, tmpSync, fakeFile, spawnCli, spawnCliSync, tasksRepo, tasksEnv, clonesIn, bashCall, TWO, gitRepo, gitCommit } from './helpers.js'
@@ -1611,6 +1611,19 @@ test('bench --tasks: refuses --task or --size with it, and a folder that is not 
   }
   const r = cli(['bench', '--tasks', await tmp('lhb-plain-'), '--yes', harness('bare')], env)
   expect(r.status).toBe(2); expect(r.stderr).toContain('is not a git repository')
+}, 60_000)
+
+// A folder name is someone else's text too (a cloned repo, an unpacked archive), and it is printed right above the question.
+test('bench --tasks shows a repo path with a bidi override as an escape, above the question and in it', async () => {
+  const made = await tasksRepo([TWO[1]])
+  const repo = join(dirname(made), 'my\u202erepo')
+  renameSync(made, repo)
+  const cwd = await tmp('lhb-cwd-')
+  const r = cli(['bench', '--tasks', repo, '--n', '1', '--yes', '--out', join(cwd, 'b.json'), harness('bare')], await tasksEnv([{ content: 'done' }]), cwd)
+  expect(r.status, r.stderr).toBe(0)
+  expect(r.stderr).toMatch(/^tasks: 1 from .*my\\u202erepo at /m)
+  expect(r.stderr).toMatch(/^repo: .*my\\u202erepo$/m)
+  expect(r.stderr).not.toMatch(/\u202e/)
 }, 60_000)
 
 test('bench --tasks --only: runs just the named tasks and says so; an unknown name lists the tasks; --only needs --tasks', async () => {
