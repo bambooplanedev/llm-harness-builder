@@ -59,6 +59,19 @@ const stubbedAt = computed(() => {
   if (s !== 'unknown') for (const st of s) for (const it of st.items) if (it.callId && !m.has(it.callId)) m.set(it.callId, st.turn)
   return m
 })
+/** Long output is folded to its first lines on screen only; the events and the raw inspector keep the whole text. */
+const FOLD = 12
+const unfolded = reactive(new Set<number>())
+const fold = (seq: number, text: string, never = false) => {
+  const lines = text.split('\n')
+  return lines.length > FOLD && !never && !unfolded.has(seq) ? { text: lines.slice(0, FOLD).join('\n'), total: lines.length } : { text, total: 0 }
+}
+const toggle = (seq: number) => { if (unfolded.has(seq)) unfolded.delete(seq); else unfolded.add(seq) }
+/** "turn 2 · 1900ms · 500 tok"; the setup (turn 0) has no head. */
+const turnHead = (turn: number, evs: HarnessEvent[]) => {
+  const r = evs.find((e): e is Extract<HarnessEvent, { type: 'llm_response' }> => e.type === 'llm_response')
+  return `turn ${turn}` + (r ? ` · ${r.latencyMs}ms` : '') + (r?.usage?.promptTokens !== undefined ? ` · ${r.usage.promptTokens} tok` : '')
+}
 const pretty = (v: unknown) => JSON.stringify(v, null, 2)
 /** The raw request/response dump, once per event object: a live delta re-renders every turn, and an event never changes after it arrives (a film copy is a new object). */
 const rawText = new WeakMap<object, string>()
@@ -137,9 +150,10 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
   <Anatomy v-if="bars" :items="anat" @pick="pick" />
   <div v-if="task" class="ev user">{{ shown(task, names) }}</div>
   <div v-for="[turn, evs] in turns" :key="turn" class="turn" :ref="(el: any) => { el ? turnEls.set(turn, el) : turnEls.delete(turn) }">
+    <div v-if="turn > 0" class="turn-head">{{ turnHead(turn, evs) }}</div>
     <template v-for="e in evs" :key="e.seq">
       <div v-if="e.type === 'llm_response'" class="ev assistant">
-        <div v-if="e.reasoning" class="muted">thinking: {{ e.reasoning }}</div>{{ e.content || '(empty content)' }}
+        <div v-if="e.reasoning" class="muted">thinking: {{ fold(e.seq, e.reasoning).text }} <button v-if="fold(e.seq, e.reasoning).total" class="link" @click="toggle(e.seq)">show all ({{ e.reasoning.split('\n').length }} lines)</button></div>{{ e.content || '(empty content)' }}
         <small class="muted"> · {{ e.latencyMs }}ms<template v-if="e.costUsd !== undefined"> · ${{ Number(e.costUsd.toPrecision(4)) }}</template></small>
       </div>
       <div v-else-if="e.type === 'parse_error'" class="ev parse_error">parse error: {{ e.message }}<span v-if="e.droppedChars"> · {{ tn('trace.dropped', e.droppedChars) }}</span></div>
@@ -166,7 +180,7 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
       <div v-else-if="e.type === 'mcp_server_start'" class="ev tool_call">
         mcp <code>{{ e.server }}</code>: {{ mcpCounts(e) }}
       </div>
-      <div v-else-if="e.type === 'tool_result'" class="ev tool_result" :class="{ err: e.error }">{{ e.output }}<small v-if="e.truncated" class="warn"> [truncated]</small><small v-if="stubbedAt.has(e.callId)" class="stubbed"> [stubbed at t{{ stubbedAt.get(e.callId) }}]</small></div>
+      <div v-else-if="e.type === 'tool_result'" class="ev tool_result" :class="{ err: e.error }">{{ fold(e.seq, e.output, e.error).text }} <button v-if="fold(e.seq, e.output, e.error).total" class="link" @click="toggle(e.seq)">show all ({{ fold(e.seq, e.output, e.error).total }} lines)</button><small v-if="e.truncated" class="warn"> [truncated]</small><small v-if="stubbedAt.has(e.callId)" class="stubbed"> [stubbed at t{{ stubbedAt.get(e.callId) }}]</small></div>
       <div v-else-if="e.type === 'error'" class="ev error">{{ e.message }}<br>{{ e.body }}</div>
       <div v-else-if="e.type === 'done'" class="ev" :class="{ parse_error: e.reason === 'final' && e.toolCallCount === 0 }"><b>done: {{ e.reason }}</b> · {{ e.turns }} turns · {{ e.toolCallCount }} tool calls<span v-if="endText"> · {{ endText }}</span><span v-if="e.reason === 'final' && e.toolCallCount === 0"> · {{ t('trace.quit') }}</span></div>
     </template>
