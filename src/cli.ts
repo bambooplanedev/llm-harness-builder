@@ -1047,7 +1047,9 @@ async function cmdServe(argv: string[]) {
   const cwd = process.cwd()
   const harnessesDir = path.join(cwd, 'harnesses')
   // Adds the shipped harnesses that are missing; never overwrites an edited copy.
-  await cp(path.join(PKG_ROOT, 'harnesses'), harnessesDir, { recursive: true, force: false, errorOnExist: false })
+  // Run from the package root, the shipped folder is the destination: there is nothing to copy (cp would throw EINVAL).
+  if (path.resolve(PKG_ROOT, 'harnesses') !== path.resolve(harnessesDir))
+    await cp(path.join(PKG_ROOT, 'harnesses'), harnessesDir, { recursive: true, force: false, errorOnExist: false })
   const fake = await fakeBackendFromEnv()
   const srv = await startServer({
     port: Number(values.port), runsDir: path.join(cwd, 'runs'), harnessesDir, examplesDir: path.join(PKG_ROOT, 'example-runs'),
