@@ -15,7 +15,7 @@ import Groups from './Groups.vue'
 import Preview from './Preview.vue'
 import { t, T, lang, LANGS, langName, setLang } from './i18n'
 import { shown } from './film'
-import { runModel, reasonTone } from './runInfo'
+import { runModel, runWindow, reasonTone } from './runInfo'
 
 const tab = ref<'workbench' | 'bench' | 'evolve' | 'proxy'>('workbench')
 /** The Bench tab shows the recorded bench shipped with the package instead of ./runs: read-only, no model. */
@@ -277,7 +277,7 @@ watch(() => config.value.backend.model, () => {
           <button v-if="!exampleOpen && harnessNames.includes(runHarness)" :title="t('run.loadHint')" @click="load(runHarness, true)">Load {{ runHarness }} into the form</button>
           <button aria-label="Close run" @click="close">×</button>
         </div>
-        <ContextBar :events="events" :num-ctx="config.backend.kind === 'ollama' ? config.backend.numCtx : undefined" />
+        <ContextBar :events="events" :num-ctx="runWindow(events)" />
         <div v-if="runId && !exampleOpen && runs.length > 1" class="row">
           <span class="muted">compare with…</span>
           <select :title="t('trace.compare')" :value="compareId" @change="compareWith(($event.target as HTMLSelectElement).value)">

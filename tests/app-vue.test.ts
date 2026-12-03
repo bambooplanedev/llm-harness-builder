@@ -895,3 +895,21 @@ test('after an example, a normal run shows neither its PASS nor its harness', as
     expect(all(h).some(n => n.props.class?.includes?.('chip') && textOf(n) === 'PASS')).toBe(false)
   } finally { es.restore() }
 })
+
+test('the context bar reads the run\'s own num_ctx, not the form\'s', async () => {
+  const runs = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }, { id: 'r2', harness: 'bare', task: 'second task', started: 2, active: false }]
+  const app = await mount({ '/api/harnesses': [], '/api/runs': runs, '/api/models': [] })
+  const es = streamsOf()
+  const bar = () => all(app.root).find(n => n.tag === 'small' && textOf(n).includes('tok'))!
+  try {
+    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'm', options: { num_ctx: 4096 } } }))
+    es.streams[0].onmessage!(ev(1, { type: 'context_stats', estimatedTokens: 100, droppedChars: 0, budgetTokens: 3000 })); await settle()
+    expect(textOf(bar())).toContain('num_ctx 4096')
+    expect(textOf(bar())).not.toContain('num_ctx 8192')
+    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('second task'))!.props.onClick(); await settle()
+    es.streams[1].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'm' } }))
+    es.streams[1].onmessage!(ev(1, { type: 'context_stats', estimatedTokens: 100, droppedChars: 0, budgetTokens: 3000 })); await settle()
+    expect(textOf(bar())).not.toContain('num_ctx')
+  } finally { es.restore() }
+})
