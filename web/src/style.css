@@ -17,6 +17,7 @@
 body { margin: 0; }
 .app { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 .layout { display: grid; grid-template-columns: 440px 1fr; height: 100%; min-height: 0; }
+.layout.wb { grid-template-columns: 440px minmax(0, 1fr) 280px; }
 .layout.bench { grid-template-columns: 500px 1fr; }
 .tabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .tabs button { min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; }
@@ -27,6 +28,8 @@ dialog { padding: 16px; border: 1px solid var(--line); border-radius: 8px; backg
 dialog::backdrop { background: rgb(0 0 0 / .4); }
 .col { overflow: auto; padding: 16px 20px; }
 .col.left { border-right: 1px solid var(--line); background: var(--surface); }
+.col.rail { border-left: 1px solid var(--line); }
+.col.rail h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
 /* .label: a heading with buttons in it. A <label> hands any click on it to its first button, so a click on the name would apply a preset. */
 label, .label { display: block; margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 input[type=text], input[type=number], select, textarea {
@@ -212,7 +215,6 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .sources .src-row { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 1px 0; font: inherit; color: inherit; cursor: pointer; }
 .sources .src-row:disabled { cursor: default; }
 .preview { margin: 8px 0; }
-.preview-toggle { margin-top: 8px; }
 .preview pre { max-height: 320px; overflow: auto; margin: 6px 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; font: 12px var(--mono); }
 .run-head > :last-child { margin-left: auto; }

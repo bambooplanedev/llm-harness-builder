@@ -8,7 +8,7 @@ import { t, tn, T, lang } from './i18n'
 import Diff from './Diff.vue'
 import type { DiffSide } from '../../src/core/diff'
 import { shown } from './film'
-import { reasonTone } from './runInfo'
+import { reasonTone, nearBottom } from './runInfo'
 
 const emit = defineEmits<{ toWorkbench: [config: HarnessConfig, workdir: string]; example: [on: boolean] }>()
 /** The Workbench form's model: New bench always runs on it. `example`: the shipped recorded bench, read-only — its backend is not yours. */
@@ -208,7 +208,7 @@ const silence = computed(() => active.value ? now.value - (active.value.events.a
 // A bench run takes up to 30 minutes: without this, "live" means "scroll it yourself".
 watch(() => events.value.length, async () => {
   const el = pane.value
-  if (!el || el.scrollHeight - el.scrollTop - el.clientHeight > 80) return // measured before the patch: flush is 'pre'
+  if (!el || !nearBottom(el)) return // measured before the patch: flush is 'pre'
   await nextTick()
   el.scrollTop = el.scrollHeight
 })

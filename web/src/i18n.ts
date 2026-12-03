@@ -181,8 +181,6 @@ export const en = {
   'h.analysis': 'stub tN: the turn whose request first replaced an earlier tool result with a short stub to save context; ate: what it replaced. edit tN: the first file edit. loop: a file edited over and over, with the kinds of edit. reread: a file read again after its stub. unanswered last request: seconds the last request waited with no reply.',
   'h.evolveSets': "Evolve splits the tasks of lhb-tasks.json into three sets, by the set field or, without it, by the task name.\nIt looks at how the model failed on the first set, checks each change on the second, and runs the last one only at the end, to say how much the kept changes helped.",
   'h.evolveReport': "Evolve's own report, as the CLI prints it, in English.\nIt lists each round, the changes kept and refused, and the final test.",
-  'preview.open': "Request preview",
-  'preview.close': "Hide request preview",
   'preview.firstOnly': "The first request of a run, as this form would send it. What the harness runs on this machine is not shown here.",
   'preview.laterMcp': "MCP server {name}: its tools, and its instructions if the harness takes them, are added when a run starts it.",
   'preview.laterMcpPrompted': "MCP server {name}: its tools go into the system prompt when a run starts it.",
