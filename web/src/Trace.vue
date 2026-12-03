@@ -12,6 +12,7 @@ import { lineLabels, type Source } from '../../src/core/sources'
 import type { ReqDiff as ReqDiffT } from '../../src/core/diff'
 import { anatomies, anatomyLine } from '../../src/core/anatomy'
 import { film, filmDeep, filmText, namesIn, shown, type FilmNames } from './film'
+import { endCause } from './runInfo'
 // approvable is a Boolean-typed prop, so Vue casts an ABSENT value to `false` (not `undefined`).
 // App.vue's live Workbench never passes this prop and needs the opposite default -- only a
 // finished/replayed trace (Bench.vue, Diff.vue) opts out by passing `false` explicitly.
@@ -22,6 +23,8 @@ const emit = defineEmits<{ approve: [callId: string, ok: boolean] }>()
 const names = computed(() => ({ models: [...namesIn(props.events).models, ...props.compareEvents ? namesIn(props.compareEvents).models : [], ...props.names?.models ?? []], urls: props.names?.urls ?? [] }))
 /** What the screen shows: in film mode a copy with model names, servers and paths replaced. */
 const shownEvents = computed(() => film.value ? filmDeep(props.events, names.value) : props.events)
+/** Why the run ended, as shown; empty when there is no cause or its message is empty (no stray separator). */
+const endText = computed(() => { const c = endCause(props.events); return c ? shown(t(c.k, c.p), names.value) : '' })
 /** A live approval shows the real command, film mode or not: you approve what executes. As in the terminal's question, what a
  *  screen would act on (a bidi override, a C1 control) is an escape; a newline and a tab stay. */
 const shownCommand = (c: unknown) => showableText(typeof c === 'string' ? c : c == null ? '' : JSON.stringify(c, null, 2))
@@ -165,7 +168,7 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
       </div>
       <div v-else-if="e.type === 'tool_result'" class="ev tool_result" :class="{ err: e.error }">{{ e.output }}<small v-if="e.truncated" class="warn"> [truncated]</small><small v-if="stubbedAt.has(e.callId)" class="stubbed"> [stubbed at t{{ stubbedAt.get(e.callId) }}]</small></div>
       <div v-else-if="e.type === 'error'" class="ev error">{{ e.message }}<br>{{ e.body }}</div>
-      <div v-else-if="e.type === 'done'" class="ev" :class="{ parse_error: e.reason === 'final' && e.toolCallCount === 0 }"><b>done: {{ e.reason }}</b> · {{ e.turns }} turns · {{ e.toolCallCount }} tool calls<span v-if="e.reason === 'final' && e.toolCallCount === 0"> · {{ t('trace.quit') }}</span></div>
+      <div v-else-if="e.type === 'done'" class="ev" :class="{ parse_error: e.reason === 'final' && e.toolCallCount === 0 }"><b>done: {{ e.reason }}</b> · {{ e.turns }} turns · {{ e.toolCallCount }} tool calls<span v-if="endText"> · {{ endText }}</span><span v-if="e.reason === 'final' && e.toolCallCount === 0"> · {{ t('trace.quit') }}</span></div>
     </template>
     <div v-if="turn === events.at(-1)?.turn && openTurn && (liveText || !done)" class="ev assistant">
       <small class="muted">{{ live.content ? 'answering' : 'thinking' }}…<span v-if="liveText"> ~{{ liveTok }} tok</span><span v-if="done"> · partial, not in the trace</span></small>

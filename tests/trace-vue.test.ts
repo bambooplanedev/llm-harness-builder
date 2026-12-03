@@ -105,6 +105,22 @@ test('each request says its anatomy above the raw JSON, in either format; an emp
   expect(html.match(/ tok</g)?.length).toBe(2) // nothing for the empty body
 })
 
+// The done line says why the run ended (F39): endCause picks the cause; an empty message adds nothing.
+const doneText = async (evs: HarnessEvent[]) => (await replay(evs)).replace(/<[^>]+>/g, '').replace(/&#39;/g, "'")
+test('the done line of an aborted run says what it was waiting for', async () => {
+  const text = await doneText([
+    { seq: 0, turn: 6, ts: 0, type: 'llm_request', payload: {} },
+    { seq: 1, turn: 6, ts: 0, type: 'done', reason: 'aborted', turns: 6, toolCallCount: 5 },
+  ])
+  expect(text).toContain("done: aborted · 6 turns · 5 tool calls · aborted while waiting for the model's reply to turn 6")
+})
+
+test('an error done with no error event adds no trailing separator', async () => {
+  const text = await doneText([{ seq: 0, turn: 1, ts: 0, type: 'done', reason: 'backend_error', turns: 1, toolCallCount: 0 }])
+  expect(text).toContain('done: backend_error · 1 turns · 0 tool calls')
+  expect(text).not.toContain('tool calls ·')
+})
+
 test('the hints for prompted mode and for thinking blocks show up on their requests', async () => {
   const req = (payload: unknown): HarnessEvent[] => [{ seq: 0, turn: 1, ts: 0, type: 'llm_request', payload }]
   const th = await noBars(req({ messages: [{ role: 'user', content: 'do' }, { role: 'assistant', content: [{ type: 'thinking', thinking: 'hm' }, { type: 'text', text: 'ok' }] }] }))
