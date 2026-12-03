@@ -32,7 +32,7 @@ dialog::backdrop { background: rgb(0 0 0 / .4); }
 .col.rail h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
 /* .label: a heading with buttons in it. A <label> hands any click on it to its first button, so a click on the name would apply a preset. */
 label, .label { display: block; margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
-input[type=text], input[type=number], select, textarea {
+input[type=text], input[type=number], input[type=search], select, textarea {
   width: 100%; box-sizing: border-box; min-height: 34px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px;
   background: var(--surface); color: var(--text); font: 13px var(--mono);
 }
@@ -90,7 +90,7 @@ label[title], .label > span[title], .row > span[title], th[title], summary[title
 .runs .card.session { border-left: 3px solid var(--accent); }
 .runs .card.sub { margin-left: 18px; }
 .runs .card.on { border-color: var(--accent); background: var(--accent-bg); }
-.runs button.open { display: block; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 4px; }
+.runs button.open { display: block; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 4px; white-space: normal; overflow-wrap: anywhere; min-height: 0; }
 .runs button.open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Bench and Proxy lists still use plain div cards (until they become buttons too). */
 .runs > div:not(.card) { cursor: pointer; margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow-wrap: anywhere; }

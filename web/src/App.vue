@@ -125,7 +125,7 @@ const refusal = computed(() => {
 const runFilter = ref('')
 const listed = computed(() => {
   const groups = new Map<string, RunSummary[]>(), seen = new Set<string>()
-  const q = runFilter.value.toLowerCase(), kept = runs.value.filter(r => !q || `${r.harness}${r.task}${r.reason ?? ''}${r.id}`.toLowerCase().includes(q))
+  const q = runFilter.value.toLowerCase(), kept = runs.value.filter(r => !q || `${r.harness}${shown(r.task, names.value)}${r.reason ?? ''}${r.id}`.toLowerCase().includes(q))
   for (const r of kept) if (r.session) groups.set(r.session, [...(groups.get(r.session) ?? []), r])
   const out: { r: RunSummary; head?: { session: string; subagents: number }; sub?: boolean }[] = []
   for (const r of kept) {

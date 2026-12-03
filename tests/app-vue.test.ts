@@ -692,6 +692,17 @@ test('runs rail: cards are buttons with a date, mark the open run, filter, and t
   expect(textOf(app.root)).toContain('A: 1 · B: 0')
 })
 
+test('runs rail: in film mode the filter matches the masked task, not the hidden name', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/models': ['form-secret'], '/api/runs': [{ id: 'r1', harness: 'hh', task: 'ask form-secret', workdir: '', started: 1, active: false }], '/api/model-info': { takes: {} } })
+  await app.type('form-secret', true)
+  setFilm(true); await settle()
+  const cards = () => all(app.root).filter(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)))
+  const box = all(app.root).find(n => n.tag === 'input' && n.props.type === 'search')!
+  const filter = async (v: string) => { box.value = v; box.on.input?.forEach(f => f({ target: box })); await settle() }
+  await filter('form-secret'); expect(cards()).toHaveLength(0)
+  await filter('ask'); expect(cards()).toHaveLength(1); expect(textOf(cards()[0])).not.toContain('form-secret')
+})
+
 // ---- Request preview --------------------------------------------------------------
 /** What the server would answer: a body made of the config it was sent, enough for the diff to have something to say. */
 const fakePreview = (b: any) => ({ payload: { model: b.config.backend.model, temperature: b.config.backend.temperature,
