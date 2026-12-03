@@ -822,3 +822,58 @@ test('preview: the lines for too large, cut, no base and an MCP server; a refuse
   expect(text).toContain(en['preview.laterMcp'].replace('{name}', 'model-fs'))
   expect(all(block(noBase.root)!).some(x => x.tag === 'pre')).toBe(true)
 })
+
+/** An EventSource stub that hands the test every stream it opened. */
+function streamsOf() {
+  const streams: { url: string; onmessage?: (m: { data: string }) => void }[] = []
+  const saved = globalThis.EventSource
+  globalThis.EventSource = class { static CLOSED = 2; s: (typeof streams)[number]; constructor(url: string) { this.s = { url }; streams.push(this.s) }
+    set onmessage(f: (m: { data: string }) => void) { this.s.onmessage = f } set onerror(_: unknown) {} addEventListener() {} close() {} } as unknown as typeof EventSource
+  return { streams, restore: () => { globalThis.EventSource = saved } }
+}
+const ev = (seq: number, e: object) => ({ data: JSON.stringify({ seq, turn: 1, ts: 0, ...e }) })
+const headOf = (root: N) => all(root).find(n => n.props.class === 'run-head')
+
+test('an opened run has a header: harness, model, id, why it ended; × closes the run', async () => {
+  const runs = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }]
+  const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': runs, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    expect(headOf(app.root)).toBeUndefined()
+    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'zed-7b' } }))
+    es.streams[0].onmessage!(ev(1, { type: 'done', reason: 'final' })); await settle()
+    const h = textOf(headOf(app.root)!)
+    for (const s of ['bare', 'zed-7b', 'r1', 'final', 'Load bare into the form']) expect(h).toContain(s)
+    expect(textOf(app.root).split('zed-7b').length).toBeGreaterThan(2) // the header and the trace
+    all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
+    expect(headOf(app.root)).toBeUndefined()
+    expect(textOf(app.root)).not.toContain('zed-7b')
+  } finally { es.restore() }
+})
+
+test('film mode: the header does not name the run\'s model', async () => {
+  const runs = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }]
+  const app = await mount({ '/api/harnesses': [], '/api/runs': runs, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    setFilm(true)
+    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'qwen-secret' } })); await settle()
+    expect(textOf(headOf(app.root)!)).toContain('r1')
+    expect(textOf(headOf(app.root)!)).not.toContain('qwen-secret')
+  } finally { es.restore() }
+})
+
+test('Start here PASS: the header carries the verdict and offers no load', async () => {
+  const ex = [{ id: '059867d3', harness: 'bare', task: 'demo task', started: 1, active: false, reason: 'final' }]
+  const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': [], '/api/runs?example=1': ex, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    all(app.root).find(n => n.tag === 'button' && textOf(n) === 'PASS')!.props.onClick(); await settle()
+    const h = headOf(app.root)!
+    expect(all(h).some(n => n.props.class?.includes?.('chip') && textOf(n) === 'PASS')).toBe(true)
+    expect(textOf(h)).toContain('059867d3')
+    expect(all(h).some(n => n.tag === 'button' && textOf(n).startsWith('Load'))).toBe(false)
+  } finally { es.restore() }
+})

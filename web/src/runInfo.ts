@@ -49,3 +49,6 @@ export function endCause(events: HarnessEvent[]): { k: Key; p?: Record<string, s
     default: return undefined
   }
 }
+
+/** PASS ends green, a run that ran into a wall red, the rest (turns, loop, abort) amber. */
+export const reasonTone = (r: string) => r === 'final' ? 'ok' : r.endsWith('error') ? 'err' : 'warn'

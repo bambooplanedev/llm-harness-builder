@@ -66,6 +66,7 @@ export const en = {
   'trace.quit': 'final after 0 tool calls: the model quit without doing anything',
   'runs.markA': 'Mark this run A, before the change. Compare groups sets the runs marked A against those marked B.',
   'runs.markB': 'Mark this run B, after the change. Compare groups sets the runs marked A against those marked B.',
+  'run.loadHint': 'Loads the harness file as it is now; this run may have used an earlier version.',
   'runs.compareGroups': 'What stably differs between the requests of the A runs and the B runs, and what each run did and answered.',
   'diff.closeTitle': 'close the comparison',
   'diff.samePath': 'same path all the way — but identical steps do not mean identical words',
