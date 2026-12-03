@@ -18,18 +18,22 @@ body { margin: 0; }
 .app { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 .layout { display: grid; grid-template-columns: 440px 1fr; height: 100%; min-height: 0; }
 .layout.wb { grid-template-columns: 440px minmax(0, 1fr) 280px; }
-.layout.bench { grid-template-columns: 500px 1fr; }
+.layout.bench { grid-template-columns: 440px 1fr; }
 .tabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .tabs button { min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; }
 .tabs button:hover:not(:disabled) { background: none; color: var(--text); }
 .tabs button.on { color: var(--text); border-bottom-color: var(--text); }
 .tabs .settings { margin-left: auto; }
+.tabs .brand { margin: 0 12px 0 0; align-self: center; font: 600 13px var(--sans); }
+h2.head { font: 600 14px var(--sans); margin: 0 0 8px; }
+h3.head { font: 600 13px var(--sans); margin: 16px 0 6px; }
+fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+dialog label { display: flex; gap: 6px; font: 400 14px var(--sans); color: var(--text); }
 dialog { padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
 dialog::backdrop { background: rgb(0 0 0 / .4); }
 .col { overflow: auto; padding: 16px 20px; }
 .col.left { border-right: 1px solid var(--line); background: var(--surface); }
 .col.rail { border-left: 1px solid var(--line); }
-.col.rail h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
 /* .label: a heading with buttons in it. A <label> hands any click on it to its first button, so a click on the name would apply a preset. */
 label, .label { display: block; margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 input[type=text], input[type=number], input[type=search], select, textarea {
@@ -203,7 +207,7 @@ button.link:hover:not(:disabled) { background: none; }
 :root[data-film] body { zoom: 1.25; }
 :root[data-film] .app { height: 80vh; } /* 100vh / zoom */
 :root[data-film] .film-hide { display: none; }
-.evolve { overflow: auto; min-height: 0; padding: 16px max(20px, calc((100% - 760px) / 2)); } /* the page scrolls, its column stays readable */ .evolve h3 { display: flex; gap: 8px; align-items: center; }
+.page { overflow: auto; min-height: 0; padding: 16px max(20px, calc((100% - 760px) / 2)); } /* the page scrolls, its column stays readable */ .page h2.head { display: flex; gap: 8px; align-items: center; }
 .tabs .chip { margin-left: 6px; }
 .evolve pre { max-height: 260px; overflow: auto; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .evolve .block { padding: 8px 10px; border-radius: 6px; margin: 8px 0; } .evolve .warn.block { background: var(--warn-bg); } .evolve .err.block { background: var(--err-bg); }
@@ -213,7 +217,6 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .evolve ul.notes li { display: flex; gap: 8px; justify-content: space-between; align-items: flex-start; padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .evolve ul.notes .muted { font: 12px var(--mono); }
 .evolve ul.changes { list-style: none; padding: 0; } .evolve ul.changes li { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .evolve .line .chip { margin-right: 4px; }
-.proxy { padding: 8px 0; }
 .proxy-form { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; align-items: start; max-width: 720px; }
 .proxy-form div { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; } .proxy-form div input { width: 100%; }
 .proxy-card { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 8px 0; max-width: 720px; }

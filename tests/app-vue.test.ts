@@ -249,7 +249,7 @@ test('a Claude Code session is one group: main first, subagents indented under i
 
 // The Evolve tab: a page, built when the tab opens.
 const button = (root: N, label: string) => all(root).find(n => n.tag === 'button' && textOf(n) === label)
-const dialogOf = (root: N) => all(root).find(n => n.props.class === 'evolve')!
+const dialogOf = (root: N) => all(root).find(n => String(n.props.class ?? '').split(' ').includes('evolve'))!
 const tabButton = (root: N) => all(root).find(n => n.tag === 'button' && textOf(n).startsWith('Evolve'))!
 const workbench = (root: N) => all(root).find(n => n.tag === 'button' && textOf(n) === 'Workbench')!
 /** Types the workdir on the Workbench, then opens the tab; the tab is rebuilt each time, the mode starts unpicked. */
@@ -975,4 +975,14 @@ test('the stage shows the request before any run; an open run replaces it and ×
     all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
     expect(textOf(block(app.root)!)).toContain(en['app.pickModel'])
   } finally { es.restore() }
+})
+
+test('one shell: a product name h1, a lede under Start here, a model label, a refused model list is a warning', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': new Response('no', { status: 500 }) })
+  const all_ = all(app.root)
+  expect(textOf(all_.find(n => n.tag === 'h1')!)).toBe('llm-harness-builder')
+  expect(textOf(app.root)).toContain('See what your agent harness really sends to the model, and why a run fails.')
+  expect(all_.some(n => n.tag === 'label' && textOf(n) === 'Model')).toBe(true)
+  expect(textOf(all_.find(n => n.tag === 'h2' && textOf(n).startsWith('Runs'))!)).toContain('Example bench →')
+  expect(all_.some(n => String(n.props.class ?? '').split(' ').includes('warn') && textOf(n).startsWith('cannot list models'))).toBe(true)
 })

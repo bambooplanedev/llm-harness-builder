@@ -225,7 +225,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
 <template>
   <div class="layout bench">
     <div class="col left">
-      <h4>Bench <button class="link" @click="emit('example', !example)">{{ example ? 'your benches' : 'Examples' }}</button></h4>
+      <h2 class="head">Bench <button class="link" @click="emit('example', !example)">{{ example ? 'your benches' : 'Examples' }}</button></h2>
       <div v-if="example" class="hint">{{ t('bench.exampleNote') }}</div>
       <div v-else class="actions">
         <button @click="toggleNew">New bench</button>

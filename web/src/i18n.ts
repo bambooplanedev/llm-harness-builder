@@ -16,6 +16,7 @@ export const en = {
   'app.noFolders': 'no folders here',
   'app.checkNote': 'runs node --test on the code the model wrote',
   'start.title': 'Start here',
+  'start.lede': 'See what your agent harness really sends to the model, and why a run fails.',
   'start.example': 'Open an example run: {pass} and {fail} — no model needed.',
   'start.bench': 'Open the {bench}: the PASS table, intervals, ⇄ Diff.',
   'start.benchLink': 'example bench',

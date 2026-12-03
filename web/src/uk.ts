@@ -11,6 +11,7 @@ export const uk: Record<Key, string> = {
   'app.noFolders': 'тут немає тек',
   'app.checkNote': 'запускає node --test на коді, який написала модель',
   'start.title': 'Почніть звідси',
+  'start.lede': 'Дізнайтеся, що ваш харнес насправді надсилає моделі і чому прогін падає.',
   'start.example': 'Відкрийте приклад прогону: {pass} і {fail} — модель не потрібна.',
   'start.bench': 'Відкрийте {bench}: таблиця PASS, інтервали, ⇄ Diff.',
   'start.benchLink': 'приклад бенча',

@@ -134,12 +134,13 @@ function editMcp(text: string) {
     </div>
     <div v-if="keyLine()" class="hint film-hide">{{ keyLine() }}</div>
     <div v-if="keyLine() && !models.length" class="hint film-hide">{{ t('form.refreshKey') }}</div>
+    <label for="model-pick" :title="t('h.model')">Model</label>
     <div class="row film-hide">
-      <select v-model="config.backend.model" :title="t('h.model')"><option v-for="m in models" :key="m" :value="m">{{ m }}</option></select>
+      <select id="model-pick" v-model="config.backend.model"><option v-for="m in models" :key="m" :value="m">{{ m }}</option></select>
       <input type="text" v-model.lazy="config.backend.model" placeholder="or type a model id">
       <button @click="emit('refreshModels')">↻</button>
     </div>
-    <div v-if="modelsError" class="err film-hide">{{ modelsError }}</div>
+    <div v-if="modelsError" class="warn film-hide">{{ modelsError }}</div>
     <div class="row">
       <span :title="t('h.temp')">temp</span><input type="text" inputmode="decimal" :value="config.backend.temperature" :disabled="off('temperature')" @change="setTemp(($event.target as HTMLInputElement).value)">
       <span :title="t('h.numCtx')">num_ctx</span><input type="number" v-model.number="config.backend.numCtx" :disabled="config.backend.kind !== 'ollama'">

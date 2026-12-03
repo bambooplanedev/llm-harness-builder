@@ -235,6 +235,7 @@ watch(() => config.value.backend.model, () => {
 <template>
   <div class="app">
     <div class="tabs">
+      <h1 class="brand">llm-harness-builder</h1>
       <button :class="{ on: tab === 'workbench' }" @click="tab = 'workbench'">Workbench</button>
       <button :class="{ on: tab === 'bench' }" @click="tab = 'bench'">Bench</button>
       <button :class="{ on: tab === 'evolve' }" @click="tab = 'evolve'">Evolve<span v-if="evolve.running" class="chip">running</span></button>
@@ -306,6 +307,7 @@ watch(() => config.value.backend.model, () => {
         <template v-else>
         <div v-if="!runs.length" class="start">
           <h5 class="group">{{ t('start.title') }}</h5>
+          <p class="muted">{{ t('start.lede') }}</p>
           <ol>
             <li><T k="start.example"><template #pass><button class="link" @click="openExample('059867d3', 'PASS')">PASS</button></template><template #fail><button class="link" @click="openExample('d63e9548', 'FAIL')">FAIL</button></template></T></li>
             <li><T k="start.bench"><template #bench><button class="link" @click="openExamples">{{ t('start.benchLink') }}</button></template></T></li>
@@ -316,7 +318,7 @@ watch(() => config.value.backend.model, () => {
         </template>
       </div>
       <div class="col rail">
-        <h2>Runs <button class="link" @click="openExamples">Examples</button></h2>
+        <h2 class="head">Runs <button class="link" @click="openExamples">Example bench →</button></h2>
         <input type="search" v-model="runFilter" aria-label="Filter runs" placeholder="harness, task, reason, id">
         <div v-if="groupA.length || groupB.length" class="abbar"><span>A: {{ groupA.length }} · B: {{ groupB.length }}</span><button v-if="!groupsOpen && groupA.length && groupB.length" :title="t('runs.compareGroups')" @click="showGroups(true)">Compare groups</button></div>
         <div class="runs">
