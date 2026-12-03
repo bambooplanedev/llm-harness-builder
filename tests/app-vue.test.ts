@@ -179,6 +179,26 @@ test('Create demo project fills Workdir; once the run is done, Check shows its v
   } finally { globalThis.EventSource = savedES }
 })
 
+test('a live run says it waits for your approval, and its turn once a tool result comes back', async () => {
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/demo': { workdir: '/tmp/lhb-demo-x' } }
+  const app = await mount(answers)
+  let es: { onmessage?: (m: { data: string }) => void } = {}
+  const savedES = globalThis.EventSource
+  globalThis.EventSource = class { static CLOSED = 2; constructor() { es = this } addEventListener() {} close() {} } as unknown as typeof EventSource
+  try {
+    const button = (t: string) => all(app.root).find(n => n.tag === 'button' && textOf(n) === t)
+    button('Create demo project')!.props.onClick(); await settle()
+    answers['/api/runs'] = { runId: 'r1' }
+    button('Run')!.props.onClick(); await settle()
+    const send = (e: object) => { es.onmessage!({ data: JSON.stringify(e) }) }
+    send({ seq: 0, turn: 1, ts: 0, type: 'approval_required', call: { callId: 'c1', name: 'bash', args: { command: 'ls' } } }); await settle()
+    expect(textOf(app.root)).toContain('waiting for your approval')
+    send({ seq: 1, turn: 2, ts: 0, type: 'tool_result', callId: 'c1', name: 'bash', output: 'ok' }); await settle()
+    expect(textOf(app.root)).not.toContain('waiting for your approval')
+    expect(textOf(app.root)).toContain('running · turn 2')
+  } finally { globalThis.EventSource = savedES }
+})
+
 test('the family note says what the button changed, and follows a language switch', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
   all(app.root).find(n => n.tag === 'button' && textOf(n) === 'qwen3')!.props.onClick(); await settle()

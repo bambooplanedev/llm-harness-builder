@@ -84,6 +84,9 @@ const isDone = () => events.value.some(e => e.type === 'done')
 const running = () => !!ownRun.value && runId.value === ownRun.value && !isDone()
 /** Abort is enabled for a run this page started, or for any opened run the server still marks active — never for a run that only looks live because it has no `done` yet (a proxy session), which would 404. */
 const canAbort = () => !!runId.value && !isDone() && (running() || openActive.value)
+const waiting = computed(() => running() && events.value.at(-1)?.type === 'approval_required')
+const turnNow = computed(() => events.value.at(-1)?.turn ?? 0)
+const toApproval = () => document.querySelector('.ev.approval')?.scrollIntoView({ block: 'center' })
 
 async function refreshModels() {
   modelsError.value = ''
@@ -261,6 +264,7 @@ watch(() => config.value.backend.model, () => {
         <div class="row" style="margin:8px 0">
           <button @click="start" :disabled="!!running() || !!mcpError">Run</button>
           <button @click="abort" :disabled="!canAbort()">Abort</button>
+          <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
           <span class="err">{{ shown(error, names) }}</span>
         </div>
         <div v-if="canCheck()" class="row" style="margin:8px 0">
