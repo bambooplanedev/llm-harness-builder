@@ -578,7 +578,7 @@ test('compare with…: lists the other own runs, closes its stream when the pick
   try {
     const sel = () => all(app.root).find(n => n.tag === 'select' && n.props.title === COMPARE_HINT)
     expect(sel()).toBeUndefined() // no run open
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     expect(streams.map(s => s.url)).toEqual(['/api/runs/r1/events'])
     const opts = all(sel()!).filter(n => n.tag === 'option')
     expect(opts.map(o => o.props.value)).toEqual(['', 'r2', 'r3'])
@@ -588,7 +588,7 @@ test('compare with…: lists the other own runs, closes its stream when the pick
     expect(streams[1].closed).toBe(true)
     expect(streams[2].url).toBe('/api/runs/r3/events')
     // opening another run closes the compare stream and resets the pick
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('second task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('second task'))!.props.onClick(); await settle()
     expect(streams[2].closed).toBe(true)
     expect(sel()!.props.value ?? '').toBe('')
     expect(all(sel()!).filter(n => n.tag === 'option').map(o => o.props.value)).toEqual(['', 'r1', 'r3'])
@@ -607,7 +607,7 @@ test('compare with…: a compare stream error drops the compare events (no false
   globalThis.EventSource = class { static CLOSED = 2; readyState = 2; s: (typeof streams)[number]; constructor(url: string) { this.s = { url }; streams.push(this.s) }
     set onmessage(f: (m: { data: string }) => void) { this.s.onmessage = f } set onerror(f: () => void) { this.s.onerror = f } addEventListener() {} close() {} } as unknown as typeof EventSource
   try {
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     const sel = all(app.root).find(n => n.tag === 'select' && n.props.title === COMPARE_HINT)!
     expect(all(sel).filter(n => n.tag === 'option')[1].children.map(textOf).join('').length).toBeLessThanOrEqual('r2 · '.length + 40)
     const rq = (seq: number) => JSON.stringify({ seq, turn: 1, ts: 0, type: 'llm_request', payload: { model: 'm', messages: [{ role: 'user', content: 'go' }] } })
@@ -629,20 +629,21 @@ test('A/B groups: only main runs can be marked; compare opens one stream per mar
   globalThis.EventSource = class { static CLOSED = 2; s: (typeof streams)[number]; constructor(url: string) { this.s = { url, closed: false }; streams.push(this.s) }
     set onmessage(_: unknown) {} set onerror(_: unknown) {} addEventListener() {} close() { this.s.closed = true } } as unknown as typeof EventSource
   const stop = { stopPropagation() {} }
-  const row = (task: string) => all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes(task))!
+  const row = (task: string) => all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes(task))!
+  const openBtn = (task: string) => all(row(task)).find(n => n.tag === 'button' && n.props.class === 'open')!
   const mark = async (task: string, g: 'A' | 'B') => { all(row(task)).find(n => n.tag === 'button' && textOf(n) === g)!.props.onClick(stop); await settle() }
-  const compare = () => all(app.root).find(n => n.tag === 'button' && textOf(n) === 'compare groups')
+  const compare = () => all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Compare groups')
   try {
-    expect(all(row('sub task')).some(n => n.tag === 'button')).toBe(false)
-    expect(all(row('main task')).filter(n => n.tag === 'button').map(textOf)).toEqual(['A', 'B'])
+    expect(all(row('sub task')).filter(n => n.tag === 'button').map(n => n.props.class)).toEqual(['open'])
+    expect(all(row('main task')).filter(n => n.tag === 'button' && n.props.class !== 'open').map(textOf)).toEqual(['A', 'B'])
     await mark('first task', 'A')
     expect(streams).toEqual([]) // a mark is not a click on the row
     expect(compare()).toBeUndefined()
     await mark('main task', 'B')
     // the toggle state is not colour-only
-    expect(all(row('main task')).filter(n => n.tag === 'button').map(n => n.props['aria-pressed'])).toEqual([false, true])
+    expect(all(row('main task')).filter(n => n.tag === 'button' && n.props.class !== 'open').map(n => n.props['aria-pressed'])).toEqual([false, true])
     // opening another run keeps the marks
-    row('third task').props.onClick(); await settle()
+    openBtn('third task').props.onClick(); await settle()
     expect(streams.map(s => s.url)).toEqual(['/api/runs/r3/events'])
     compare()!.props.onClick(); await settle()
     expect(streams.map(s => s.url).slice(1).sort()).toEqual(['/api/runs/m1/events', '/api/runs/r1/events'])
@@ -670,6 +671,25 @@ test('A/B groups: only main runs can be marked; compare opens one stream per mar
     apps.splice(0).forEach(a => a.unmount())
     expect(open.every(s => s.closed)).toBe(true)
   } finally { globalThis.EventSource = savedES }
+})
+
+test('runs rail: cards are buttons with a date, mark the open run, filter, and the A/B bar shows the counts', async () => {
+  const run = (id: string, started: number, task: string, extra: object = {}) => ({ id, harness: 'hh', task, workdir: '', started, active: false, reason: 'final', ...extra })
+  const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [run('r1', Date.UTC(2026, 0, 5, 12), 'first task'), run('r2', Date.UTC(2026, 0, 6, 12), 'second task')] })
+  globalThis.EventSource = class { static CLOSED = 2; set onmessage(_: unknown) {} set onerror(_: unknown) {} addEventListener() {} close() {} } as unknown as typeof EventSource
+  const cards = () => all(app.root).filter(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)))
+  expect(cards()).toHaveLength(2)
+  for (const c of cards()) expect(c.children.filter(n => n.tag === 'button').map(n => n.props.class)).toContain('open')
+  expect(textOf(cards()[0])).toContain(new Date(Date.UTC(2026, 0, 5, 12)).toLocaleString('en', { dateStyle: 'short', timeStyle: 'short' }))
+  expect(cards().some(c => /\bon\b/.test(String(c.props.class)))).toBe(false)
+  expect(textOf(app.root)).not.toContain('A: ')
+  all(cards()[0]).find(n => n.tag === 'button' && n.props.class === 'open')!.props.onClick(); await settle()
+  expect(cards().filter(c => /\bon\b/.test(String(c.props.class))).map(c => textOf(c).includes('first task'))).toEqual([true])
+  const box = all(app.root).find(n => n.tag === 'input' && n.props.type === 'search' && n.props['aria-label'] === 'Filter runs')!
+  box.value = 'SECOND'; box.on.input?.forEach(f => f({ target: box })); await settle()
+  expect(cards().map(c => textOf(c))).toHaveLength(1); expect(textOf(cards()[0])).toContain('second task')
+  all(cards()[0]).find(n => n.tag === 'button' && textOf(n) === 'A')!.props.onClick({ stopPropagation() {} }); await settle()
+  expect(textOf(app.root)).toContain('A: 1 · B: 0')
 })
 
 // ---- Request preview --------------------------------------------------------------
@@ -843,7 +863,7 @@ test('an opened run has a header: harness, model, id, why it ended; × closes th
   const es = streamsOf()
   try {
     expect(headOf(app.root)).toBeUndefined()
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'zed-7b' } }))
     es.streams[0].onmessage!(ev(1, { type: 'done', reason: 'final' })); await settle()
     const h = textOf(headOf(app.root)!)
@@ -861,7 +881,7 @@ test('film mode: the header does not name the run\'s model', async () => {
   const es = streamsOf()
   try {
     setFilm(true)
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'qwen-secret' } })); await settle()
     expect(textOf(headOf(app.root)!)).toContain('r1')
     expect(textOf(headOf(app.root)!)).not.toContain('qwen-secret')
@@ -891,7 +911,7 @@ test('after an example, a normal run shows neither its PASS nor its harness', as
     expect(textOf(headOf(app.root)!)).toContain('exharness')
     answers['/api/runs'] = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }]
     es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle() // refreshes the list
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     const h = headOf(app.root)!
     expect(textOf(h)).toContain('bare')
     expect(textOf(h)).not.toContain('exharness')
@@ -905,12 +925,12 @@ test('the context bar reads the run\'s own num_ctx, not the form\'s', async () =
   const es = streamsOf()
   const bar = () => all(app.root).find(n => n.tag === 'small' && textOf(n).includes('tok'))!
   try {
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'm', options: { num_ctx: 4096 } } }))
     es.streams[0].onmessage!(ev(1, { type: 'context_stats', estimatedTokens: 100, droppedChars: 0, budgetTokens: 3000 })); await settle()
     expect(textOf(bar())).toContain('num_ctx 4096')
     expect(textOf(bar())).not.toContain('num_ctx 8192')
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('second task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('second task'))!.props.onClick(); await settle()
     es.streams[1].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'm' } }))
     es.streams[1].onmessage!(ev(1, { type: 'context_stats', estimatedTokens: 100, droppedChars: 0, budgetTokens: 3000 })); await settle()
     expect(textOf(bar())).not.toContain('num_ctx')
@@ -923,7 +943,7 @@ test('the stage shows the request before any run; an open run replaces it and ×
   const es = streamsOf()
   try {
     expect(textOf(app.root)).toContain(en['app.pickModel'])
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     expect(textOf(app.root)).not.toContain(en['app.pickModel'])
     expect(textOf(app.root)).toContain('first task')
     all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
