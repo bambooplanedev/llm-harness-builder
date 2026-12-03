@@ -53,6 +53,7 @@ button:hover:not(:disabled) { background: var(--sunk); }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
 button:disabled { color: var(--muted); cursor: default; opacity: .6; }
+button.primary:disabled { background: var(--surface); border-color: var(--line); color: var(--muted); }
 /* Controls side by side (select, input, button) share the line; the select takes what its options need. */
 .row { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
 .row > input { width: auto; flex: 1 1 6em; min-width: 0; }
