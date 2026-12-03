@@ -149,13 +149,14 @@ async function saveAs(name: string) { error.value = ''; try { config.value.name 
 const exampleHead = ref<RunSummary>(); const exampleVerdict = ref<'' | 'PASS' | 'FAIL'>('')
 /** The summary of the open run; none yet for a run just started (the header then falls back to the form's harness name). */
 const head = computed(() => runs.value.find(r => r.id === runId.value) ?? exampleHead.value)
+const runHarness = computed(() => head.value?.harness ?? config.value.name)
 const doneReason = computed(() => { const d = events.value.filter(e => e.type === 'done').pop(); return d?.type === 'done' ? d.reason : undefined })
 const runModelName = computed(() => runModel(events.value) ?? '')
 function close() {
-  compareWith(''); unsub?.(); unsub = null; runId.value = ''; events.value = []; exampleOpen.value = false; exampleVerdict.value = ''
+  compareWith(''); unsub?.(); unsub = null; runId.value = ''; events.value = []; exampleOpen.value = false; exampleVerdict.value = ''; exampleHead.value = undefined
 }
 function open(id: string, runTaskText: string, active = false, example = false) {
-  compareWith(''); showGroups(false); exampleOpen.value = example; unsub?.(); events.value = []; live.value = {}; verdict.value = ''; runId.value = id; runTask.value = runTaskText; openActive.value = active
+  compareWith(''); showGroups(false); exampleOpen.value = example; exampleVerdict.value = ''; exampleHead.value = undefined; unsub?.(); events.value = []; live.value = {}; verdict.value = ''; runId.value = id; runTask.value = runTaskText; openActive.value = active
   unsub = api.events(id,
     e => { events.value.push(e); if (e.type === 'done') refreshLists(); else if (e.type !== 'error') live.value = {} }, // keep partial text visible after an abort
     msg => (error.value = msg),
@@ -267,13 +268,13 @@ watch(() => config.value.backend.model, () => {
           <span class="muted">{{ t('app.checkNote') }}</span>
         </div>
         <div v-if="runId" class="run-head">
-          <b>{{ head?.harness ?? config.name }}</b>
+          <b>{{ runHarness }}</b>
           <span>{{ shown(runModelName, { ...names, models: [...names.models, runModelName] }) }}</span>
           <code>{{ runId }}</code>
           <span v-if="head" class="muted">{{ new Date(head.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span>
           <span :class="['chip', reasonTone(doneReason ?? 'running')]">{{ doneReason ?? 'running' }}</span>
           <span v-if="exampleVerdict || verdict" :class="['chip', 'solid', (exampleVerdict || verdict) === 'PASS' ? 'ok' : 'err']">{{ exampleVerdict || verdict }}</span>
-          <button v-if="!exampleOpen && harnessNames.includes(head?.harness ?? config.name)" :title="t('run.loadHint')" @click="load(head?.harness ?? config.name, true)">Load {{ head?.harness ?? config.name }} into the form</button>
+          <button v-if="!exampleOpen && harnessNames.includes(runHarness)" :title="t('run.loadHint')" @click="load(runHarness, true)">Load {{ runHarness }} into the form</button>
           <button aria-label="Close run" @click="close">×</button>
         </div>
         <ContextBar :events="events" :num-ctx="config.backend.kind === 'ollama' ? config.backend.numCtx : undefined" />

@@ -877,3 +877,21 @@ test('Start here PASS: the header carries the verdict and offers no load', async
     expect(all(h).some(n => n.tag === 'button' && textOf(n).startsWith('Load'))).toBe(false)
   } finally { es.restore() }
 })
+
+test('after an example, a normal run shows neither its PASS nor its harness', async () => {
+  const ex = [{ id: '059867d3', harness: 'exharness', task: 'demo task', started: 1, active: false, reason: 'final' }]
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/runs?example=1': ex, '/api/models': [] }
+  const app = await mount(answers)
+  const es = streamsOf()
+  try {
+    all(app.root).find(n => n.tag === 'button' && textOf(n) === 'PASS')!.props.onClick(); await settle()
+    expect(textOf(headOf(app.root)!)).toContain('exharness')
+    answers['/api/runs'] = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }]
+    es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle() // refreshes the list
+    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    const h = headOf(app.root)!
+    expect(textOf(h)).toContain('bare')
+    expect(textOf(h)).not.toContain('exharness')
+    expect(all(h).some(n => n.props.class?.includes?.('chip') && textOf(n) === 'PASS')).toBe(false)
+  } finally { es.restore() }
+})
