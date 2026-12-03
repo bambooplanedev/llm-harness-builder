@@ -157,8 +157,23 @@ test('Run without a model says to pick one, not the server\'s field name', async
   expect(textOf(app.root)).toContain('pick or type a model first')
 })
 
+test('Run is primary and says why it waits: no model, then no workdir', async () => {
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/demo': { workdir: '/tmp/lhb-demo-x' } }
+  const app = await mount(answers)
+  const run = () => all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Run')!
+  expect(run().props.class).toBe('primary')
+  expect(run().props.disabled).toBe(true)
+  expect(textOf(run().parent!)).toContain('pick or type a model first')
+  answers['/api/models'] = ['m']; await app.refresh()
+  expect(run().props.disabled).toBe(true)
+  expect(textOf(run().parent!)).toContain('pick a workdir, or Create demo project')
+  all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Create demo project')!.props.onClick(); await settle()
+  expect(run().props.disabled).toBe(false)
+  expect(textOf(run().parent!)).not.toContain('pick ')
+})
+
 test('Create demo project fills Workdir; once the run is done, Check shows its verdict as a chip', async () => {
-  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/demo': { workdir: '/tmp/lhb-demo-x' }, '/api/demo/check': { verdict: 'FAIL' } }
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': ['m'], '/api/demo': { workdir: '/tmp/lhb-demo-x' }, '/api/demo/check': { verdict: 'FAIL' } }
   const app = await mount(answers)
   let es: { onmessage?: (m: { data: string }) => void } = {}
   const savedES = globalThis.EventSource
@@ -180,7 +195,7 @@ test('Create demo project fills Workdir; once the run is done, Check shows its v
 })
 
 test('a live run says it waits for your approval, and its turn once a tool result comes back', async () => {
-  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/demo': { workdir: '/tmp/lhb-demo-x' } }
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': ['m'], '/api/demo': { workdir: '/tmp/lhb-demo-x' } }
   const app = await mount(answers)
   let es: { onmessage?: (m: { data: string }) => void } = {}
   const savedES = globalThis.EventSource
@@ -953,11 +968,11 @@ test('the stage shows the request before any run; an open run replaces it and ×
   const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': runs, '/api/models': [] })
   const es = streamsOf()
   try {
-    expect(textOf(app.root)).toContain(en['app.pickModel'])
+    expect(textOf(block(app.root)!)).toContain(en['app.pickModel'])
     all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
-    expect(textOf(app.root)).not.toContain(en['app.pickModel'])
+    expect(block(app.root)).toBeUndefined()
     expect(textOf(app.root)).toContain('first task')
     all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
-    expect(textOf(app.root)).toContain(en['app.pickModel'])
+    expect(textOf(block(app.root)!)).toContain(en['app.pickModel'])
   } finally { es.restore() }
 })

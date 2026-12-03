@@ -278,7 +278,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <p>{{ t('bench.consent') }}</p>
         <pre class="consent">{{ pending.text }}</pre>
         <label class="accept"><input type="checkbox" :checked="accepted" @change="accepted = ($event.target as HTMLInputElement).checked"> I accept these commands</label>
-        <div class="row"><button :disabled="!accepted || starting" @click="start(pending.call, pending.hash, pending.done)">Start</button> <button @click="pending = undefined">Cancel</button></div>
+        <div class="row"><button class="primary" :disabled="!accepted || starting" @click="start(pending.call, pending.hash, pending.done)">Start</button> <button @click="pending = undefined">Cancel</button></div>
       </div>
       <div v-if="newOpen" class="table-wrap new-bench">
         <h5 class="group">Harnesses <span class="muted">· {{ t('bench.fromHarnesses') }}</span></h5>
@@ -293,7 +293,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </div>
         <div class="warn">{{ tn('bench.runsWarn', picked.length * runsPer) }}</div>
         <div class="hint">{{ t('bench.autoApproves') }}</div>
-        <button :disabled="starting || !!pending || !picked.length || !props.backend.model" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
+        <button class="primary" :disabled="starting || !!pending || !picked.length || !props.backend.model" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
       </div>
       <template v-if="result">
         <div class="bench-head">

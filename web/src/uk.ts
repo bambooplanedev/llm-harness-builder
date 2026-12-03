@@ -7,6 +7,7 @@ export const uk: Record<Key, string> = {
   'settings.language': 'Мова',
   'settings.close': 'Закрити',
   'app.pickModel': 'спершу оберіть або впишіть модель',
+  'app.pickWorkdir': 'оберіть робочу теку або Create demo project',
   'app.noFolders': 'тут немає тек',
   'app.checkNote': 'запускає node --test на коді, який написала модель',
   'start.title': 'Почніть звідси',

@@ -46,6 +46,8 @@ input:disabled, select:disabled, textarea:disabled { background: var(--sunk); co
 textarea { min-height: 90px; line-height: 1.5; }
 button { font: 500 13px var(--sans); min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
 button:hover:not(:disabled) { background: var(--sunk); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
 button:disabled { color: var(--muted); cursor: default; opacity: .6; }
 /* Controls side by side (select, input, button) share the line; the select takes what its options need. */
 .row { display: flex; gap: 8px; align-items: center; margin: 6px 0; }

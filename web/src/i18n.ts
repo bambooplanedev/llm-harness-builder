@@ -12,6 +12,7 @@ export const en = {
   'settings.language': 'Language',
   'settings.close': 'Close',
   'app.pickModel': 'pick or type a model first',
+  'app.pickWorkdir': 'pick a workdir, or Create demo project',
   'app.noFolders': 'no folders here',
   'app.checkNote': 'runs node --test on the code the model wrote',
   'start.title': 'Start here',

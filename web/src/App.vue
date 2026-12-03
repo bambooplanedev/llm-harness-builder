@@ -34,6 +34,7 @@ const models = ref<string[]>([]); const modelsError = ref('')
 /** What the server says the picked model takes; undefined is unknown, and nothing is locked. */
 const modelInfo = ref<ServerInfo>()
 const workdir = ref(''); const task = ref(DEMO_TASK)
+const runBlock = computed(() => !config.value.backend.model ? t('app.pickModel') : !workdir.value ? t('app.pickWorkdir') : '')
 const runs = ref<RunSummary[]>([]); const runId = ref(''); const events = ref<HarnessEvent[]>([]); const error = ref('')
 /** Non-empty while the form's mcpServers box holds unparseable JSON: the config then still carries
  *  the last valid value, so running would use something the user cannot see. */
@@ -269,9 +270,10 @@ watch(() => config.value.backend.model, () => {
         <textarea v-model="task" class="task"></textarea>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }}</div>
         <div class="row" style="margin:8px 0">
-          <button @click="start" :disabled="!!running() || !!mcpError">Run</button>
+          <button class="primary" @click="start" :disabled="!!running() || !!mcpError || !!runBlock">Run</button>
           <button @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
+          <span v-if="runBlock" class="muted">{{ runBlock }}</span>
           <span class="err">{{ shown(error, names) }}</span>
         </div>
         <div v-if="canCheck()" class="row" style="margin:8px 0">

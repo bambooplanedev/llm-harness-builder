@@ -140,7 +140,7 @@ const clearNotes = () => { if (confirm(t('evolve.clearConfirm'))) void loadNotes
       <div v-else class="warn block">{{ plan.reference }}</div>
     </section>
     <div class="row">
-      <button :disabled="!canStart" @click="start">Start</button>
+      <button class="primary" :disabled="!canStart" @click="start">Start</button>
       <span class="err">{{ error }}</span>
     </div>
 

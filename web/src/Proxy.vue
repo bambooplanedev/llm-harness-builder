@@ -70,7 +70,7 @@ onUnmounted(() => clearInterval(timer))
         <label :title="t('proxy.paths')">Own connections</label>
         <div><input v-for="(_, i) in connections" :key="i" type="text" v-model="connections[i]" placeholder="/abs/path/connection.json"><button @click="connections.push('')">+ more</button></div>
       </div>
-      <div class="row" style="margin:8px 0"><button @click="start" :disabled="starting">Start</button><span class="muted">{{ t('proxy.paths') }}</span></div>
+      <div class="row" style="margin:8px 0"><button class="primary" @click="start" :disabled="starting">Start</button><span class="muted">{{ t('proxy.paths') }}</span></div>
       <div v-if="error" class="err form-err">{{ error }}</div>
       <p v-if="!items.length" class="muted">{{ t('proxy.none') }}</p>
       <div v-for="p in items" :key="p.id" class="proxy-card">
