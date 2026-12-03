@@ -66,6 +66,11 @@ test('the trace says what the stub removed: a summary line, and a mark on the re
   expect(html).toContain('stubbed at t3')
 })
 
+test('the analysis line explains its terms on hover; its text stays the CLI line', async () => {
+  const html = await renderToString(createSSRApp(Trace, { events: stubbed, task: 'x', approvable: false }))
+  expect(html).toContain(`<div class="analysis" title="${en['h.analysis']}">first stub t3 (ate: read_file a.txt)`)
+})
+
 test('an empty trace shows no summary line', async () => {
   const html = await renderToString(createSSRApp(Trace, { events: [], task: 'x', approvable: false }))
   expect(html).not.toContain('no stub')

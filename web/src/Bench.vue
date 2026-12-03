@@ -257,7 +257,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
               <div class="line"><span><b>{{ runTitle(r) }}</b> <span :class="['chip', 'solid', r.verdict === 'PASS' ? 'ok' : 'err']">{{ r.verdict }}</span> {{ r.reason }}</span><span>{{ r.turns }} turns · {{ r.toolCalls }} tool calls · {{ mmss(r.ms) }}</span></div>
               <div v-if="r.verdict === 'FAIL' && r.reason === 'final'">{{ t('bench.redTests') }}</div>
               <div v-if="r.lastError" class="clip" :title="shown(r.lastError, names)">{{ shown(r.lastError, names) }}</div>
-              <div v-if="r.trace && analysis[r.trace]" class="analysis">{{ cellsLine(analysis[r.trace]) }}</div>
+              <div v-if="r.trace && analysis[r.trace]" class="analysis" :title="t('h.analysis')">{{ cellsLine(analysis[r.trace]) }}</div>
               <small class="where">
                 <template v-if="r.trace">{{ r.trace }}</template>
                 <template v-else>{{ t('bench.noTrace') }}</template> · {{ shown(r.workdir, names) }}

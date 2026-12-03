@@ -178,6 +178,7 @@ export const en = {
   'h.again': 'The same bench once more: the same harnesses, task, n and timeout, into a new JSON; the old one stays.\nThe model server is checked first (preflight): if it is unreachable, the bench does not start and you will see why.',
   'h.againBusy': 'A run of this bench is still going: wait for it to finish.',
   'h.reasons': 'How the runs ended.\nfinal — the model gave an answer; max_turns — out of turns; repeat_loop — a repeat loop; parse_failed — a call could not be parsed; *_error — a server or MCP error; aborted — interrupted, including by the timeout; proxy_stopped — the recording proxy stopped.',
+  'h.analysis': 'stub tN: the turn whose request first replaced an earlier tool result with a short stub to save context; ate: what it replaced. edit tN: the first file edit. loop: a file edited over and over, with the kinds of edit. reread: a file read again after its stub. unanswered last request: seconds the last request waited with no reply.',
   'h.evolveSets': "Evolve splits the tasks of lhb-tasks.json into three sets, by the set field or, without it, by the task name.\nIt looks at how the model failed on the first set, checks each change on the second, and runs the last one only at the end, to say how much the kept changes helped.",
   'h.evolveReport': "Evolve's own report, as the CLI prints it, in English.\nIt lists each round, the changes kept and refused, and the final test.",
   'preview.open': "Request preview",

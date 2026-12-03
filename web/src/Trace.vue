@@ -145,7 +145,7 @@ const liveText = computed(() => (props.live.reasoning ?? '') + (props.live.conte
 const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
 </script>
 <template>
-  <div v-if="summary" class="analysis">{{ summary }}</div>
+  <div v-if="summary" class="analysis" :title="t('h.analysis')">{{ summary }}</div>
   <div v-for="k in knobsOff" :key="k" class="warn">{{ k }}</div>
   <Anatomy v-if="bars" :items="anat" @pick="pick" />
   <div v-if="task" class="ev user">{{ shown(task, names) }}</div>
