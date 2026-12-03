@@ -195,6 +195,14 @@ export const en = {
   'preview.cut': "The request below is cut: {n} more characters.",
   'preview.title': "against the harness as loaded or saved",
   'preview.hint': "+ and − are lines of the system prompt and tools that this form adds to or takes from the request of the harness as loaded or saved. ~ is a tool whose description or parameters changed: the request below shows how.",
+  'end.waitModel': "aborted while waiting for the model's reply to turn {turn}",
+  'end.waitTool': "aborted while {tool} was running",
+  'end.waitApproval': "aborted while waiting for your approval",
+  'end.error': "{message}",
+  'end.maxTurns': "reached loop.maxTurns ({turns})",
+  'end.repeat': "the model repeated the same call; loop.maxRepeats stopped it",
+  'end.parse': "the model's reply could not be read as tool calls",
+  'end.proxyStopped': "the proxy stopped while this session was open",
 }
 export type Key = keyof typeof en
 /** The base of a key that has `.one/.few/.many/.other` forms. */
