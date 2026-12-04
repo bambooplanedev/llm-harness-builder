@@ -198,6 +198,11 @@ const shownFiles = computed(() => {
   const q = fileFilter.value.toLowerCase()
   return files.value.filter(f => !q || `${f.file} ${shown(f.model.join(', '), names.value)}`.toLowerCase().includes(q))
 })
+/** A file card's line: its task, then each harness's PASS count ("tuned 5/5, guard-only 0/5, +3"). The server made both showable. */
+const cardLine = (f: BenchFile) => {
+  const rows = [...(f.rows ?? []).map(r => `${r.name} ${r.pass}/${r.runs}`), ...f.more ? [`+${f.more}`] : []].join(', ')
+  return shown([f.task, rows].filter(Boolean).join(' · '), names.value)
+}
 /** The grid (head + a row per harness) stays in a pre; the notes under it wrap. */
 const plainTable = computed(() => { moreCols.value; const l = pText.split('\n'), n = 1 + (result.value?.harnesses.length ?? 0); return { grid: l.slice(0, n).join('\n'), notes: l.slice(n).join('\n') } })
 /** The headers of the table as drawn, each with its hint: the table and "What the columns mean" read this one list. */
@@ -300,10 +305,10 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
 <template>
   <div class="layout bench" @keydown.esc="esc">
     <div class="col left">
-      <h2 class="head">Bench <button class="link" @click="emit('example', !example)">{{ example ? 'your benches' : 'Examples' }}</button></h2>
+      <div class="bench-title"><h2 class="head">Bench</h2> <button class="link" @click="emit('example', !example)">{{ example ? 'your benches' : 'Examples' }}</button></div>
       <div v-if="example" class="hint">{{ t('bench.exampleNote') }}</div>
       <div v-else class="actions">
-        <button @click="toggleNew">New bench</button>
+        <button :aria-expanded="newOpen" @click="toggleNew">New bench</button>
         <button v-if="starting || own" :disabled="stopping" :title="t('bench.stopTitle')" @click="stop">{{ stopping ? 'stopping…' : 'Stop bench' }}</button>
       </div>
       <div v-if="!files.length && !example" class="hint">
@@ -317,6 +322,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           <button class="open" @click="openFile(f.file)">
             <b>{{ f.file }}</b>
             <span class="line split one muted"><span :title="shown(f.model.join(', '), names)">{{ shown(f.model.join(', '), names) || '?' }}</span><span><span v-if="!f.complete" class="chip">{{ t(own === f.file ? 'bench.state.running' : f.stopped ? 'bench.state.stopped' : 'bench.state.incomplete') }}</span> {{ new Date(f.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></span>
+            <span class="line">{{ cardLine(f) }}</span>
           </button>
         </div>
       </div>
@@ -363,11 +369,11 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <label class="accept"><input type="checkbox" :checked="accepted" @change="accepted = ($event.target as HTMLInputElement).checked"> I accept these commands</label>
         <div class="row"><button class="primary" :disabled="!accepted || starting" @click="start(pending.call, pending.hash, pending.done)">Start</button> <button @click="pending = undefined">Cancel</button></div>
       </div>
-      <div v-if="newOpen" class="table-wrap new-bench">
+      <!-- while the question is asked the form is hidden, so one Start is on screen; the question's Cancel brings the form back -->
+      <div v-if="newOpen && !pending" class="table-wrap new-bench">
+        <h2 class="head">New bench</h2>
         <h3 class="group">Harnesses <span class="muted">· {{ t('bench.fromHarnesses') }}</span> <button @click="picked = list.map(h => h.name)">All</button> <button @click="picked = []">None</button></h3>
-        <div v-for="h in list" :key="h.name">
-          <label><input type="checkbox" :value="h.name" v-model="picked"> <b>{{ h.name }}</b></label> <span v-if="h.description" class="muted film-hide">{{ shown(h.description, names) }}</span>
-        </div>
+        <label v-for="h in list" :key="h.name" class="check"><input type="checkbox" :value="h.name" v-model="picked"> <span>{{ h.name }}</span> <span v-if="h.description" class="muted film-hide">{{ shown(h.description, names) }}</span></label>
         <div class="row"><b>Model</b> <span class="muted">{{ shown(t('bench.modelFrom', { model: props.backend.model || '(none picked)' }), names) }} · {{ kindLabel(props.backend.kind) }} {{ shown(props.backend.baseUrl, names) }}<template v-if="props.backend.apiKeyEnv"> · key {{ props.backend.apiKeyEnv }}</template></span></div>
         <div class="row">
           <label><b>Task</b> <select v-model="task"><option v-for="(_, name) in BENCH_TASKS" :key="name" :value="name">{{ name }}</option></select></label>
@@ -376,11 +382,17 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </div>
         <div v-if="picked.length" class="warn">{{ tn('bench.runsWarn', picked.length * runsPer) }}</div>
         <div class="hint">{{ t('bench.autoApproves') }}</div>
-        <button class="primary" :disabled="starting || !!pending || !picked.length || !props.backend.model" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
-        <span v-if="!props.backend.model" class="muted">{{ t('bench.needModel') }}</span>
-        <span v-else-if="!picked.length" class="muted">{{ t('bench.needHarness') }}</span>
+        <div class="row">
+          <button class="primary" :disabled="starting || !picked.length || !props.backend.model" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
+          <button @click="toggleNew">Cancel</button>
+          <span v-if="!props.backend.model" class="muted">{{ t('bench.needModel') }}</span>
+          <span v-else-if="!picked.length" class="muted">{{ t('bench.needHarness') }}</span>
+        </div>
       </div>
-      <p v-if="!pending && !newOpen && !result" class="hint"><T k="bench.pick"><template #examples><button class="link" @click="emit('example', true)">example bench</button></template></T></p>
+      <div v-if="!pending && !newOpen && !file" class="bench-intro">
+        <p>{{ t('bench.what') }}</p>
+        <div class="row"><button class="primary" @click="emit('example', true)">Open the example bench</button> <button v-if="files.length" @click="openFile(files[0].file)">Open {{ files[0].file }}</button></div>
+      </div>
       <template v-if="result">
         <div class="bench-head">
           <div>

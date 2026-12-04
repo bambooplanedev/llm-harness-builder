@@ -5,9 +5,9 @@ import { withNotes } from '../core/notes-run.js'
 import { notesKey, notesPath } from '../core/notes.js'
 import type { RunParams } from '../core/config.js'
 import { keyRedactor } from '../core/redact.js'
-import type { HarnessEvent, ToolCall } from '../core/events.js'
+import { showable, type HarnessEvent, type ToolCall } from '../core/events.js'
 import type { Backend, Delta } from '../core/backends/types.js'
-import { benchModels, type BenchResult, type BenchFile, type ActiveTrace } from '../core/bench.js'
+import { benchModels, rowNames, taskLabel, cut, type BenchResult, type BenchFile, type ActiveTrace } from '../core/bench.js'
 import { analyzeTrace, analysisCells, type AnalysisCells } from '../core/analyze.js'
 
 export type RunSummary = { id: string; harness: string; task: string; workdir: string; started: number; reason?: string; turns?: number; toolCallCount?: number; active: boolean; session?: string; agent?: string; parent?: string; agentType?: string }
@@ -224,7 +224,11 @@ export class RunStore {
     // The JSON is untrusted: whatever in one file throws skips that file, never the whole list.
     for (const { file, result } of await this.benchFiles()) {
       try {
-        files.push({ file, date: result.date, complete: result.complete, model: benchModels(result.harnesses), ...result.stopped ? { stopped: true } : {} })
+        const hs = result.harnesses, names = rowNames(hs), num = (x: unknown) => Number.isFinite(x) ? x as number : 0
+        files.push({ file, date: result.date, complete: result.complete, model: benchModels(hs), ...result.stopped ? { stopped: true } : {},
+          task: showable(taskLabel(result)),
+          rows: hs.slice(0, 8).map((h, i) => ({ name: cut(showable(String(names[i])), 64), pass: num(h.pass), runs: Array.isArray(h.runs) ? h.runs.length : 0 })),
+          ...hs.length > 8 ? { more: hs.length - 8 } : {} })
       } catch { continue }
     }
     return files.sort((a, b) => b.date.localeCompare(a.date))

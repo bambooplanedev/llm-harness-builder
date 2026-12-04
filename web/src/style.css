@@ -148,6 +148,11 @@ details.inspector pre { max-height: 300px; overflow: auto; background: var(--sun
 .bench-head .meta > span { white-space: nowrap; }
 .bench-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .new-bench { padding: 4px 14px 12px; }
+.new-bench > h2.head { margin: 10px 0 0; }
+/* The page's name alone in its heading; the Examples link beside it. */
+.bench-title { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; } .bench-title > h2.head { margin: 0; }
+/* No bench open: what Bench answers, then the ways in. */
+.bench-intro { max-width: 60ch; }
 .table-wrap { margin: 14px 0 6px; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 table.bench { border-collapse: collapse; width: 100%; font: 13px var(--mono); }
 table.bench th { text-align: left; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }

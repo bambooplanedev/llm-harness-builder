@@ -45,7 +45,7 @@ export const en = {
   'proxy.none': 'no proxies running',
   'bench.stopTitle': 'SIGINT, like Ctrl-C: the finished runs stay in the JSON; can take up to a minute',
   'bench.empty': 'no benches yet: run {cmd} or New bench, or open the {examples}',
-  'bench.pick': 'Pick a bench on the left, or open the {examples}.',
+  'bench.what': 'Bench runs harnesses on the same task several times and tells you which one passes more often, and whether the difference is real.',
   'bench.readRuns': 'Click a run on the left to read its trace; ⇄ on another run compares the two.',
   'bench.needModel': 'pick a model in Workbench first',
   'bench.emptyRuns': 'this page reads only {runs} — a bench written with {out} elsewhere will not show up here',

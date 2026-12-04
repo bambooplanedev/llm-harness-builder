@@ -333,7 +333,35 @@ test('GET /api/bench lists bench files newest first and skips everything else', 
   expect(r.status).toBe(200)
   const { files } = await r.json()
   expect(files.map((f: any) => f.file)).toEqual(['b3.json', 'b2.json', 'b1.json'])
-  expect(files[1]).toEqual({ file: 'b2.json', date: '2026-09-13T11:00:00.000Z', model: ['fake-model'], complete: true })
+  expect(files[1]).toEqual({ file: 'b2.json', date: '2026-09-13T11:00:00.000Z', model: ['fake-model'], complete: true, task: 't', rows: [{ name: 'tuned', pass: 1, runs: 1 }] })
+})
+
+test('benchList gives each file its task and per-harness pass counts, cut and made showable', async () => {
+  const dir = await tmp('lhb-list-rows-')
+  const s = await startServer({ port: 0, runsDir: dir, harnessesDir, backendFactory: () => fake([]) })
+  try {
+    const b = JSON.parse(benchJson()), h = b.harnesses[0]
+    const nine = Array.from({ length: 9 }, (_, i) => ({ ...h, name: `h${i}`, pass: i % 2 }))
+    nine[0] = { ...h, name: 'evil\u202e\u009b' + 'x'.repeat(80) }
+    nine[1] = { ...h, name: 7, pass: 'many', runs: 'none' }
+    await writeFile(join(dir, 'nine.json'), JSON.stringify({ ...b, taskName: '\u009b' + 'z'.repeat(50), harnesses: nine }))
+    await writeFile(join(dir, 'task.json'), benchJson({ date: '2026-09-13T09:00:00.000Z', task: '\u202e' + 'y'.repeat(60) + '\nsecond line' }))
+    const { files } = await (await fetch(`http://127.0.0.1:${s.port}/api/bench`)).json()
+    const [f, g] = files
+    // the name is made showable, then cut to 64 code points
+    expect(f.rows[0].name).toBe('evil\\u202e\\u009b' + 'x'.repeat(47) + '…')
+    expect([...f.rows[0].name]).toHaveLength(64)
+    // a name that is not a string reads as its text; a count that is not a number is 0
+    expect(f.rows[1]).toEqual({ name: '7', pass: 0, runs: 0 })
+    expect(f.rows.slice(2).map((r: any) => r.name)).toEqual(['h2', 'h3', 'h4', 'h5', 'h6', 'h7'])
+    expect(f.rows.slice(2).map((r: any) => `${r.pass}/${r.runs}`)).toEqual(['0/1', '1/1', '0/1', '1/1', '0/1', '1/1'])
+    expect(f.more).toBe(1)
+    // the task: its name, or its first line, cut to 40 code points, then made showable
+    expect(f.task).toBe('\\u009b' + 'z'.repeat(38) + '…')
+    expect(g.task).toBe('\\u202e' + 'y'.repeat(38) + '…')
+    expect(g.more).toBeUndefined()
+    expect(JSON.stringify(files)).not.toMatch(/[\u202e\u009b]/)
+  } finally { await s.close() }
 })
 
 test('GET /api/bench?file= on a version:1 file whose harness has no config is a 404, not a listed file', async () => {
@@ -349,8 +377,8 @@ test('benchList marks a stopped bench', async () => {
     await writeFile(join(dir, 'b5.json'), benchJson({ date: '2026-09-13T09:00:00.000Z' }))
     const { files } = await (await fetch(`http://127.0.0.1:${s.port}/api/bench`)).json()
     expect(files).toEqual([
-      { file: 'b4.json', date: '2026-09-13T10:00:00.000Z', model: ['fake-model'], complete: false, stopped: true },
-      { file: 'b5.json', date: '2026-09-13T09:00:00.000Z', model: ['fake-model'], complete: false },
+      { file: 'b4.json', date: '2026-09-13T10:00:00.000Z', model: ['fake-model'], complete: false, stopped: true, task: 't', rows: [{ name: 'tuned', pass: 1, runs: 1 }] },
+      { file: 'b5.json', date: '2026-09-13T09:00:00.000Z', model: ['fake-model'], complete: false, task: 't', rows: [{ name: 'tuned', pass: 1, runs: 1 }] },
     ])
   } finally { await s.close() }
 })

@@ -1,5 +1,5 @@
 import { test, expect, afterEach, vi } from 'vitest'
-import { createRenderer, createSSRApp, nextTick, type App as VueApp } from 'vue'
+import { createRenderer, createSSRApp, nextTick, reactive, type App as VueApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
 import Diff from '../web/src/Diff.vue'
@@ -11,7 +11,7 @@ import type { HarnessEvent } from '../src/core/events'
 import { t, tn, lang, type Key } from '../web/src/i18n'
 import { uk } from '../web/src/uk'
 import { FIELD_LABEL } from '../src/core/evolve-labels'
-import { mmss, taskLabel } from '../src/core/bench'
+import { mmss, taskLabel, autoApproves } from '../src/core/bench'
 import { KIND_LABEL } from '../web/src/runInfo'
 import { readFileSync } from 'node:fs'
 
@@ -40,7 +40,7 @@ const settle = async () => { for (let i = 0; i < 5; i++) { await new Promise(r =
 const config = harness({ backend: { kind: 'openai', baseUrl: 'http://10.1.2.3:8080/v1', model: 'secret-model', temperature: 0 } })
 const result = { version: 1, date: '2026-09-13T10:00:00.000Z', task: 't', n: 1, timeoutS: 60, complete: true, harnesses: [{ name: 'tuned', config, pass: 1, reasons: { final: 1 },
   median: { turns: 2, toolCalls: 1, ms: 100 }, runs: [{ round: 1, verdict: 'PASS', reason: 'final', turns: 2, toolCalls: 1, parseErrors: 0, ms: 100, workdir: '/tmp/wd', trace: 'aabbccdd' }] }] }
-const files = [{ file: 'b1.json', date: result.date, model: ['secret-model'], complete: true }]
+const files = [{ file: 'b1.json', date: result.date, model: ['secret-model'], complete: true, task: 't', rows: [{ name: 'tuned', pass: 1, runs: 1 }] }]
 // What the server would say: the text the yes is given to. The page shows it as it is.
 const TEXT = '"tuned":\n  model "secret-model", "openai" at "http://10.1.2.3:8080/v1"\n  no key\ntask "slug", 1 harnesses × 1 runs = 1 runs'
 
@@ -141,8 +141,9 @@ test('an answer that arrives after another file was opened is not shown', async 
   expect(m.consent()).toBeUndefined()
 })
 
-test('New bench: the question shows under a 409, the form\'s own Start waits, and a change to the form takes the question away', async () => {
-  const m = await mount({ '/api/bench/new': ask('h2') })
+test('New bench: the question shows under a 409 in place of the form, and Cancel or a change of model takes the question away', async () => {
+  const backend = reactive({ ...config.backend })
+  const m = await mount({ '/api/bench/new': ask('h2') }, false, files, backend)
   await m.click('New bench')
   await m.pick('a')
   const starts = () => all(m.root).filter(n => n.tag === 'button' && textOf(n).trim() === 'Start')
@@ -150,8 +151,8 @@ test('New bench: the question shows under a 409, the form\'s own Start waits, an
   expect(m.calls[0].body).toMatchObject({ harnesses: ['a'], task: 'slug' })
   expect(m.calls[0].body.accept).toBeUndefined()
   expect(textOf(m.consent()!)).toBe(TEXT)
-  // two Start buttons now: the question's, which waits for the box, and the form's, which waits for the question
-  expect(starts().map(b => b.props.disabled)).toEqual([true, true])
+  // one Start on screen: the question's, which waits for the box; the form is hidden while it is asked
+  expect(starts().map(b => b.props.disabled)).toEqual([true])
   await m.tick()
   starts()[0].props.onClick(); await settle()
   expect(m.calls[1].body).toMatchObject({ harnesses: ['a'], accept: 'h2' })
@@ -161,8 +162,62 @@ test('New bench: the question shows under a 409, the form\'s own Start waits, an
   await m.click('New bench')
   starts()[0].props.onClick(); await settle()
   expect(m.consent()).toBeDefined()
-  await m.pick('b')
+  // Cancel takes the question away and gives the form back, its pick kept
+  await m.click('Cancel')
   expect(m.consent()).toBeUndefined()
+  expect(m.find(n => n.tag === 'input' && n.props.value === 'a')!.checked).toBe(true)
+  starts()[0].props.onClick(); await settle()
+  expect(m.consent()).toBeDefined()
+  // another model in the Workbench form is another job: the question goes
+  backend.model = 'other-model'; await settle()
+  expect(m.consent()).toBeUndefined()
+})
+
+test('while the question is asked the form is hidden: one Start on screen, and the consent text with its auto-approve sentence shows', async () => {
+  const full = `${TEXT}\n${autoApproves('bench')}`
+  const m = await mount({ '/api/bench/new': () => new Response(JSON.stringify({ consent: { text: full, hash: 'h3' } }), { status: 409 }) })
+  await m.click('New bench')
+  await m.pick('a')
+  await m.click('Start')
+  expect(textOf(m.consent()!)).toBe(full)
+  expect(textOf(m.root)).toContain(t('bench.consent'))
+  expect(all(m.root).filter(n => n.tag === 'button' && textOf(n).trim() === 'Start')).toHaveLength(1)
+  expect(all(m.root).some(n => n.tag === 'input' && n.props.value === 'a')).toBe(false)
+  expect(all(m.root).some(n => n.tag === 'h3' && textOf(n).startsWith('Harnesses'))).toBe(false)
+  // said once: in the text the yes is given to
+  expect(textOf(m.root).split(autoApproves('bench'))).toHaveLength(2)
+})
+
+test('New bench has a heading, Cancel, and a toggle that says it is open', async () => {
+  const m = await mount({})
+  const toggle = () => m.button('New bench')!
+  const panel = () => all(m.root).find(n => classes(n).includes('new-bench'))
+  expect(toggle().props['aria-expanded']).toBe(false)
+  await m.click('New bench')
+  expect(toggle().props['aria-expanded']).toBe(true)
+  const head = all(panel()!).find(n => /^h\d$/.test(n.tag))!
+  expect(`${head.tag} ${textOf(head).trim()}`).toBe('h2 New bench')
+  await m.click('Cancel')
+  expect(panel()).toBeUndefined()
+  expect(toggle().props['aria-expanded']).toBe(false)
+  expect(m.calls).toEqual([])
+})
+
+test('a harness row: the whole line ticks, the name at body size, its description inside the label', async () => {
+  const m = await mount({})
+  const inner = globalThis.fetch
+  globalThis.fetch = (async (url: string, init?: RequestInit) => url === '/api/harnesses'
+    ? new Response(JSON.stringify([{ name: 'a', description: 'reads before it edits' }, { name: 'b' }])) : inner(url, init)) as typeof fetch
+  await m.click('New bench')
+  const row = (name: string) => m.find(n => n.tag === 'label' && all(n).some(c => c.tag === 'input' && c.props.value === name))!
+  expect(classes(row('a'))).toEqual(['check'])
+  // the name is the label's own text, not a bold caption in the small label type
+  expect(all(row('a')).some(n => n.tag === 'b')).toBe(false)
+  const desc = all(row('a')).find(n => n.tag === 'span' && textOf(n) === 'reads before it edits')!
+  expect(classes(desc)).toEqual(['muted', 'film-hide'])
+  expect(textOf(row('b')).trim()).toBe('b')
+  await m.pick('a')
+  expect(textOf(m.root)).not.toContain(t('bench.needHarness'))
 })
 
 /** Two harnesses on one model, with the numbers the wide columns need; `more` adds fields to every run. */
@@ -272,12 +327,62 @@ test('the plain table keeps its grid in a pre and its notes in wrapping text', a
   expect(textOf(pre)).not.toContain('95% CI =')
 })
 
-test('no bench open: the right pane says what to do, with a link to the example bench', async () => {
+test('no bench open: one sentence on what Bench answers, the example as the primary button, the newest bench as a second', async () => {
+  const asked: unknown[][] = []
+  // newest first, as the server sorts them
+  const listed = [{ ...files[0], file: 'newest.json' }, files[0]]
+  const m = await mount({}, false, listed, config.backend, { props: { onExample: (...a: unknown[]) => asked.push(a) } })
+  const pane = () => all(m.root).find(n => classes(n).includes('col') && !classes(n).includes('left'))!
+  expect(textOf(pane())).toContain(t('bench.what'))
+  const opens = () => all(pane()).filter(n => n.tag === 'button' && textOf(n).startsWith('Open ')).map(n => [textOf(n), n.props.class])
+  expect(opens()).toEqual([['Open the example bench', 'primary'], ['Open newest.json', undefined]])
+  await m.click('Open the example bench')
+  expect(asked).toEqual([[true]])
+  await m.click('Open newest.json')
+  expect(pickerSummary(m)).toBe('Change bench · newest.json')
+  expect(textOf(pane())).not.toContain(t('bench.what'))
+  expect(opens()).toEqual([])
+  // no bench yet: the example only
+  const none = await mount({}, false, [])
+  expect(all(none.root).filter(n => n.tag === 'button' && textOf(n).startsWith('Open ')).map(textOf)).toEqual(['Open the example bench'])
+})
+
+test('under uk, the empty page\'s sentence is Ukrainian and its buttons English', async () => {
+  lang.value = 'uk'
+  try {
+    const m = await mount({})
+    expect(textOf(m.root)).toContain(uk['bench.what'])
+    expect(textOf(m.root)).not.toContain('Bench runs harnesses')
+    for (const b of ['Open the example bench', 'Open b1.json', 'New bench', 'Examples']) expect(m.button(b), b).toBeTruthy()
+  } finally { lang.value = 'en' }
+})
+
+test('the Bench heading is just "Bench"; Examples sits beside it', async () => {
   const m = await mount({})
-  expect(textOf(m.root)).toContain('Pick a bench on the left')
-  expect(m.button('example bench')).toBeTruthy()
-  await m.open()
-  expect(textOf(m.root)).not.toContain('Pick a bench on the left')
+  const head = all(m.root).find(n => n.tag === 'h2' && textOf(n).trim() === 'Bench')!
+  expect(head.children.some(n => n.tag === 'button')).toBe(false)
+  expect(m.button('Examples')!.parent).toBe(head.parent)
+})
+
+test('a bench card says its task and each harness\'s result', async () => {
+  const listed = [{ ...files[0], task: 'slug', rows: [{ name: 'tuned', pass: 5, runs: 5 }, { name: 'guard-only', pass: 0, runs: 5 }] },
+    { ...files[0], file: 'nine.json', task: 'pool', rows: [{ name: 'a', pass: 1, runs: 2 }], more: 8 },
+    { ...files[0], file: 'old.json', task: 'judge', rows: undefined }]
+  const m = await mount({}, false, listed)
+  const card = (f: string) => textOf(m.find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes(f))!)
+  expect(card('b1.json')).toContain('slug · tuned 5/5, guard-only 0/5')
+  expect(card('nine.json')).toContain('pool · a 1/2, +8')
+  // a list without rows still says its task
+  expect(card('old.json')).toContain('judge')
+  expect(card('old.json')).not.toContain('judge ·')
+})
+
+test('film mode: a bench card masks a model its task or a row name carries', async () => {
+  setFilm(true)
+  const f = await mount({}, false, [{ ...files[0], task: 'ask secret-model', rows: [{ name: 'tuned · secret-model', pass: 1, runs: 1 }] }])
+  const line = textOf(f.find(n => n.tag === 'button' && n.props.class === 'open')!)
+  expect(line).toContain('ask model · tuned · model 1/1')
+  expect(line).not.toContain('secret-model')
 })
 
 test('the head and the files count are plural only when they should be', async () => {
@@ -314,7 +419,7 @@ test('New bench: All and None set the harness list, the Start row says why it wa
 })
 
 test('the files filter leaves the files whose name or model matches', async () => {
-  const two = [...files, { file: 'other.json', date: result.date, model: ['plain'], complete: true }]
+  const two = [...files, { file: 'other.json', date: result.date, model: ['plain'], complete: true, task: 't', rows: [{ name: 'tuned', pass: 1, runs: 1 }] }]
   const m = await mount({}, false, two)
   const q = m.find(n => n.tag === 'input' && n.props.type === 'search')!
   expect(q.props['aria-label']).toBe('Filter benches')
@@ -383,7 +488,7 @@ test('the live run row is a button a keyboard reaches; group and trace headings 
   expect(textOf(row)).toContain('tuned #2')
   expect(all(m.root).some(n => n.tag === 'h5')).toBe(false)
   const heads = all(m.root).filter(n => /^h\d$/.test(n.tag)).map(n => `${n.tag} ${textOf(n).trim()}`)
-  expect(heads).toEqual(['h2 Bench Examples', 'h3 tuned · runs', 'h2 t · 1 harness × 1 run', 'h3 tuned #2 · live trace'])
+  expect(heads).toEqual(['h2 Bench', 'h3 tuned · runs', 'h2 t · 1 harness × 1 run', 'h3 tuned #2 · live trace'])
   await m.click('New bench')
   expect(m.find(n => textOf(n).startsWith('Harnesses') && /^h\d$/.test(n.tag))!.tag).toBe('h3')
 })

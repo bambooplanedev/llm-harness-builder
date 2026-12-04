@@ -1388,7 +1388,7 @@ test('Save as under a new name saves without asking', async () => {
 // a stub, removed by afterEach once the app (and the Bench a failed test leaves open) is unmounted.
 const benchDate = '2026-09-13T10:00:00.000Z'
 const benchAnswers = (config: ReturnType<typeof harness>) => {
-  const files = [{ file: 'b1.json', date: benchDate, model: ['bench-model'], complete: true }]
+  const files = [{ file: 'b1.json', date: benchDate, model: ['bench-model'], complete: true, task: 't', rows: [{ name: config.name, pass: 1, runs: 1 }] }]
   const result = { version: 1, date: benchDate, task: 't', n: 1, timeoutS: 60, complete: true, harnesses: [{ name: config.name, config, pass: 1, reasons: { final: 1 },
     median: { turns: 1, toolCalls: 1, ms: 1 }, runs: [{ round: 1, verdict: 'PASS', reason: 'final', turns: 1, toolCalls: 1, parseErrors: 0, ms: 1, workdir: '/tmp/bench-wd', trace: 'aabbccdd' }] }] }
   return { '/api/bench?': { files }, '/api/bench?file=b1.json': { files, result, analysis: {} } }
