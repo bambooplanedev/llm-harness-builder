@@ -361,8 +361,6 @@ test('a bench whose second harness has no config is skipped; the list still answ
   try {
     const b = JSON.parse(benchJson())
     await writeFile(join(dir, 'second.json'), JSON.stringify({ ...b, harnesses: [...b.harnesses, {}] }))
-    // a date that is not a string would throw in the sort, after the mapping: skipped the same way
-    await writeFile(join(dir, 'numdate.json'), benchJson({ date: 5 }))
     await writeFile(join(dir, 'good.json'), benchJson())
     const r = await fetch(`http://127.0.0.1:${s.port}/api/bench`)
     expect(r.status).toBe(200)
@@ -370,16 +368,18 @@ test('a bench whose second harness has no config is skipped; the list still answ
   } finally { await s.close() }
 })
 
-test('a bench whose second harness has no config is neither listed nor opened by ?file=', async () => {
+test('a bench whose second harness has no config, or whose date is not a string, is neither listed nor opened by ?file=', async () => {
   const dir = await tmp('lhb-second-')
   const s = await startServer({ port: 0, runsDir: dir, harnessesDir, backendFactory: () => fake([]) })
   try {
     const b = JSON.parse(benchJson())
     await writeFile(join(dir, 'second.json'), JSON.stringify({ ...b, harnesses: [...b.harnesses, {}] }))
+    await writeFile(join(dir, 'numdate.json'), benchJson({ date: 5 }))
     await writeFile(join(dir, 'good.json'), benchJson())
     const u = `http://127.0.0.1:${s.port}/api/bench`
     expect((await (await fetch(u)).json()).files.map((f: any) => f.file)).toEqual(['good.json'])
     expect((await fetch(`${u}?file=second.json`)).status).toBe(404)
+    expect((await fetch(`${u}?file=numdate.json`)).status).toBe(404)
     expect((await fetch(`${u}?file=good.json`)).status).toBe(200)
   } finally { await s.close() }
 })

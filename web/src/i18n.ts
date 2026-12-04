@@ -57,7 +57,7 @@ export const en = {
   'bench.state.stopped': 'stopped',
   'bench.state.idle': 'no run in progress',
   'bench.state.incomplete': 'incomplete',
-  'bench.noRunIdle': 'No run finished and none is in progress: this bench was stopped or killed.',
+  'bench.noRunIdle': 'No run has finished and none is in progress right now.',
   'bench.staleTrace': 'last trace, not live: its run outlived the timeout',
   'bench.stopConfirm': 'Stop the bench? The run in flight is lost; finished runs stay in the JSON.',
   'bench.needHarness': 'tick at least one harness',

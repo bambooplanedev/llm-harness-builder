@@ -1,4 +1,4 @@
-import { test, expect, afterEach } from 'vitest'
+import { test, expect, afterEach, vi } from 'vitest'
 import { createRenderer, createSSRApp, nextTick, type App as VueApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
@@ -429,4 +429,29 @@ test('Run bench again waits only while the bench is running: a stale .part does 
   expect([killed.disabled, killed.title]).toEqual([false, t('h.again')])
   const fresh = await again(Date.now())
   expect([fresh.disabled, fresh.title]).toEqual([true, t('h.againBusy')])
+})
+
+test('a finished run not yet in the JSON is headed as a trace, with no claim about liveness', async () => {
+  // Between a run's end and the JSON save (task.check, dispose) the panel is pinned to that run: no `active`, no row for it.
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const started = Date.now()
+    const live = { id: 'gone1', harness: 'tuned', round: 1, started, events: [{ seq: 0, turn: 1, ts: started, type: 'llm_request', payload: { messages: [] } }] }
+    let act: unknown = live
+    const m = await mount({}, false, files, config.backend, { result: noRuns, events: { gone1: [{ type: 'llm_request', payload: { messages: [] } }] as unknown as HarnessEvent[] } })
+    const inner = globalThis.fetch
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      const r = await inner(url, init)
+      return url.includes('file=') && act ? new Response(JSON.stringify({ ...await r.json(), active: act })) : r
+    }) as typeof fetch
+    const heading = () => textOf(all(m.root).filter(n => n.tag === 'h3').at(-1)!)
+    await m.open()
+    expect(heading()).toBe('tuned #1 · live trace')
+    act = undefined
+    await vi.advanceTimersByTimeAsync(2000); await settle()
+    expect(m.streams).toContain('/api/runs/gone1/events')
+    expect(heading()).not.toContain(t('bench.staleTrace'))
+    expect(heading()).not.toContain('#')
+    expect(heading()).toContain('trace')
+  } finally { apps.splice(0).forEach(a => a.unmount()); vi.useRealTimers() }
 })
