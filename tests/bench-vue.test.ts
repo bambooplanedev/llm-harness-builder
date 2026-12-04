@@ -8,7 +8,8 @@ import Bench from '../web/src/Bench.vue'
 import { setFilm } from '../web/src/film'
 import { harness } from './helpers.js'
 import type { HarnessEvent } from '../src/core/events'
-import { t, tn } from '../web/src/i18n'
+import { t, tn, lang } from '../web/src/i18n'
+import { uk } from '../web/src/uk'
 import { FIELD_LABEL } from '../src/core/evolve-labels'
 import { readFileSync } from 'node:fs'
 
@@ -510,7 +511,7 @@ test('the open run\'s heading carries why it ended', async () => {
   const m = await mount({}, false, files, config.backend, { result, events: { aabbccdd: evs } })
   await m.open()
   m.find(n => n.props.class === 'open' && textOf(n).includes('aabbccdd'))!.props.onClick(); await settle()
-  expect(textOf(m.root)).toContain(`trace · ${t('end.waitModel', { turn: 3 })}`)
+  expect(textOf(m.root)).toContain(`PASS ${t('end.waitModel', { turn: 3 })}`)
 })
 
 // An incomplete bench with no run finished: whether it is alive is the only thing the page can say about it.
@@ -667,4 +668,117 @@ test('⇄ is named, opens the Diff in view and focuses it, and the table marks s
   expect(diffRoot.calls.filter(c => c === 'scrollIntoView')).toHaveLength(1)
   expect((g.document as { activeElement: unknown }).activeElement).toBe(diffRoot)
   expect(rows().filter(r => String(r.props.class).split(' ').includes('b'))).toHaveLength(1)
+})
+
+const picker = (m: { find: (f: (n: N) => boolean) => N | undefined }) => m.find(n => n.tag === 'details' && classes(n).includes('bench-picker'))!
+const pickerSummary = (m: { find: (f: (n: N) => boolean) => N | undefined }) => textOf(picker(m).children.find(n => n.tag === 'summary')!)
+/** An open run card: a card marked `on` outside the bench picker (where the open file's card is `on` too). */
+const isOn = (n: N) => classes(n).includes('card') && classes(n).includes('on') && !classes(n.parent!.parent!).includes('bench-picker')
+const runHead = (m: { root: N }) => all(m.root).find(n => classes(n).includes('run-head'))
+/** Opens tr12 of duo() and compares it with tr14. */
+const withDiff = async () => {
+  const m = await mounted(duo(), { events: { tr12: [], tr14: [] } })
+  m.find(n => n.props.class === 'open' && textOf(n).includes('tr12'))!.props.onClick(); await settle()
+  all(m.find(n => n.props.class === 'open' && textOf(n).includes('tr14'))!.parent!).find(n => n.tag === 'button' && textOf(n) === '⇄')!.props.onClick(); await settle()
+  return m
+}
+const diffOpen = (m: { root: N }) => all(m.root).some(n => n.props.class === 'diff')
+
+test('picking a bench closes the picker; its summary reads like a control', async () => {
+  const m = await mount({})
+  expect(picker(m).props.open).toBe(true)
+  expect(pickerSummary(m)).toBe(tn('bench.pickSummary', 1))
+  await m.open()
+  expect(picker(m).props.open).toBe(false)
+  expect(pickerSummary(m).startsWith('Change bench')).toBe(true)
+  expect(pickerSummary(m)).toContain('b1.json')
+  // opened by hand: the native toggle tells the page, so the next pick closes it again
+  picker(m).props.open = true; picker(m).props.onToggle({ target: { open: true } }); await settle()
+  await m.open()
+  expect(picker(m).props.open).toBe(false)
+})
+
+test('under uk, the picker counts benches at 1, 2, 5 and 21', async () => {
+  lang.value = 'uk'
+  try {
+    for (const [count, form] of [[1, 'one'], [2, 'few'], [5, 'many'], [21, 'one']] as const) {
+      const m = await mount({}, false, Array.from({ length: count }, (_, i) => ({ ...files[0], file: `f${i}.json` })))
+      expect(pickerSummary(m)).toBe(uk[`bench.pickSummary.${form}`].replace('{n}', String(count)))
+    }
+    expect(new Set((['one', 'few', 'many', 'other'] as const).map(k => uk[`bench.pickSummary.${k}`])).size).toBe(4)
+  } finally { lang.value = 'en' }
+})
+
+test('Esc on the page closes the Diff first, then the open run', async () => {
+  const m = await withDiff()
+  const page = m.find(n => classes(n).includes('layout') && classes(n).includes('bench'))!
+  const esc = async (target: object = page) => { page.props.onKeydown({ key: 'Escape', target }); await settle() }
+  // Esc in a field is the field's (a search box clears itself): the Diff stays
+  await esc({ tagName: 'INPUT' })
+  expect(diffOpen(m)).toBe(true)
+  await esc()
+  expect([diffOpen(m), !!runHead(m)]).toEqual([false, true])
+  await esc()
+  expect([diffOpen(m), !!runHead(m)]).toEqual([false, false])
+  expect(all(m.root).some(isOn)).toBe(false)
+})
+
+test('after the Diff closes, focus goes to the run heading', async () => {
+  const m = await withDiff()
+  const doc = g.document as { activeElement: unknown }
+  m.find(n => classes(n).includes('layout') && classes(n).includes('bench'))!.props.onKeydown({ key: 'Escape' }); await settle()
+  expect(runHead(m)!.props.tabindex).toBe('-1')
+  expect(doc.activeElement).toBe(runHead(m))
+  // the Diff's own × does the same
+  all(m.find(n => n.props.class === 'open' && textOf(n).includes('tr14'))!.parent!).find(n => n.tag === 'button' && textOf(n) === '⇄')!.props.onClick(); await settle()
+  expect(doc.activeElement).not.toBe(runHead(m))
+  all(m.find(n => n.props.class === 'diff')!).find(n => n.tag === 'button' && n.props.title === t('diff.closeTitle'))!.props.onClick(); await settle()
+  expect(diffOpen(m)).toBe(false)
+  expect(doc.activeElement).toBe(runHead(m))
+})
+
+test('a second click on the open card closes it', async () => {
+  const m = await mounted(duo(), { events: { tr12: [] } })
+  const card = () => m.find(n => n.props.class === 'open' && textOf(n).includes('tr12'))!
+  card().props.onClick(); await settle()
+  expect(isOn(card().parent!)).toBe(true)
+  card().props.onClick(); await settle()
+  expect(all(m.root).some(isOn)).toBe(false)
+  expect(runHead(m)).toBeUndefined()
+  expect(textOf(m.root)).toContain(t('bench.readRuns')) // sel is 'live' again
+  card().props.onClick(); await settle()
+  expect(isOn(card().parent!)).toBe(true)
+})
+
+test('a harness name in the table opens its closed run group and scrolls to it', async () => {
+  const m = await mounted(duo())
+  const group = m.find(n => n.tag === 'details' && all(n).some(c => c.tag === 'h3' && textOf(c) === 'b · runs'))! as N & { open?: boolean }
+  const summary = group.children.find(n => n.tag === 'summary')!
+  expect(summary.children.map(n => `${n.tag}.${n.props.class}`)).toEqual(['h3.group'])
+  group.open = false // closed by hand
+  const name = all(table(m)).find(n => n.tag === 'button' && textOf(n) === 'b')!
+  expect(name.props.class).toBe('link')
+  name.props.onClick(); await settle()
+  expect(group.open).toBe(true)
+  expect(group.calls).toContain('scrollIntoView')
+  expect(m.find(n => n.tag === 'details' && all(n).some(c => c.tag === 'h3' && textOf(c) === 'a · runs'))!.calls).toEqual([])
+})
+
+test('the open run\'s heading is an h3 with its verdict, why it ended, To Workbench and ×', async () => {
+  const evs = [{ type: 'llm_request', turn: 3, payload: { model: 'zed-7b' } }, { type: 'done', reason: 'aborted' }] as unknown as HarnessEvent[]
+  const sent: unknown[][] = []
+  const m = await mount({}, false, files, config.backend, { result, events: { aabbccdd: evs }, props: { onToWorkbench: (...a: unknown[]) => sent.push(a) } })
+  await m.open()
+  m.find(n => n.props.class === 'open' && textOf(n).includes('aabbccdd'))!.props.onClick(); await settle()
+  const head = runHead(m)!
+  expect([head.tag, head.props.tabindex]).toEqual(['h3', '-1'])
+  const chip = all(head).find(n => classes(n).includes('chip'))!
+  expect([classes(chip), textOf(chip)]).toEqual([['chip', 'solid', 'ok'], 'PASS'])
+  expect(textOf(head)).toContain(t('end.waitModel', { turn: 3 }))
+  const inHead = (f: (n: N) => boolean) => all(head).find(n => n.tag === 'button' && f(n))!
+  inHead(n => textOf(n) === 'To Workbench').props.onClick(); await settle()
+  expect(sent).toEqual([[config, 'b1.json']])
+  inHead(n => n.props['aria-label'] === 'Close run').props.onClick(); await settle()
+  expect(runHead(m)).toBeUndefined()
+  expect(all(m.root).some(isOn)).toBe(false)
 })

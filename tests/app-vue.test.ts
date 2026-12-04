@@ -1548,7 +1548,7 @@ async function onBench(over: Record<string, unknown> = {}) {
 }
 const openCard = async (root: N, text: string) => { all(root).find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes(text))!.props.onClick(); await settle() }
 const benchHead = (root: N) => { const h = all(root).find(n => hasClass(n, 'bench-head')); return h && textOf(h) }
-const runHeading = (root: N) => { const h = all(root).find(n => n.tag === 'h3' && hasClass(n, 'group') && textOf(n).includes('trace')); return h && textOf(h) }
+const runHeading = (root: N) => { const h = all(root).find(n => n.tag === 'h3' && hasClass(n, 'run-head')); return h && textOf(h) }
 const polls = (app: { calls: { url: string }[] }) => app.calls.filter(c => c.url.startsWith('/api/bench?')).length
 
 test('Bench keeps the open bench and run across a trip to Workbench', async () => {
@@ -1557,7 +1557,7 @@ test('Bench keeps the open bench and run across a trip to Workbench', async () =
     const app = await onBench()
     await openCard(app.root, 'b1.json'); await openCard(app.root, 'aabbccdd')
     const head = benchHead(app.root), run = runHeading(app.root)
-    expect(run).toContain('bench-h #1 · PASS · trace')
+    expect(run).toContain('bench-h #1 PASS')
     await press(app.root, 'Workbench')
     expect(benchHead(app.root)).toBeUndefined()
     await press(app.root, 'Bench')
