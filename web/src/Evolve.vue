@@ -104,9 +104,9 @@ async function use(name: string) {
     }) }
   } catch (e) { error.value = (e as Error).message }
 }
+/** The review stays: App leaves this tab only once the form holds the version, and a refused discard keeps the reader here. */
 function load(name: string) {
-  const keepBackend = !!review.value?.changes.some(c => c.path.startsWith('backend.'))
-  review.value = undefined; emit('use', name, keepBackend)
+  emit('use', name, !!review.value?.changes.some(c => c.path.startsWith('backend.')))
 }
 
 async function loadNotes(del?: string) {

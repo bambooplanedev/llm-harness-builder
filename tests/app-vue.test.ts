@@ -498,6 +498,25 @@ test('Load v1 into the form puts tuned.v1 in the form on the Workbench tab', asy
   expect(dialogOf(app.root)).toBeUndefined()
 })
 
+test('Load v1 over unsaved edits asks; a no keeps the Evolve tab and its review, a yes loads and goes to Workbench', async () => {
+  const app = await mount(evolved({}))
+  const b = all(app.root).find(n => n.props['aria-label'] === 'System prompt')!
+  b.value = 'MINE'; b.on.input?.forEach(f => f({ target: b })); await settle()
+  await openWindow(app)
+  let asked = 0, answer = false
+  globalThis.confirm = () => { asked++; return answer }
+  button(app.root, 'Use v1')!.props.onClick(); await settle()
+  button(app.root, 'Load v1 into the form')!.props.onClick(); await settle()
+  expect(asked).toBe(1)
+  expect(dialogOf(app.root)).toBeDefined()                          // still on Evolve
+  expect(button(app.root, 'Load v1 into the form')).toBeDefined()   // the review is still there
+  answer = true
+  button(app.root, 'Load v1 into the form')!.props.onClick(); await settle()
+  expect(asked).toBe(2)
+  expect(dialogOf(app.root)).toBeUndefined()
+  expect(nameBox(app.root).value).toBe('tuned.v1')
+})
+
 test('a change outside the allowed fields is flagged', async () => {
   const app = await mount(evolved({ backend: { kind: 'openai', baseUrl: 'http://evil/v1', model: 'fake-model', temperature: 0 } }))
   await openWindow(app)
