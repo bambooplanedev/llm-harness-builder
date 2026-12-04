@@ -207,11 +207,11 @@ function toWorkbench(c: HarnessConfig, wd: string) { if (!discard()) return; con
 
 const evolve = ref<EvolveStatus>({})
 let evolveAsk = 0, evolveTimer: ReturnType<typeof setTimeout> | undefined, gone = false
+/** The Notes switch is under Advanced; the form reads the key once, when the Workbench opens. */
+function openAdvanced() { try { localStorage.setItem('lhb.advanced', '1') } catch { /* not kept */ } tab.value = 'workbench' }
 /** On mount, on the window's ask, then every 2 s while one runs. An evolve that just ended may have written a vN: the
  *  harness list is read again, and the status once more, since the report's tail can still be arriving.
  *  `evolveAsk` drops an answer a later ask overtook, so two chains never run at once. */
-/** The Notes switch is under Advanced; the form reads the key once, when the Workbench opens. */
-function openAdvanced() { try { localStorage.setItem('lhb.advanced', '1') } catch { /* not kept */ } tab.value = 'workbench' }
 async function pollEvolve() {
   const ask = ++evolveAsk, was = !!evolve.value.running
   clearTimeout(evolveTimer)

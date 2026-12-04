@@ -1163,6 +1163,8 @@ test('F1: mode options say what each mode is; a missing lhb-tasks.json says how;
     expect(opts).toContain('hours · orientation'); expect(opts).toContain('night · a large gain only'); expect(opts).toContain('days · from +5 tasks')
     await pickMode(app.root, 'hours')
     const alert = all(dialogOf(app.root)).find(n => n.props.role === 'alert' && textOf(n).includes('no lhb-tasks.json'))!
+    const kids = alert.children; const at = kids.findIndex(k => k.tag === 'br')
+    expect(at).toBeGreaterThan(0); expect(textOf(kids[at + 1])).toContain('Commit an lhb-tasks.json') // its own line, not glued to the error
     expect(textOf(alert)).toContain('Commit an lhb-tasks.json to the repo first: README → Evolve shows its shape.')
     button(app.root, 'Open Workbench')!.props.onClick(); await settle()
     expect(all(app.root).some(n => n.props.placeholder === '/path/to/project')).toBe(true)
