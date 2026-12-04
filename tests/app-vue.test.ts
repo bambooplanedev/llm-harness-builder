@@ -1069,3 +1069,18 @@ test('a preset or a family button can be undone: the prompt, the template and th
   await press('Save as')
   expect(app.calls.filter(c => c.url.startsWith('/api/harnesses/') && c.body).at(-1)!.body.toolCalls).toEqual(mk.toolCalls)
 })
+
+test('Undo leaves once the form is edited after the button, and the edit stays', async () => {
+  const app = await mount({ '/api/harnesses': [{ name: 'u' }], '/api/harnesses/u': harness({ systemPrompt: 'mine', toolCalls: { mode: 'native' } }), '/api/runs': [], '/api/models': [] })
+  await app.load('u')
+  const press = async (label: string) => { all(app.root).find(n => n.tag === 'button' && textOf(n) === label)!.props.onClick(); await settle() }
+  const undo = () => all(app.root).some(n => n.tag === 'button' && textOf(n) === 'Undo')
+  const prompt = () => all(app.root).find(n => n.props['aria-label'] === 'System prompt')!
+  await press('strict-json'); expect(undo()).toBe(true)
+  const box = prompt(); box.value = 'typed after'; box.on.input?.forEach(f => f({ target: box })); await settle()
+  expect(undo()).toBe(false); expect(prompt().value).toBe('typed after')
+  await press('qwen3'); expect(undo()).toBe(true)
+  const sel = all(app.root).find(n => n.tag === 'input' && n.props.type === 'checkbox')!
+  sel.props.onChange?.({ target: { checked: true } }); sel.on.change?.forEach(f => f({ target: { checked: true } })); await settle()
+  expect(undo()).toBe(false)
+})

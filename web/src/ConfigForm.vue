@@ -101,6 +101,8 @@ const mcpErr = defineModel<string>('mcpError', { default: '' })
 const mcpCount = () => Object.keys(config.value.mcpServers ?? {}).length
 // Not deep: fires when App replaces the whole config (load, a family button), never while typing here.
 watch(config, c => { mcpText.value = fmtMcp(c.mcpServers); mcpErr.value = ''; if (c !== swap.value?.after) swap.value = undefined })
+// Deep: Undo only reverts the button's own change, so it leaves on the first edit after it (same object = an in-place edit).
+watch(config, (c, old) => { if (c === old || c !== swap.value?.after) swap.value = undefined }, { deep: true })
 /** Empty box means no servers at all, so a harness without MCP saves byte-for-byte as before. */
 function editMcp(text: string) {
   mcpText.value = text
