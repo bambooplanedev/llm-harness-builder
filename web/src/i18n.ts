@@ -16,6 +16,7 @@ export const en = {
   'app.noFolders': 'no folders here',
   'app.checkNote': 'runs node --test on the code the model wrote',
   'app.runKeys': '⌘↵ or Ctrl+↵ runs',
+  'app.discard': 'The form has changes that are not saved. Replace them?',
   'start.title': 'Start here',
   'start.lede': 'See what your agent harness really sends to the model, and why a run fails.',
   'start.example': 'Open an example run: {pass} and {fail} — no model needed.',

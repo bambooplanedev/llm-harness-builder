@@ -828,6 +828,7 @@ test('preview: the base moves on a load, not on a family button or a toggle', as
   await press(app.root, 'qwen3')
   expect(form().toolCalls.mode).toBe('prompted')
   expect(base()).toMatchObject({ systemPrompt: first, toolCalls: { mode: 'native' } })
+  globalThis.confirm = () => true // the family button left the form edited, so a load asks
   await app.load('tuned')
   expect(base()).toMatchObject({ systemPrompt: 'TUNED', backend: { model: 'form-secret' } })
   expect(textOf(block(app.root)!)).toContain(en['preview.noChange'])
@@ -1083,4 +1084,33 @@ test('Undo leaves once the form is edited after the button, and the edit stays',
   const sel = all(app.root).find(n => n.tag === 'input' && n.props.type === 'checkbox')!
   sel.props.onChange?.({ target: { checked: true } }); sel.on.change?.forEach(f => f({ target: { checked: true } })); await settle()
   expect(undo()).toBe(false)
+})
+
+test('loading over unsaved edits asks first; a clean form, or only a picked model, never asks', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': harness({ name: 'k', systemPrompt: 'LOADED' }) })
+  const prompt = () => all(app.root).find(n => n.props['aria-label'] === 'System prompt')!
+  const edit = async (v: string) => { const b = prompt(); b.value = v; b.on.input?.forEach(f => f({ target: b })); await settle() }
+  let asked = 0, answer = false
+  globalThis.confirm = (m?: string) => { asked++; expect(m).toBe(en['app.discard']); return answer }
+  await app.type('picked', true)           // only a model: loading throws nothing away
+  await app.load('k')
+  expect(asked).toBe(0)
+  await edit('MINE')
+  await app.load('k')                      // refused
+  expect(asked).toBe(1)
+  expect(prompt().value).toBe('MINE')
+  answer = true
+  await app.load('k')
+  expect(asked).toBe(2)
+  expect(prompt().value).toBe('LOADED')
+  await app.load('k')                      // clean again
+  expect(asked).toBe(2)
+})
+
+test('the load select goes back to "— load —" after every pick', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': harness({ name: 'k' }) })
+  const sel = all(app.root).find(n => n.tag === 'select')!
+  const target = { value: 'k' }
+  sel.props.onChange({ target }); await settle()
+  expect(target.value).toBe('')
 })

@@ -9,6 +9,8 @@ import { advancedSet } from './advanced'
 const config = defineModel<HarnessConfig>({ required: true })
 const props = defineProps<{ models: string[]; modelsError: string; harnessNames: string[]; modelInfo?: ServerInfo }>()
 const emit = defineEmits<{ refreshModels: []; load: [name: string]; saveAs: [name: string] }>()
+/** The select is a menu, not a state: back to "— load —" so a refused load shows nothing and the same pick fires again. */
+const loadPicked = (el: HTMLSelectElement) => { const name = el.value; el.value = ''; emit('load', name) }
 
 const saveName = ref(config.value.name)
 watch(() => config.value.name, n => (saveName.value = n))
@@ -121,7 +123,7 @@ function editMcp(text: string) {
   <div class="cfg">
     <label for="f-harness-load" :title="t('h.harness')">Harness</label>
     <div class="row">
-      <select id="f-harness-load" :title="t('h.harness')" @change="emit('load', ($event.target as HTMLSelectElement).value)">
+      <select id="f-harness-load" :title="t('h.harness')" @change="loadPicked($event.target as HTMLSelectElement)">
         <option value="">— load —</option><option v-for="n in harnessNames" :key="n" :value="n">{{ n }}</option>
       </select>
       <input type="text" aria-label="Harness name" v-model="saveName" placeholder="name" style="width:120px">
