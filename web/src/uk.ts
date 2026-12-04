@@ -45,6 +45,7 @@ export const uk: Record<Key, string> = {
   'bench.wilsonNote': '95% інтервал — інтервал Вілсона для частки PASS; два харнеси, чиї інтервали перекриваються, цей бенч не розрізняє.',
   'form.ollamaV1': 'Ollama через /v1 ігнорує num_ctx і мовчки обрізає промпт. Оберіть kind «ollama».',
   'form.refreshKey': 'натисніть ↻, щоб отримати список моделей: цей запит іде з ключем',
+  'form.invalid': '{knob}: "{text}" - недопустиме значення; лишено {kept}',
   'form.locked': '{knobs}: ця ручка недоступна для цієї моделі',
   'form.familyNone': 'нічого міняти: форма вже така',
   'form.presetReplaced': '{k}: системний промпт замінено',

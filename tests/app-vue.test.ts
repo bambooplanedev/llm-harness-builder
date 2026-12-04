@@ -1114,3 +1114,19 @@ test('the load select goes back to "— load —" after every pick', async () =>
   sel.props.onChange({ target }); await settle()
   expect(target.value).toBe('')
 })
+
+test('a value a knob cannot take is said, the box goes back to the kept value, and an accepted change clears the message', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'c' }], '/api/harnesses/c': harness({ backend: { kind: 'ollama', baseUrl: 'http://localhost:11434', model: 'm', temperature: 0.2 } }) })
+  await app.load('c')
+  const box = (label: string) => { const span = all(app.root).find(n => n.tag === 'label' && textOf(n) === label)!; return span.parent!.children[span.parent!.children.indexOf(span) + 1] }
+  const put = async (label: string, target: Record<string, unknown>) => { box(label).props.onChange({ target }); await settle(); return target }
+  const alert = () => all(app.root).find(n => n.props.role === 'alert' && textOf(n) !== '')
+  let t = await put('temp', { value: 'hot' })
+  expect(textOf(alert()!)).toBe('temp: "hot" is not a valid value; kept 0.2'); expect(t.value).toBe('0.2')
+  t = await put('max_tokens', { value: '-5' })
+  expect(textOf(alert()!)).toBe('max_tokens: "-5" is not a valid value; kept empty'); expect(t.value).toBe('')
+  t = await put('max_tokens', { value: '', validity: { badInput: true } })   // unparseable text in a number box reads ''
+  expect(alert()).toBeDefined()
+  await put('max_tokens', { value: '' })
+  expect(alert()).toBeUndefined()
+})

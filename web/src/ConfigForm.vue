@@ -14,8 +14,26 @@ const loadPicked = (el: HTMLSelectElement) => { const name = el.value; el.value 
 
 const saveName = ref(config.value.name)
 watch(() => config.value.name, n => (saveName.value = n))
-/** A decimal comma is a decimal point; text that is no number leaves the value alone. */
-const setTemp = (v: string) => { const n = Number(v.replace(',', '.')); if (v.trim() && Number.isFinite(n)) config.value.backend.temperature = n }
+/** Text a knob cannot take: the value stays, the box goes back to it, and the form says so (a silent drop looks like it worked). */
+const invalid = ref('')
+function reject(el: HTMLInputElement, knob: string, kept: unknown) {
+  const text = el.value
+  el.value = kept === undefined ? '' : String(kept)
+  invalid.value = t('form.invalid', { knob, text, kept: kept === undefined ? 'empty' : String(kept) })
+}
+/** Empty is "default/absent" and always accepted; a number box holding unparseable text reports '' with badInput, which is text, not empty. */
+function take<V>(el: HTMLInputElement, knob: string, kept: unknown, parse: (text: string) => V | undefined, set: (v: V | undefined) => void) {
+  if (el.value.trim() === '' && !el.validity?.badInput) { invalid.value = ''; set(undefined); return }
+  const v = parse(el.value)
+  if (v === undefined) return reject(el, knob, kept)
+  invalid.value = ''; set(v)
+}
+/** A decimal comma is a decimal point; temperature always has a value, so an empty box just goes back to it. */
+function setTemp(el: HTMLInputElement) {
+  const kept = config.value.backend.temperature
+  if (el.value.trim() === '' && !el.validity?.badInput) { el.value = String(kept); invalid.value = ''; return }
+  take(el, 'temp', kept, v => { const n = Number(v.replace(',', '.')); return Number.isFinite(n) ? n : undefined }, n => (config.value.backend.temperature = n!))
+}
 /** A knob the model does not take cannot be turned; its value stays in the harness, so another model gets it back.
  *  Same pairs as knobsOff: the repeat knobs go with what they change. */
 const off = (k: 'temperature' | 'maxTokens' | 'think' | 'reasoningEffort') => props.modelInfo?.takes?.[k] === false
@@ -69,15 +87,17 @@ function put<T extends object, K extends keyof T>(o: T, k: K, v: T[K] | undefine
 }
 const posInt = (text: string) => { const n = Number(text); return Number.isInteger(n) && n > 0 ? n : undefined }
 const toggleGuard = (on: boolean) => put(config.value.tools, 'requireReadBeforeEdit', on || undefined)
-const setMaxTokens = (text: string) => put(config.value.backend, 'maxTokens', posInt(text))
+const setMaxTokens = (el: HTMLInputElement) => take(el, 'max_tokens', config.value.backend.maxTokens, posInt, v => put(config.value.backend, 'maxTokens', v))
 /** Empty keeps the built-in limit. */
-const setToolLimit = (k: 'readMaxBytes' | 'bashMaxBytes' | 'bashTimeoutS', text: string) => put(config.value.tools, k, posInt(text))
+const setToolLimit = (k: 'readMaxBytes' | 'bashMaxBytes' | 'bashTimeoutS', el: HTMLInputElement) => take(el, k, config.value.tools[k], posInt, v => put(config.value.tools, k, v))
 /** Same rule for the context limits; an emptied section goes too. */
-function setContext(k: 'maxToolOutputChars' | 'budgetTokens', text: string) {
-  const n = Number(text)
-  const cx = config.value.context ??= {}
-  put(cx, k, text !== '' && Number.isInteger(n) && n >= (k === 'budgetTokens' ? 0 : 1) ? n : undefined)
-  if (!Object.keys(cx).length) delete config.value.context
+function setContext(k: 'maxToolOutputChars' | 'budgetTokens', el: HTMLInputElement) {
+  const min = k === 'budgetTokens' ? 0 : 1
+  take(el, k, config.value.context?.[k], text => { const n = Number(text); return Number.isInteger(n) && n >= min ? n : undefined }, v => {
+    const cx = config.value.context ??= {}
+    put(cx, k, v)
+    if (!Object.keys(cx).length) delete config.value.context
+  })
 }
 /** Three states, and the first is no key at all: absent, nothing about thinking is sent. */
 const setThink = (text: string) => put(config.value.backend, 'think', text === '' ? undefined : text === 'on')
@@ -92,8 +112,8 @@ const keyLine = () => keyNote(config.value.backend) && t('form.keyNote', { env: 
 
 /** The optional loop knobs: what a value may be is validateConfig's to say, its message names the knob and what it needs. */
 const finite = (text: string) => text.trim() && Number.isFinite(Number(text)) ? Number(text) : undefined
-const setLoop = (k: 'maxRepeats' | 'repeatTemperature' | 'repeatThinkTokens' | 'freshContext', text: string) => put(config.value.loop, k, finite(text))
-const setEscalation = (text: string) => put(config.value.tools, 'editMissEscalation', finite(text))
+const setLoop = (k: 'maxRepeats' | 'repeatTemperature' | 'repeatThinkTokens' | 'freshContext', el: HTMLInputElement) => take(el, k, config.value.loop[k], finite, v => put(config.value.loop, k, v))
+const setEscalation = (el: HTMLInputElement) => take(el, 'editMissEscalation', config.value.tools.editMissEscalation, finite, v => put(config.value.tools, 'editMissEscalation', v))
 const setUntilBash = (text: string) => put(config.value.loop, 'untilBash', text.trim() ? text : undefined)
 
 const fmtMcp = (m: HarnessConfig['mcpServers']) => (m && Object.keys(m).length ? JSON.stringify(m, null, 2) : '')
@@ -151,12 +171,13 @@ function editMcp(text: string) {
     </div>
     <div v-if="modelsError" class="warn film-hide">{{ modelsError }}</div>
     <div class="row">
-      <label for="f-temp" :title="t('h.temp')">temp</label><input id="f-temp" :title="t('h.temp')" type="text" inputmode="decimal" :value="config.backend.temperature" :disabled="off('temperature')" @change="setTemp(($event.target as HTMLInputElement).value)">
+      <label for="f-temp" :title="t('h.temp')">temp</label><input id="f-temp" :title="t('h.temp')" type="text" inputmode="decimal" :value="config.backend.temperature" :disabled="off('temperature')" @change="setTemp($event.target as HTMLInputElement)">
       <label for="f-numCtx" :title="t('h.numCtx')">num_ctx</label><input id="f-numCtx" :title="t('h.numCtx')" type="number" v-model.number="config.backend.numCtx" :disabled="config.backend.kind !== 'ollama'">
-      <label for="f-maxTokens" :title="t('h.maxTokens')">max_tokens</label><input id="f-maxTokens" :title="t('h.maxTokens')" type="number" min="1" :value="config.backend.maxTokens ?? ''" :disabled="off('maxTokens')" @change="setMaxTokens(($event.target as HTMLInputElement).value)">
+      <label for="f-maxTokens" :title="t('h.maxTokens')">max_tokens</label><input id="f-maxTokens" :title="t('h.maxTokens')" type="number" min="1" :value="config.backend.maxTokens ?? ''" :disabled="off('maxTokens')" @change="setMaxTokens($event.target as HTMLInputElement)">
       <label for="f-think" :title="t('h.think')">think</label><select id="f-think" :title="t('h.think')" :value="config.backend.think === undefined ? '' : config.backend.think ? 'on' : 'off'" :disabled="off('think')" @change="setThink(($event.target as HTMLSelectElement).value)"><option value="">—</option><option>on</option><option>off</option></select>
       <label for="f-reasoning" :title="t('h.reasoning')">reasoning</label><select id="f-reasoning" :title="t('h.reasoning')" :value="config.backend.reasoningEffort ?? ''" :disabled="off('reasoningEffort') || (config.backend.kind !== 'openai' && !config.backend.reasoningEffort)" @change="setReasoning(($event.target as HTMLSelectElement).value)"><option value="">—</option><option v-for="e in REASONING_EFFORTS" :key="e">{{ e }}</option></select>
     </div>
+    <div v-if="invalid" class="warn" role="alert">{{ invalid }}</div>
     <div v-if="locked()" class="hint">{{ t('form.locked', { knobs: locked() }) }}<span v-if="modelInfo?.takesFrom"> ({{ modelInfo.takesFrom }})</span></div>
 
     <div class="label"><span :title="t('h.systemPrompt')">System prompt</span> <span v-for="(_, k) in PRESETS" :key="k"><button @click="applyPreset(k)">{{ k }}</button> </span></div>
@@ -181,12 +202,12 @@ function editMcp(text: string) {
     <div class="row"><label for="f-maxTurns" :title="t('h.maxTurns')">max turns</label><input id="f-maxTurns" :title="t('h.maxTurns')" type="number" v-model.number="config.loop.maxTurns"></div>
     <details :open="advOpen" @toggle="saveAdv(($event.target as HTMLDetailsElement).open)"><summary :title="t('h.advanced')">Advanced{{ advN ? ` · ${advN} set` : '' }}</summary>
     <label class="check" :title="t('h.guard')"><input type="checkbox" :title="t('h.guard')" :checked="!!config.tools.requireReadBeforeEdit" @change="toggleGuard(($event.target as HTMLInputElement).checked)"> refuse to edit a file that has not been read</label>
-    <div class="row"><label for="f-editMissEscalation" :title="t('h.escalation')">edit misses before a re-read note</label><input id="f-editMissEscalation" :title="t('h.escalation')" type="number" min="1" :value="config.tools.editMissEscalation ?? ''" @change="setEscalation(($event.target as HTMLInputElement).value)"></div>
-    <div class="row"><label for="f-readMaxBytes" :title="t('h.readMax')">read_file max bytes</label><input id="f-readMaxBytes" :title="t('h.readMax')" type="number" min="1" placeholder="4194304 (default)" :value="config.tools.readMaxBytes ?? ''" @change="setToolLimit('readMaxBytes', ($event.target as HTMLInputElement).value)"></div>
+    <div class="row"><label for="f-editMissEscalation" :title="t('h.escalation')">edit misses before a re-read note</label><input id="f-editMissEscalation" :title="t('h.escalation')" type="number" min="1" :value="config.tools.editMissEscalation ?? ''" @change="setEscalation($event.target as HTMLInputElement)"></div>
+    <div class="row"><label for="f-readMaxBytes" :title="t('h.readMax')">read_file max bytes</label><input id="f-readMaxBytes" :title="t('h.readMax')" type="number" min="1" placeholder="4194304 (default)" :value="config.tools.readMaxBytes ?? ''" @change="setToolLimit('readMaxBytes', $event.target as HTMLInputElement)"></div>
     <label class="check" :title="t('h.readRanges')"><input type="checkbox" :title="t('h.readRanges')" :checked="!!config.tools.readRanges" @change="put(config.tools, 'readRanges', ($event.target as HTMLInputElement).checked || undefined)"> read_file line ranges (start/end)</label>
     <label class="check" :title="t('h.notes')"><input type="checkbox" :title="t('h.notes')" :checked="!!config.notes?.enabled" @change="toggleNotes(($event.target as HTMLInputElement).checked)"> notes from earlier runs</label>
-    <div class="row"><label for="f-bashMaxBytes" :title="t('h.bashMax')">bash max bytes</label><input id="f-bashMaxBytes" :title="t('h.bashMax')" type="number" min="1" placeholder="1048576 (default)" :value="config.tools.bashMaxBytes ?? ''" @change="setToolLimit('bashMaxBytes', ($event.target as HTMLInputElement).value)"></div>
-    <div class="row"><label for="f-bashTimeoutS" :title="t('h.bashTimeout')">bash timeout, s</label><input id="f-bashTimeoutS" :title="t('h.bashTimeout')" type="number" min="1" placeholder="30 (default)" :value="config.tools.bashTimeoutS ?? ''" @change="setToolLimit('bashTimeoutS', ($event.target as HTMLInputElement).value)"></div>
+    <div class="row"><label for="f-bashMaxBytes" :title="t('h.bashMax')">bash max bytes</label><input id="f-bashMaxBytes" :title="t('h.bashMax')" type="number" min="1" placeholder="1048576 (default)" :value="config.tools.bashMaxBytes ?? ''" @change="setToolLimit('bashMaxBytes', $event.target as HTMLInputElement)"></div>
+    <div class="row"><label for="f-bashTimeoutS" :title="t('h.bashTimeout')">bash timeout, s</label><input id="f-bashTimeoutS" :title="t('h.bashTimeout')" type="number" min="1" placeholder="30 (default)" :value="config.tools.bashTimeoutS ?? ''" @change="setToolLimit('bashTimeoutS', $event.target as HTMLInputElement)"></div>
     <details><summary :title="t('h.mcp')">MCP servers ({{ mcpCount() }})</summary>
       <textarea class="film-hide" aria-label="MCP servers (JSON)" :title="t('h.mcp')" :value="mcpText" @input="editMcp(($event.target as HTMLTextAreaElement).value)" style="min-height:80px"
         placeholder='{"fs": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."], "tools": ["read_text_file"]}}'></textarea>
@@ -200,16 +221,16 @@ function editMcp(text: string) {
 
     <div class="label">Context</div>
     <div class="row">
-      <label for="f-maxToolOutputChars" :title="t('h.maxToolOutput')">max tool output chars</label><input id="f-maxToolOutputChars" :title="t('h.maxToolOutput')" type="number" min="1" :value="config.context?.maxToolOutputChars ?? ''" @change="setContext('maxToolOutputChars', ($event.target as HTMLInputElement).value)">
-      <label for="f-budgetTokens" :title="t('h.budget')">budget tokens</label><input id="f-budgetTokens" :title="t('h.budget')" type="number" min="0" :value="config.context?.budgetTokens ?? ''" @change="setContext('budgetTokens', ($event.target as HTMLInputElement).value)">
+      <label for="f-maxToolOutputChars" :title="t('h.maxToolOutput')">max tool output chars</label><input id="f-maxToolOutputChars" :title="t('h.maxToolOutput')" type="number" min="1" :value="config.context?.maxToolOutputChars ?? ''" @change="setContext('maxToolOutputChars', $event.target as HTMLInputElement)">
+      <label for="f-budgetTokens" :title="t('h.budget')">budget tokens</label><input id="f-budgetTokens" :title="t('h.budget')" type="number" min="0" :value="config.context?.budgetTokens ?? ''" @change="setContext('budgetTokens', $event.target as HTMLInputElement)">
     </div>
     <div class="row">
-      <label for="f-maxRepeats" :title="t('h.maxRepeats')">max repeats</label><input id="f-maxRepeats" :title="t('h.maxRepeats')" type="number" min="0" :value="config.loop.maxRepeats ?? ''" @change="setLoop('maxRepeats', ($event.target as HTMLInputElement).value)">
-      <label for="f-freshContext" :title="t('h.freshContext')">fresh context</label><input id="f-freshContext" :title="t('h.freshContext')" type="number" min="1" :value="config.loop.freshContext ?? ''" @change="setLoop('freshContext', ($event.target as HTMLInputElement).value)">
+      <label for="f-maxRepeats" :title="t('h.maxRepeats')">max repeats</label><input id="f-maxRepeats" :title="t('h.maxRepeats')" type="number" min="0" :value="config.loop.maxRepeats ?? ''" @change="setLoop('maxRepeats', $event.target as HTMLInputElement)">
+      <label for="f-freshContext" :title="t('h.freshContext')">fresh context</label><input id="f-freshContext" :title="t('h.freshContext')" type="number" min="1" :value="config.loop.freshContext ?? ''" @change="setLoop('freshContext', $event.target as HTMLInputElement)">
     </div>
     <div class="row">
-      <label for="f-repeatTemperature" :title="t('h.repeatTemp')">repeat temperature</label><input id="f-repeatTemperature" :title="t('h.repeatTemp')" type="number" min="0" max="2" step="0.1" :value="config.loop.repeatTemperature ?? ''" :disabled="off('temperature')" @change="setLoop('repeatTemperature', ($event.target as HTMLInputElement).value)">
-      <label for="f-repeatThinkTokens" :title="t('h.repeatThink')">repeat think tokens</label><input id="f-repeatThinkTokens" :title="t('h.repeatThink')" type="number" min="1" :value="config.loop.repeatThinkTokens ?? ''" :disabled="lockedThinkTokens()" @change="setLoop('repeatThinkTokens', ($event.target as HTMLInputElement).value)">
+      <label for="f-repeatTemperature" :title="t('h.repeatTemp')">repeat temperature</label><input id="f-repeatTemperature" :title="t('h.repeatTemp')" type="number" min="0" max="2" step="0.1" :value="config.loop.repeatTemperature ?? ''" :disabled="off('temperature')" @change="setLoop('repeatTemperature', $event.target as HTMLInputElement)">
+      <label for="f-repeatThinkTokens" :title="t('h.repeatThink')">repeat think tokens</label><input id="f-repeatThinkTokens" :title="t('h.repeatThink')" type="number" min="1" :value="config.loop.repeatThinkTokens ?? ''" :disabled="lockedThinkTokens()" @change="setLoop('repeatThinkTokens', $event.target as HTMLInputElement)">
     </div>
     <div class="row"><label for="f-untilBash" :title="t('h.untilBash')">until bash</label><input id="f-untilBash" :title="t('h.untilBash')" type="text" :value="config.loop.untilBash ?? ''" @change="setUntilBash(($event.target as HTMLInputElement).value)"></div>
       <div v-if="lockedRepeat()" class="hint">{{ t('form.locked', { knobs: locked() }) }}<span v-if="modelInfo?.takesFrom"> ({{ modelInfo.takesFrom }})</span></div>

@@ -50,6 +50,7 @@ export const en = {
   'bench.wilsonNote': '95% interval = Wilson interval of the PASS rate; two harnesses whose intervals overlap are not told apart by this bench.',
   'form.ollamaV1': 'Ollama via /v1 ignores num_ctx and silently truncates the prompt. Pick kind "ollama".',
   'form.refreshKey': 'press ↻ to list the models: that request carries the key',
+  'form.invalid': '{knob}: "{text}" is not a valid value; kept {kept}',
   'form.locked': '{knobs}: this knob is not available for this model',
   'form.familyNone': 'nothing to change, the form already matches it',
   'form.presetReplaced': '{k}: system prompt replaced',
