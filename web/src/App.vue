@@ -45,8 +45,8 @@ const runs = ref<RunSummary[]>([]); const runId = ref(''); const events = ref<Ha
 const mcpError = ref('')
 const live = ref<Delta>({}) // the current turn's streamed text; live-only, never in the trace
 let unsub: (() => void) | null = null
-/** The run picked in "compare with…": its own stream, closed whenever the pick changes, another run opens, or the page goes. Never stored in the browser. */
 const exampleOpen = ref(false) // an example trace on screen: no own run to compare it with
+/** The run picked with ⇄ on its card: its own stream, closed whenever the pick changes, another run opens, or the page goes. Never stored in the browser. */
 const compareId = ref(''); const compareEvents = ref<HarnessEvent[]>([]); const compareError = ref('')
 let compareUnsub: (() => void) | null = null
 function compareWith(id: string) {
@@ -58,8 +58,8 @@ const marks = ref<Record<string, 'A' | 'B'>>({})
 const groupsOpen = ref(false); const groupEvents = ref<Record<string, HarnessEvent[]>>({})
 const groupUnsubs = new Map<string, () => void>()
 const marked = (g: 'A' | 'B') => Object.keys(marks.value).filter(id => marks.value[id] === g).map(id => ({ id, events: groupEvents.value[id] ?? [] }))
-/** Computed, so the comparison is worked out again only when a mark or a marked run's events change, not on every render of the page. */
 const runLabels = computed(() => Object.fromEntries(runs.value.map(r => [r.id, `${r.harness} · ${r.reason ?? 'running'}`])))
+/** Computed, so the comparison is worked out again only when a mark or a marked run's events change, not on every render of the page. */
 const groupA = computed(() => marked('A')), groupB = computed(() => marked('B'))
 /** One stream per marked run while the comparison is open; none otherwise. */
 function syncGroups() {

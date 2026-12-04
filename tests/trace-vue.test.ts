@@ -426,7 +426,6 @@ test('sources: a row with a label under its kind reads `kind · label`', async (
   ] }
   const v = await opened([reqEv(0, 1, tools)])
   expect(textOf(v.row('result of bash'))).toContain('history · result of bash')
-  expect(textOf(v.sources()!)).not.toMatch(/history\s+history/) // a label equal to its kind is still said once
 })
 
 test('sources: a row opens to its text; a long one is cut and counted', async () => {

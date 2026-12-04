@@ -4,6 +4,7 @@ import { api, type EvolveCheck, type EvolveConsent, type EvolveStatus, type Note
 import { t, lang, type Key } from './i18n'
 import { configDiff, lineDiff, text } from '../../src/core/diff'
 import { FIELD_LABEL, flagLines, outcomeOf } from '../../src/core/evolve-labels'
+import { nearBottom } from './runInfo'
 
 const props = defineProps<{ harnessNames: string[]; current: string; workdir: string; notesOn: boolean; status: EvolveStatus }>()
 /** `poll`: ask App for the status now (shown, started, stopped); App keeps polling while a job runs, tab open or not.
@@ -55,7 +56,7 @@ const toEnd = () => nextTick(() => { if (tail.value) tail.value.scrollTop = tail
 // Followed only from the bottom: someone who scrolled up to read is not pulled away. Measured before the patch (flush 'pre').
 watch(() => running.value?.err ?? last.value?.err, () => {
   const el = tail.value
-  if (!el || el.scrollHeight - el.scrollTop - el.clientHeight <= 40) void toEnd()
+  if (!el || nearBottom(el, 40)) void toEnd()
 })
 
 // The page is built when its tab opens: the form's harness, a fresh status and the notes.

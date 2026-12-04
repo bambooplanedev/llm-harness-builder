@@ -767,20 +767,22 @@ test('while Groups is open no card offers ⇄ or shows the dashed B; closing Gro
 test('runs rail: cards are buttons with a date, mark the open run, filter, and the A/B bar shows the counts', async () => {
   const run = (id: string, started: number, task: string, extra: object = {}) => ({ id, harness: 'hh', task, workdir: '', started, active: false, reason: 'final', ...extra })
   const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [run('r1', Date.UTC(2026, 0, 5, 12), 'first task'), run('r2', Date.UTC(2026, 0, 6, 12), 'second task')] })
-  globalThis.EventSource = class { static CLOSED = 2; set onmessage(_: unknown) {} set onerror(_: unknown) {} addEventListener() {} close() {} } as unknown as typeof EventSource
-  const cards = () => all(app.root).filter(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)))
-  expect(cards()).toHaveLength(2)
-  for (const c of cards()) expect(c.children.filter(n => n.tag === 'button').map(n => n.props.class)).toContain('open')
-  expect(textOf(cards()[0])).toContain(new Date(Date.UTC(2026, 0, 5, 12)).toLocaleString('en', { dateStyle: 'short', timeStyle: 'short' }))
-  expect(cards().some(c => /\bon\b/.test(String(c.props.class)))).toBe(false)
-  expect(textOf(app.root)).not.toContain('A: ')
-  all(cards()[0]).find(n => n.tag === 'button' && n.props.class === 'open')!.props.onClick(); await settle()
-  expect(cards().filter(c => /\bon\b/.test(String(c.props.class))).map(c => textOf(c).includes('first task'))).toEqual([true])
-  const box = all(app.root).find(n => n.tag === 'input' && n.props.type === 'search' && n.props['aria-label'] === 'Filter runs')!
-  box.value = 'SECOND'; box.on.input?.forEach(f => f({ target: box })); await settle()
-  expect(cards().map(c => textOf(c))).toHaveLength(1); expect(textOf(cards()[0])).toContain('second task')
-  all(cards()[0]).find(n => n.tag === 'button' && textOf(n) === 'A')!.props.onClick({ stopPropagation() {} }); await settle()
-  expect(textOf(app.root)).toContain('A: 1 · B: 0')
+  const es = streamsOf()
+  try {
+    const cards = () => all(app.root).filter(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)))
+    expect(cards()).toHaveLength(2)
+    for (const c of cards()) expect(c.children.filter(n => n.tag === 'button').map(n => n.props.class)).toContain('open')
+    expect(textOf(cards()[0])).toContain(new Date(Date.UTC(2026, 0, 5, 12)).toLocaleString('en', { dateStyle: 'short', timeStyle: 'short' }))
+    expect(cards().some(c => /\bon\b/.test(String(c.props.class)))).toBe(false)
+    expect(textOf(app.root)).not.toContain('A: ')
+    all(cards()[0]).find(n => n.tag === 'button' && n.props.class === 'open')!.props.onClick(); await settle()
+    expect(cards().filter(c => /\bon\b/.test(String(c.props.class))).map(c => textOf(c).includes('first task'))).toEqual([true])
+    const box = all(app.root).find(n => n.tag === 'input' && n.props.type === 'search' && n.props['aria-label'] === 'Filter runs')!
+    box.value = 'SECOND'; box.on.input?.forEach(f => f({ target: box })); await settle()
+    expect(cards().map(c => textOf(c))).toHaveLength(1); expect(textOf(cards()[0])).toContain('second task')
+    all(cards()[0]).find(n => n.tag === 'button' && textOf(n) === 'A')!.props.onClick({ stopPropagation() {} }); await settle()
+    expect(textOf(app.root)).toContain('A: 1 · B: 0')
+  } finally { es.restore() }
 })
 
 test('runs rail: in film mode the filter matches the masked task, not the hidden name', async () => {

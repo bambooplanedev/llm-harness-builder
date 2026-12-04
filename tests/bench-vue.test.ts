@@ -178,7 +178,8 @@ test('the head and the files count are plural only when they should be', async (
 
 test('in example mode a run card has no empty actions strip; the workdir shows its last segment', async () => {
   const m = await mount({}, true)
-  const card = m.find(n => n.tag === 'button' && textOf(n).includes('aabbccdd'))!
+  const card = m.find(n => n.tag === 'button' && textOf(n).includes('aabbccdd'))!.parent!  // the strip is the run button's sibling
+  expect(String(card.props.class).split(' ')).toContain('card')
   expect(all(card).some(n => n.props.class === 'actions')).toBe(false)
   const where = all(card).find(n => n.tag === 'small')!
   expect(textOf(where)).toContain('wd')
