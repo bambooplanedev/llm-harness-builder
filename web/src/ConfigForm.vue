@@ -14,12 +14,14 @@ const loadPicked = (el: HTMLSelectElement) => { const name = el.value; el.value 
 
 const saveName = ref(config.value.name)
 watch(() => config.value.name, n => (saveName.value = n))
-/** Text a knob cannot take: the value stays, the box goes back to it, and the form says so (a silent drop looks like it worked). */
-const invalid = ref('')
+/** Text a knob cannot take: the value stays, the box goes back to it, and the form says so (a silent drop looks like it worked).
+ *  One message at a time, said where the box is: under the top knobs, or at the end of Advanced. */
+const invalid = ref(''); const invalidAdv = ref(false)
 function reject(el: HTMLInputElement, knob: string, kept: unknown) {
   const text = el.value
   el.value = kept === undefined ? '' : String(kept)
   invalid.value = t('form.invalid', { knob, text, kept: kept === undefined ? 'empty' : String(kept) })
+  invalidAdv.value = !!el.closest?.('.adv')
 }
 /** Empty is "default/absent" and always accepted; a number box holding unparseable text reports '' with badInput, which is text, not empty. */
 function take<V>(el: HTMLInputElement, knob: string, kept: unknown, parse: (text: string) => V | undefined, set: (v: V | undefined) => void) {
@@ -121,8 +123,8 @@ const mcpText = ref(fmtMcp(config.value.mcpServers))
 /** Lifted to App: it disables Run as well as Save as, so the two never disagree. */
 const mcpErr = defineModel<string>('mcpError', { default: '' })
 const mcpCount = () => Object.keys(config.value.mcpServers ?? {}).length
-// Not deep: fires when App replaces the whole config (load, a family button), never while typing here.
-watch(config, c => { mcpText.value = fmtMcp(c.mcpServers); mcpErr.value = ''; if (c !== swap.value?.after) swap.value = undefined })
+// Not deep: fires when App replaces the whole config (load, a family button), never while typing here. A rejection was about the old one.
+watch(config, c => { mcpText.value = fmtMcp(c.mcpServers); mcpErr.value = ''; invalid.value = ''; if (c !== swap.value?.after) swap.value = undefined })
 // Deep: Undo only reverts the button's own change, so it leaves on the first edit after it (same object = an in-place edit).
 watch(config, (c, old) => { if (c === old || c !== swap.value?.after) swap.value = undefined }, { deep: true })
 /** Empty box means no servers at all, so a harness without MCP saves byte-for-byte as before. */
@@ -177,7 +179,7 @@ function editMcp(text: string) {
       <label for="f-think" :title="t('h.think')">think</label><select id="f-think" :title="t('h.think')" :value="config.backend.think === undefined ? '' : config.backend.think ? 'on' : 'off'" :disabled="off('think')" @change="setThink(($event.target as HTMLSelectElement).value)"><option value="">—</option><option>on</option><option>off</option></select>
       <label for="f-reasoning" :title="t('h.reasoning')">reasoning</label><select id="f-reasoning" :title="t('h.reasoning')" :value="config.backend.reasoningEffort ?? ''" :disabled="off('reasoningEffort') || (config.backend.kind !== 'openai' && !config.backend.reasoningEffort)" @change="setReasoning(($event.target as HTMLSelectElement).value)"><option value="">—</option><option v-for="e in REASONING_EFFORTS" :key="e">{{ e }}</option></select>
     </div>
-    <div v-if="invalid" class="warn" role="alert">{{ invalid }}</div>
+    <div v-if="invalid && !invalidAdv" class="warn" role="alert">{{ invalid }}</div>
     <div v-if="locked()" class="hint">{{ t('form.locked', { knobs: locked() }) }}<span v-if="modelInfo?.takesFrom"> ({{ modelInfo.takesFrom }})</span></div>
 
     <div class="label section"><span :title="t('h.systemPrompt')">System prompt</span> <span v-for="(_, k) in PRESETS" :key="k"><button @click="applyPreset(k)">{{ k }}</button> </span></div>
@@ -236,6 +238,7 @@ function editMcp(text: string) {
     </div>
     <div class="row"><label for="f-untilBash" :title="t('h.untilBash')">until bash</label><input id="f-untilBash" :title="t('h.untilBash')" type="text" :value="config.loop.untilBash ?? ''" @change="setUntilBash(($event.target as HTMLInputElement).value)"></div>
       <div v-if="lockedRepeat()" class="hint">{{ t('form.locked', { knobs: locked() }) }}<span v-if="modelInfo?.takesFrom"> ({{ modelInfo.takesFrom }})</span></div>
+      <div v-if="invalid && invalidAdv" class="warn" role="alert">{{ invalid }}</div>
     </div>
     </details>
   </div>

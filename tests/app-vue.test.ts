@@ -1194,6 +1194,30 @@ test('a value a knob cannot take is said, the box goes back to the kept value, a
   expect(alert()).toBeUndefined()
 })
 
+test('a value an Advanced knob cannot take is said at the end of Advanced, a top knob\'s above it; a load or a preset clears the message', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'c' }], '/api/harnesses/c': harness({ backend: { kind: 'ollama', baseUrl: 'http://localhost:11434', model: 'm', temperature: 0.2 } }) })
+  await app.load('c')
+  const up = (n: N): N[] => n.parent ? [n.parent, ...up(n.parent)] : []
+  const has = (n: N, c: string) => String(n.props.class ?? '').split(' ').includes(c)
+  const box = (label: string) => { const l = all(app.root).find(n => n.tag === 'label' && textOf(n) === label)!; return l.parent!.children[l.parent!.children.indexOf(l) + 1] }
+  /** A target that answers closest() as the box in the page would: by its real ancestors. */
+  const put = async (label: string, value: string) => { const b = box(label); b.props.onChange({ target: { value, closest: (s: string) => up(b).find(p => has(p, s.slice(1))) ?? null } }); await settle() }
+  const alerts = () => all(app.root).filter(n => n.props.role === 'alert' && textOf(n) !== '')
+  const inAdv = (n: N) => up(n).some(p => has(p, 'adv'))
+  await put('read_file max bytes', '-5')
+  expect(alerts().map(textOf)).toEqual(['readMaxBytes: "-5" is not a valid value; kept empty'])
+  expect(inAdv(alerts()[0])).toBe(true)
+  await put('temp', 'hot')                 // still one message, at the top knob's own place
+  expect(alerts().map(textOf)).toEqual(['temp: "hot" is not a valid value; kept 0.2'])
+  expect(inAdv(alerts()[0])).toBe(false)
+  await app.load('c')
+  expect(alerts()).toEqual([])
+  await put('read_file max bytes', '-5')
+  expect(alerts()).toHaveLength(1)
+  button(app.root, 'minimal')!.props.onClick(); await settle()
+  expect(alerts()).toEqual([])
+})
+
 test('F1: mode options say what each mode is; a missing lhb-tasks.json says how; Open Workbench opens Advanced', async () => {
   const store: Record<string, string> = {}
   const savedLs = (globalThis as any).localStorage
