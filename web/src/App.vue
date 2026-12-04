@@ -287,7 +287,7 @@ watch(() => config.value.backend.model, () => {
         <label for="task" :title="t('h.task')">Task</label>
         <textarea id="task" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }}</div>
-        <div class="row" style="margin:8px 0">
+        <div class="row run-row">
           <button class="primary" @click="start" :disabled="!canRun()">Run</button>
           <button @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>

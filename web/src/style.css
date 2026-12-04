@@ -160,7 +160,7 @@ table.bench td .chip + .chip { margin-left: 4px; }
 .runs div.on { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
 /* A bench run card: where it ran, then its buttons in a strip of their own below a line. */
 .runs small.where { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
-.runs .actions { display: flex; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.bench .runs .actions { gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 /* Side B of an open comparison: the same accent, dashed. */
 .runs div.b { border: 1px dashed var(--accent); }
 .runs .card.notrace { cursor: default; } .runs .card.notrace:hover { border-color: var(--line); }
@@ -249,4 +249,8 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .preview pre { max-height: 320px; overflow: auto; margin: 6px 0; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; font: 12px var(--mono); }
 .run-head > :last-child { margin-left: auto; }
+/* Run, Abort and what the run waits for stay in view while the trace scrolls under them: edge to edge over the stage's
+ * 20px padding, on the stage's own background. The 8px it had as margin is padding now, so a stuck row is not cut at
+ * its buttons; the -8px below gives the next block's margin back, so the gaps at rest are what they were. */
+.run-row { position: sticky; top: 0; z-index: 1; margin: 0 -20px -8px; padding: 8px 20px; background: var(--bg); }
 .turn-head { margin: 12px 0 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font: 12px var(--mono); }
