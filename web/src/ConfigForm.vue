@@ -25,15 +25,20 @@ const advN = computed(() => advancedSet(config.value))
 const advOpen = (() => { try { return localStorage.getItem('lhb.advanced') === '1' } catch { return false } })()
 const saveAdv = (open: boolean) => { try { localStorage.setItem('lhb.advanced', open ? '1' : '0') } catch { /* not kept */ } }
 const ollamaViaV1 = () => config.value.backend.kind === 'openai' && /:11434/.test(config.value.backend.baseUrl)
+/** The last preset or family button: what it was and the config either side of it, so Undo can put the old one back. */
+const swap = ref<{ what: string; before: HarnessConfig; after: HarnessConfig; changes?: { k: Key; p?: Record<string, string> }[] }>()
+const copy = (c: HarnessConfig): HarnessConfig => JSON.parse(JSON.stringify(c))
 function applyPreset(k: keyof typeof PRESETS) {
-  config.value.systemPrompt = PRESETS[k]
-  if (!config.value.toolCalls.promptedTemplate) config.value.toolCalls.promptedTemplate = DEFAULT_PROMPTED_TEMPLATE
-  if (!config.value.toolCalls.parseErrorHint) config.value.toolCalls.parseErrorHint = DEFAULT_PARSE_ERROR_HINT
+  const before = copy(config.value), after = copy(config.value)
+  after.systemPrompt = PRESETS[k]
+  if (!after.toolCalls.promptedTemplate) after.toolCalls.promptedTemplate = DEFAULT_PROMPTED_TEMPLATE
+  if (!after.toolCalls.parseErrorHint) after.toolCalls.parseErrorHint = DEFAULT_PARSE_ERROR_HINT
+  config.value = after
+  swap.value = { what: k, before, after }
 }
-/** What the last family button changed, while the config is still the one it made; any other swap (load, a bench run) clears it. */
-const familyChanged = ref<{ key: string; changes: { k: Key; p?: Record<string, string> }[]; config: HarnessConfig } | null>(null)
+function undo() { if (swap.value) config.value = swap.value.before }
 function family(k: keyof typeof FAMILIES) {
-  const a = config.value, b = applyFamily(a, k), suffix = FAMILIES[k].systemSuffix
+  const before = copy(config.value), a = before, b = applyFamily(a, k), suffix = FAMILIES[k].systemSuffix
   const lastLine = (p: string) => p.trimEnd().split('\n').at(-1)!.trim()
   type Change = { k: Key; p?: Record<string, string> }
   const ch = (k: Key, p?: Change['p']): Change => ({ k, p })
@@ -45,7 +50,7 @@ function family(k: keyof typeof FAMILIES) {
     lastLine(a.systemPrompt) !== lastLine(b.systemPrompt) && (suffix && lastLine(b.systemPrompt) === suffix ? ch('family.added', { line: suffix }) : ch('family.removed', { line: lastLine(a.systemPrompt) })),
   ].filter((c): c is Change => !!c)
   config.value = b
-  familyChanged.value = { key: k, changes, config: b }
+  swap.value = { what: k, before, after: b, changes }
 }
 const hermes = () => config.value.toolCalls.format === 'hermes'
 function toggleTool(n: HarnessConfig['tools']['enabled'][number]) {
@@ -95,7 +100,7 @@ const mcpText = ref(fmtMcp(config.value.mcpServers))
 const mcpErr = defineModel<string>('mcpError', { default: '' })
 const mcpCount = () => Object.keys(config.value.mcpServers ?? {}).length
 // Not deep: fires when App replaces the whole config (load, a family button), never while typing here.
-watch(config, c => { mcpText.value = fmtMcp(c.mcpServers); mcpErr.value = ''; if (c !== familyChanged.value?.config) familyChanged.value = null })
+watch(config, c => { mcpText.value = fmtMcp(c.mcpServers); mcpErr.value = ''; if (c !== swap.value?.after) swap.value = undefined })
 /** Empty box means no servers at all, so a harness without MCP saves byte-for-byte as before. */
 function editMcp(text: string) {
   mcpText.value = text
@@ -153,7 +158,8 @@ function editMcp(text: string) {
     <div class="label"><span :title="t('h.systemPrompt')">System prompt</span> <span v-for="(_, k) in PRESETS" :key="k"><button @click="applyPreset(k)">{{ k }}</button> </span></div>
     <textarea aria-label="System prompt" :title="t('h.systemPrompt')" v-model="config.systemPrompt"></textarea>
     <div class="label"><span :title="t('h.family')">Model family</span> <span v-for="(f, k) in FAMILIES" :key="k"><button :title="t(`h.family.${k}`)" @click="family(k)">{{ k }}</button> </span></div>
-    <div v-if="familyChanged" class="hint">{{ familyChanged.key }}: {{ familyChanged.changes.length ? familyChanged.changes.map(c => t(c.k, c.p)).join('; ') : t('form.familyNone') }}</div>
+    <div v-if="swap?.changes" class="hint">{{ swap.what }}: {{ swap.changes.length ? swap.changes.map(c => t(c.k, c.p)).join('; ') : t('form.familyNone') }} <button class="link" @click="undo">Undo</button></div>
+    <div v-else-if="swap" class="hint">{{ t('form.presetReplaced', { k: swap.what }) }} <button class="link" @click="undo">Undo</button></div>
 
     <div class="label" :title="t('h.tools')">Tools</div>
     <div class="row" style="flex-wrap:wrap">

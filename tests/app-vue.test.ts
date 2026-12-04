@@ -1048,3 +1048,24 @@ test('⌘↵ / Ctrl+↵ in Task runs only when Run is enabled; Esc closes a fini
     expect(app.calls.some(c => c.url.endsWith('/abort'))).toBe(false)
   } finally { globalThis.EventSource = savedES }
 })
+
+test('a preset or a family button can be undone: the prompt, the template and the hint come back', async () => {
+  const mk = harness({ systemPrompt: 'my own prompt', toolCalls: { mode: 'native' } })
+  const app = await mount({ '/api/harnesses': [{ name: 'u' }], '/api/harnesses/u': mk, '/api/runs': [], '/api/models': [] })
+  await app.load('u')
+  const press = async (label: string) => { all(app.root).find(n => n.tag === 'button' && textOf(n) === label)!.props.onClick(); await settle() }
+  const prompt = () => all(app.root).find(n => n.props['aria-label'] === 'System prompt')!
+  const box = prompt(); box.value = 'my own prompt, edited'; box.on.input?.forEach(f => f({ target: box })); await settle()
+  await press('strict-json')
+  expect(prompt().value).not.toBe('my own prompt, edited')
+  expect(textOf(app.root)).toContain('strict-json: system prompt replaced')
+  await press('Undo'); expect(prompt().value).toBe('my own prompt, edited')
+  expect(textOf(app.root)).not.toContain('system prompt replaced')
+  await press('qwen3')
+  expect(textOf(app.root)).toContain('qwen3: ')
+  await press('Undo'); expect(prompt().value).toBe('my own prompt, edited')
+  expect(textOf(app.root)).not.toContain('qwen3: ')
+  expect(all(app.root).some(n => n.tag === 'button' && textOf(n) === 'Undo')).toBe(false)
+  await press('Save as')
+  expect(app.calls.filter(c => c.url.startsWith('/api/harnesses/') && c.body).at(-1)!.body.toolCalls).toEqual(mk.toolCalls)
+})

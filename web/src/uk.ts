@@ -46,6 +46,7 @@ export const uk: Record<Key, string> = {
   'form.refreshKey': 'натисніть ↻, щоб отримати список моделей: цей запит іде з ключем',
   'form.locked': '{knobs}: ця ручка недоступна для цієї моделі',
   'form.familyNone': 'нічого міняти: форма вже така',
+  'form.presetReplaced': '{k}: системний промпт замінено',
   'form.bashEnv': 'bash отримує з вашого оточення: {list}',
   'trace.askMcp': 'запустити MCP-сервер {name}: {cmd}?',
   'trace.askHook': 'запустити {cmd} перед задачею, з задачею на stdin, і надіслати його вивід моделі?',

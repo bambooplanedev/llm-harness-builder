@@ -51,6 +51,7 @@ export const en = {
   'form.refreshKey': 'press ↻ to list the models: that request carries the key',
   'form.locked': '{knobs}: this knob is not available for this model',
   'form.familyNone': 'nothing to change, the form already matches it',
+  'form.presetReplaced': '{k}: system prompt replaced',
   'form.bashEnv': 'bash gets from your environment: {list}',
   'trace.askMcp': 'start mcp server {name}: {cmd}?',
   'trace.askHook': 'run {cmd} before the task, with the task on stdin, and send its output to the model?',
