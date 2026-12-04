@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { api, type BenchConsent, type ActiveTrace, type AnalysisCells, type BenchFile, type BenchHarness, type BenchResult, type BenchRun, type HarnessConfig, type HarnessEvent } from './api'
 import { cellsLine } from '../../src/core/analyze'
-import { formatTable, wideCells, WIDE_HEAD, pCells, P_HEAD, rowNames, benchModels, median, mmss, wilson, benchTotal, runTitle, BENCH_TASKS, defaultSize } from '../../src/core/bench'
+import { formatTable, wideCells, WIDE_HEAD, pCells, P_HEAD, extraCols, rowNames, benchModels, median, mmss, wilson, benchTotal, runTitle, BENCH_TASKS, defaultSize } from '../../src/core/bench'
 import Trace from './Trace.vue'
 import { t, tn, T, lang } from './i18n'
 import Diff from './Diff.vue'
@@ -151,18 +151,31 @@ async function startNew() {
 // p is up to 20000 shuffles per number per harness, and a poll hands over a new result every two seconds: it is redone only when a run came in or the file changed.
 let pKey = '', pMemo: string[][] = [], pText = ''
 const more = ref(false)
-const wide = computed(() => {
+/** What More columns adds, in the plain table's order: wide, p, then the measured extras (not med $: the default table has a cost column). A column of only '-' is dropped. */
+const moreCols = computed(() => {
   const hs = result.value?.harnesses ?? [], key = `${result.value?.date}/${runs.value.length}`
   if (key !== pKey) { pMemo = pCells(hs); pText = formatTable(hs, { wide: true }); pKey = key }
-  return wideCells(hs).map((c, i) => [...c, ...pMemo[i]])
+  const x = extraCols(hs), w = wideCells(hs)
+  const cols = [...WIDE_HEAD.map((head, i) => ({ head, hint: t('h.wide'), cells: w.map(c => c[i]) })),
+    ...P_HEAD.map((head, i) => ({ head, hint: t('h.p'), cells: pMemo.map(c => c[i]) })),
+    ...x.head.flatMap((head, i) => head === 'med $' ? [] : [{ head, hint: t(EXTRA_HINT[head]), cells: x.rows.map(r => r[i]) }])]
+  return cols.filter(c => c.cells.some(v => v !== '-'))
 })
+const EXTRA_HINT: Record<string, 'h.toolChars' | 'h.medErrs' | 'h.guardBlocks' | 'h.editMiss' | 'h.tests'> = { toolChars: 'h.toolChars', 'med errs': 'h.medErrs', guard: 'h.guardBlocks', editMiss: 'h.editMiss', tests: 'h.tests' }
 /** The files filter: file name or (film-masked) model, case-insensitive. */
 const fileFilter = ref('')
 const shownFiles = computed(() => {
   const q = fileFilter.value.toLowerCase()
   return files.value.filter(f => !q || `${f.file} ${shown(f.model.join(', '), names.value)}`.toLowerCase().includes(q))
 })
-const plainTable = computed(() => (wide.value, pText))
+/** The grid (head + a row per harness) stays in a pre; the notes under it wrap. */
+const plainTable = computed(() => { moreCols.value; const l = pText.split('\n'), n = 1 + (result.value?.harnesses.length ?? 0); return { grid: l.slice(0, n).join('\n'), notes: l.slice(n).join('\n') } })
+/** The headers of the table as drawn, each with its hint: the table and "What the columns mean" read this one list. */
+const heads = computed(() => [
+  { head: 'harness', cls: '', hint: t('bench.colHarness') }, { head: 'pass', cls: 'n', hint: t('h.pass') }, { head: 'rate · 95% interval', cls: '', hint: t('h.rate') },
+  { head: 'how runs ended', cls: '', hint: t('h.reasons') }, { head: 'med turns', cls: 'n', hint: t('h.medTurns') }, { head: 'med time', cls: 'n', hint: t('h.medTime') },
+  ...hasCost.value ? [{ head: 'med cost', cls: 'n', hint: t('h.medCost') }] : [], ...hasPeak.value ? [{ head: 'peak tok', cls: 'n', hint: t('h.peak') }] : [],
+  ...more.value ? moreCols.value.map(c => ({ head: c.head, cls: 'n', hint: c.hint })) : []])
 /** A row's name: with --models the same harness name stands on several models, so the model is part of it (and of every key). */
 const labels = computed(() => result.value ? rowNames(result.value.harnesses) : [])
 const medCost = (h: BenchHarness) => { const c = h.runs.flatMap(r => r.costUsd ?? []); return c.length ? `$${Number(median(c).toPrecision(3))}` : '-' }
@@ -334,10 +347,10 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           </div>
           <button v-if="!example" @click="again" :disabled="starting || state === 'running'" :title="state === 'running' ? t('h.againBusy') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
         </div>
-        <button v-if="runs.length" @click="more = !more">{{ more ? 'Fewer columns' : 'More columns' }}</button>
+        <div v-if="runs.length" class="table-tools"><button :aria-pressed="more" @click="more = !more">More columns</button></div>
         <div v-if="runs.length" class="table-wrap">
           <table class="bench">
-            <thead><tr><th>harness</th><th class="n" :title="t('h.pass')">pass</th><th :title="t('h.rate')">rate · 95% interval</th><th :title="t('h.reasons')">how runs ended</th><th class="n" :title="t('h.medTurns')">med turns</th><th class="n" :title="t('h.medTime')">med time</th><th v-if="hasCost" class="n" :title="t('h.medCost')">med cost</th><th v-if="hasPeak" class="n" :title="t('h.peak')">peak tok</th><template v-if="more"><th v-for="w in [...WIDE_HEAD, ...P_HEAD]" :key="w" class="n" :title="w.startsWith('p ') ? t('h.p') : t('h.wide')">{{ w }}</th></template></tr></thead>
+            <thead><tr><th v-for="c in heads" :key="c.head" :class="c.cls || undefined" :title="c.hint">{{ c.head }}</th></tr></thead>
             <tbody>
               <tr v-for="(h, hi) in result.harnesses" :key="labels[hi]" :class="{ on: labels[hi] === openHarness }">
                 <td>{{ labels[hi] }}</td>
@@ -353,14 +366,17 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                 <td class="n">{{ mmss(h.median.ms) }}</td>
                 <td v-if="hasCost" class="n">{{ medCost(h) }}</td>
                 <td v-if="hasPeak" class="n" :class="{ warn: nCtx && (peak(h) ?? 0) > nCtx * 0.9 }">{{ peak(h)?.toLocaleString(lang) ?? '-' }}</td>
-                <template v-if="more"><td v-for="(w, wi) in wide[hi]" :key="wi" class="n">{{ w }}</td></template>
+                <template v-if="more"><td v-for="c in moreCols" :key="c.head" class="n">{{ c.cells[hi] }}</td></template>
               </tr>
             </tbody>
           </table>
         </div>
-        <p v-if="runs.length" class="hint">{{ t('bench.wilsonNote') }}</p>
-        <p v-if="runs.length" class="hint">{{ t('bench.readRuns') }}</p>
-        <details v-if="runs.length" class="inspector"><summary class="hint">Plain table (every column)</summary><pre>{{ plainTable }}</pre></details>
+        <p v-if="runs.length && !sideA && !diff" class="hint">{{ t('bench.readRuns') }}</p>
+        <details v-if="runs.length" class="inspector"><summary class="hint">What the columns mean</summary>
+          <dl class="columns-mean"><template v-for="c in heads" :key="c.head"><dt>{{ c.head }}</dt><dd>{{ c.hint }}</dd></template></dl>
+          <p class="hint">{{ t('bench.wilsonNote') }}</p>
+        </details>
+        <details v-if="runs.length" class="inspector"><summary class="hint">Plain table (every column)</summary><pre>{{ plainTable.grid }}</pre><div class="plain-notes">{{ plainTable.notes }}</div></details>
       </template>
       <!-- an open run is headed before its events come, and when they never do: its harness can still go to Workbench -->
       <h3 v-if="result && (events.length || sideA) && !(sideA && sideB)" class="group">{{ sideA ? `${sideA.name} #${sideA.run.round} · ${sideA.run.verdict} · trace${endText ? ` · ${endText}` : ''}` : active ? `${active.harness} #${active.round} · ${live ? 'live trace' : t('bench.staleTrace')}` : 'trace' }}<button v-if="sideA && !example" class="to-wb" @click="emit('toWorkbench', sideA.config, file)">To Workbench</button></h3>

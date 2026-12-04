@@ -8,7 +8,6 @@ import Bench from '../web/src/Bench.vue'
 import { setFilm } from '../web/src/film'
 import { harness } from './helpers.js'
 import type { HarnessEvent } from '../src/core/events'
-import { WIDE_HEAD, P_HEAD } from '../src/core/bench'
 import { t } from '../web/src/i18n'
 import { FIELD_LABEL } from '../src/core/evolve-labels'
 
@@ -162,19 +161,90 @@ test('New bench: the question shows under a 409, the form\'s own Start waits, an
   expect(m.consent()).toBeUndefined()
 })
 
+/** Two harnesses on one model, with the numbers the wide columns need; `more` adds fields to every run. */
+const duo = (more: Record<string, unknown> = {}) => {
+  const run = (round: number, turns: number, tokens: number) => ({ round, verdict: 'PASS', reason: 'final', turns, toolCalls: 1, parseErrors: 0, ms: 100, modelMs: 90, tokens, workdir: '/tmp/wd', trace: `tr${round}${turns}`, ...more })
+  const h = (name: string, turns: number, tokens: number) => ({ name, config, pass: 2, reasons: { final: 2 }, median: { turns, toolCalls: 1, ms: 100 }, runs: [run(1, turns, tokens), run(2, turns + 1, tokens + 10)] })
+  return { ...result, n: 2, harnesses: [h('a', 2, 100), h('b', 4, 300)] }
+}
+const mounted = async (given: unknown, opts: Opts = {}) => { const m = await mount({}, false, files, config.backend, { result: given, ...opts }); await m.open(); return m }
+const table = (m: Awaited<ReturnType<typeof mount>>) => m.find(n => n.tag === 'table')!
+const heads = (m: Awaited<ReturnType<typeof mount>>) => all(table(m)).filter(n => n.tag === 'th')
+const names = (m: Awaited<ReturnType<typeof mount>>) => heads(m).map(n => textOf(n))
+
 test('the bench table shows the deciding columns first; the wide ones come with More columns', async () => {
-  const m = await mount({}); await m.open()
-  const heads = () => all(m.find(n => n.tag === 'table')!).filter(n => n.tag === 'th')
-  const names = () => heads().map(n => textOf(n))
-  expect(names()).not.toContain(WIDE_HEAD[0])
-  expect(names()[3]).toBe('how runs ended')
+  const m = await mounted(duo())
+  expect(names(m)).not.toContain('turns/ok')
+  expect(names(m)[3]).toBe('how runs ended')
   await m.click('More columns')
-  for (const w of [...WIDE_HEAD, ...P_HEAD]) expect(names()).toContain(w)
-  const title = (w: string) => heads().find(n => textOf(n) === w)!.props.title
-  expect(title(WIDE_HEAD[0])).toBe(t('h.wide'))
-  expect(title(P_HEAD[0])).toBe(t('h.p'))
-  await m.click('Fewer columns')
-  expect(names()).not.toContain(WIDE_HEAD[0])
+  // the columns with a number in them are there, by name; $/ok has none in this bench
+  for (const w of ['turns/ok', 'tok/ok', 'model s/ok', 'p PASS', 'p turns', 'p tok']) expect(names(m), w).toContain(w)
+  for (const w of ['$/ok', 'tools', 'out lines', 'p calls']) expect(names(m), w).not.toContain(w)
+  const title = (w: string) => heads(m).find(n => textOf(n) === w)!.props.title
+  expect(title('turns/ok')).toBe(t('h.wide'))
+  expect(title('p turns')).toBe(t('h.p'))
+  // the caption stays; the state is aria-pressed
+  expect(m.button('More columns')!.props['aria-pressed']).toBe(true)
+  expect(m.button('Fewer columns')).toBeUndefined()
+  await m.click('More columns')
+  expect(names(m)).not.toContain('turns/ok')
+})
+
+test('More columns leaves out an all-"-" column and adds the plain table\'s columns', async () => {
+  const m = await mounted(duo({ editMiss: 2 }))
+  await m.click('More columns')
+  expect(names(m)).toContain('editMiss')
+  expect(names(m)).not.toContain('$/ok')
+  expect(names(m)).not.toContain('guard')
+  const cell = (hi: number) => all(all(table(m)).filter(n => n.tag === 'tr')[1 + hi]).filter(n => n.tag === 'td').map(textOf)
+  expect(cell(0)[names(m).indexOf('editMiss')]).toBe('4')
+  // costs: $/ok has a number again; med $ stays out, the default table has med cost
+  const c = await mounted(duo({ costUsd: 0.01 }))
+  await c.click('More columns')
+  expect(names(c)).toContain('$/ok')
+  expect(names(c)).not.toContain('med $')
+  expect(names(c).filter(n => n === 'med cost')).toHaveLength(1)
+})
+
+test('More columns is a pressed toggle: the same caption, aria-pressed follows', async () => {
+  const m = await mounted(duo())
+  expect(m.button('More columns')!.props['aria-pressed']).toBe(false)
+  await m.click('More columns')
+  expect(m.button('More columns')!.props['aria-pressed']).toBe(true)
+  await m.click('More columns')
+  expect(m.button('More columns')!.props['aria-pressed']).toBe(false)
+  expect(m.button('More columns')!.parent!.props.class).toBe('table-tools')
+})
+
+test('What the columns mean lists every visible header with its hint, keyboard-reachable, and holds the Wilson note', async () => {
+  const m = await mounted(duo({ editMiss: 2 }))
+  const meaning = () => m.find(n => n.tag === 'details' && all(n).some(c => c.tag === 'summary' && textOf(c) === 'What the columns mean'))!
+  for (const more of [false, true]) {
+    if (more) await m.click('More columns')
+    const dts = all(meaning()).filter(n => n.tag === 'dt').map(textOf)
+    expect(dts).toEqual(names(m))
+    expect(all(meaning()).filter(n => n.tag === 'dd').every(d => textOf(d).length > 0)).toBe(true)
+  }
+  expect(textOf(meaning())).toContain(t('bench.wilsonNote'))
+  expect(textOf(meaning())).toContain(t('h.editMiss'))
+  expect(all(meaning()).some(n => n.tag === 'summary')).toBe(true)  // a native summary: Tab, Enter and Space open it
+})
+
+test('the read-runs hint goes once a run or a Diff is open', async () => {
+  const m = await mounted(duo())
+  expect(textOf(m.root)).toContain(t('bench.readRuns'))
+  m.find(n => n.props.class === 'open' && textOf(n).includes('tr12'))!.props.onClick(); await settle()
+  expect(textOf(m.root)).not.toContain(t('bench.readRuns'))
+})
+
+test('the plain table keeps its grid in a pre and its notes in wrapping text', async () => {
+  const m = await mounted(duo())
+  const pre = m.find(n => n.tag === 'pre' && n.parent?.tag === 'details')!
+  expect(textOf(pre).split('\n')).toHaveLength(1 + 2)
+  const notes = m.find(n => n.props.class === 'plain-notes')!
+  expect(textOf(notes)).toContain('95% CI = Wilson interval')
+  expect(textOf(notes)).toContain('p = two-sided permutation test')
+  expect(textOf(pre)).not.toContain('95% CI =')
 })
 
 test('no bench open: the right pane says what to do, with a link to the example bench', async () => {

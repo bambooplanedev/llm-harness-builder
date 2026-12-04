@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest'
-import { median, formatTable, mmss, wilson, benchTotal, runTitle, defaultSize, unaskedLines, backendLines, benchConsent, autoApproves, type BenchHarness, type BenchRun } from '../src/core/bench'
+import { median, formatTable, extraCols, mmss, wilson, benchTotal, runTitle, defaultSize, unaskedLines, backendLines, benchConsent, autoApproves, type BenchHarness, type BenchRun } from '../src/core/bench'
 import type { HarnessConfig } from '../src/core/config'
 import { NEW_HARNESS } from '../web/src/advanced'
 
@@ -291,4 +291,16 @@ test('benchConsent: harness blocks first, then the job with its product, the app
   expect(benchConsent({ task: 'slug', n: 1, timeoutS: 60 }, hs, true)).toContain('"b":\n  model ')
   // polyglot runs every task of its size for each n.
   expect(benchConsent({ task: 'polyglot', size: 5, n: 3 }, hs, false)).toContain('task "polyglot", size 5, 2 harnesses × 15 runs = 30 runs')
+})
+
+test("extraCols holds formatTable's conditional columns: none for a plain bench, all six in their order otherwise", () => {
+  const h = (name: string, runs: Partial<BenchRun>[], tests?: { passed: number; total: number }): BenchHarness =>
+    ({ name, config: {} as BenchHarness['config'], pass: 0, reasons: {}, median: { turns: 0, toolCalls: 0, ms: 0 }, runs: runs as BenchRun[], ...tests ? { tests } : {} })
+  expect(extraCols([h('a', [{}])])).toEqual({ head: [], rows: [[]] })
+  const hs = [h('a', [{ toolChars: 7, toolErrors: 2, costUsd: 0.5, guardBlocks: 1, editMiss: 2 }], { passed: 3, total: 10 }), h('b', [{}])]
+  const x = extraCols(hs)
+  expect(x.head).toEqual(['toolChars', 'med errs', 'med $', 'guard', 'editMiss', 'tests'])
+  expect(x.rows).toEqual([['7', '2', '0.5', '1', '2', '3/10'], ['-', '0', '-', '-', '0', '-']])
+  // formatTable prints them right after med s, in the same order
+  expect(formatTable(hs).split('\n')[0]).toMatch(/med s\s+toolChars\s+med errs\s+med \$\s+guard\s+editMiss\s+tests$/)
 })

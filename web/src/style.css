@@ -272,3 +272,8 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .turn, details.inspector { scroll-margin-top: 120px }
 .compose-bar .task-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 12px var(--mono) }
 .turn-head { margin: 12px 0 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font: 12px var(--mono); }
+.table-tools { display: flex; justify-content: flex-end; margin-top: 14px; }
+.plain-notes { white-space: pre-wrap; font: 12px var(--mono); color: var(--muted); }
+dl.columns-mean { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 6px 0; font-size: 12px; }
+dl.columns-mean dt { font-family: var(--mono); }
+dl.columns-mean dd { margin: 0; color: var(--muted); white-space: pre-line; }

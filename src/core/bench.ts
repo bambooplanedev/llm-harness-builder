@@ -192,17 +192,34 @@ export const rowNames = (harnesses: BenchHarness[]): string[] => {
   return harnesses.map(h => multi ? showable(`${h.name} · ${h.config.backend?.model ?? ''}`) : h.name)
 }
 
-/** `wide` adds the tool-use and per-success columns; without it the table is what it always was. */
-export function formatTable(harnesses: BenchHarness[], opts: { wide?: boolean } = {}): string {
-  // The tool columns only earn their width when a run measured them: a bench of built-in harnesses
-  // prints exactly the table it printed before mcp existed.
+/** The columns that only earn their width when a run measured them (tool chars and errors, med $, guard, editMiss, tests): the CLI table's, and the page's More columns. */
+export function extraCols(harnesses: BenchHarness[]): { head: string[]; rows: string[][] } {
+  // A bench of built-in harnesses prints exactly the table it printed before mcp existed.
   const tools = harnesses.some(h => h.runs.some(r => r.toolChars))
   const cost = harnesses.some(h => h.runs.some(r => r.costUsd !== undefined))
   const guard = harnesses.some(h => h.runs.some(r => r.guardBlocks !== undefined))
   const miss = harnesses.some(h => h.runs.some(r => r.editMiss !== undefined))
   const tests = harnesses.some(h => h.tests)
   const sum = (xs: (number | undefined)[]) => xs.reduce<number>((a, x) => a + (x ?? 0), 0)
-  const head = ['harness', 'PASS', '95% CI', 'reasons', 'med turns', 'med s', ...tools ? ['toolChars', 'med errs'] : [], ...cost ? ['med $'] : [], ...guard ? ['guard'] : [], ...miss ? ['editMiss'] : [], ...tests ? ['tests'] : [], ...opts.wide ? [...WIDE_HEAD, ...P_HEAD] : []]
+  return {
+    head: [...tools ? ['toolChars', 'med errs'] : [], ...cost ? ['med $'] : [], ...guard ? ['guard'] : [], ...miss ? ['editMiss'] : [], ...tests ? ['tests'] : []],
+    rows: harnesses.map(h => [
+      // toolChars is the same in every run of a harness, so it is taken, not averaged.
+      ...tools ? [String(h.runs.find(r => r.toolChars)?.toolChars ?? '-'), String(median(h.runs.map(r => r.toolErrors ?? 0)))] : [],
+      ...cost ? [h.runs.some(r => r.costUsd !== undefined) ? String(Number(median(h.runs.flatMap(r => r.costUsd ?? [])).toPrecision(4))) : '-'] : [],
+      // Sums, not medians: a median of five small integers is 0 and hides the signal. An arm whose
+      // runs never defined guardBlocks had the guard off and could not produce one — "-", not 0.
+      ...guard ? [h.runs.some(r => r.guardBlocks !== undefined) ? String(sum(h.runs.map(r => r.guardBlocks))) : '-'] : [],
+      ...miss ? [String(sum(h.runs.map(r => r.editMiss)))] : [],
+      ...tests ? [h.tests ? `${h.tests.passed}/${h.tests.total}` : '-'] : [],
+    ]),
+  }
+}
+
+/** `wide` adds the tool-use and per-success columns; without it the table is what it always was. */
+export function formatTable(harnesses: BenchHarness[], opts: { wide?: boolean } = {}): string {
+  const extra = extraCols(harnesses), tests = harnesses.some(h => h.tests)
+  const head = ['harness', 'PASS', '95% CI', 'reasons', 'med turns', 'med s', ...extra.head, ...opts.wide ? [...WIDE_HEAD, ...P_HEAD] : []]
   const ps = opts.wide ? pCells(harnesses) : []
   const wide = opts.wide ? wideCells(harnesses).map((c, i) => [...c, ...ps[i]]) : []
   const names = rowNames(harnesses)
@@ -211,14 +228,7 @@ export function formatTable(harnesses: BenchHarness[], opts: { wide?: boolean } 
     wilson(h.pass, h.runs.length)?.map(x => x.toFixed(2)).join('–') ?? '-',
     Object.entries(h.reasons).map(([k, v]) => `${k}×${v}`).join(' ') || '-',
     String(h.median.turns), String(Math.round(h.median.ms / 1000)),
-    // toolChars is the same in every run of a harness, so it is taken, not averaged.
-    ...tools ? [String(h.runs.find(r => r.toolChars)?.toolChars ?? '-'), String(median(h.runs.map(r => r.toolErrors ?? 0)))] : [],
-    ...cost ? [h.runs.some(r => r.costUsd !== undefined) ? String(Number(median(h.runs.flatMap(r => r.costUsd ?? [])).toPrecision(4))) : '-'] : [],
-    // Sums, not medians: a median of five small integers is 0 and hides the signal. An arm whose
-    // runs never defined guardBlocks had the guard off and could not produce one — "-", not 0.
-    ...guard ? [h.runs.some(r => r.guardBlocks !== undefined) ? String(sum(h.runs.map(r => r.guardBlocks))) : '-'] : [],
-    ...miss ? [String(sum(h.runs.map(r => r.editMiss)))] : [],
-    ...tests ? [h.tests ? `${h.tests.passed}/${h.tests.total}` : '-'] : [],
+    ...extra.rows[i],
     ...wide[i] ?? [],
   ])
   const w = head.map((c, i) => Math.max(c.length, ...rows.map(r => r[i].length)) + 2)
