@@ -1497,3 +1497,30 @@ test('F1: mode options say what each mode is; a missing lhb-tasks.json says how;
     expect(store['lhb.advanced']).toBe('1')
   } finally { (globalThis as any).localStorage = savedLs }
 })
+
+test('under uk, a model-list error reads in Ukrainian', async () => {
+  lang.value = 'uk'
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': new Response('no', { status: 500 }) })
+  const warn = all(app.root).find(n => hasClass(n, 'warn') && textOf(n).startsWith(uk['app.modelsError'].split('{')[0]))!
+  expect(warn).toBeTruthy()
+  expect(textOf(warn)).not.toContain('cannot list models')
+})
+
+test('an info error clears on the next good answer; a models-list error stays', async () => {
+  const answers: Record<string, unknown> = { '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': anthropic, '/api/runs': [], '/api/models': [], '/api/model-info': new Response('{"error":"boom"}', { status: 500 }) }
+  const app = await mount(answers)
+  await app.load('k')
+  await app.refresh()
+  expect(textOf(app.root)).toContain('cannot read what the model takes')
+  answers['/api/model-info'] = { takes: {} }
+  await app.refresh()
+  expect(textOf(app.root)).not.toContain('cannot read what the model takes')
+  // a list error is not cleared by an info that answers
+  answers['/api/models'] = new Response('no', { status: 500 })
+  answers['/api/model-info'] = { takes: {} }
+  await app.refresh()
+  expect(textOf(app.root)).toContain('cannot list models')
+  answers['/api/models'] = new Response('no', { status: 500 })
+  await app.refresh()
+  expect(textOf(app.root)).toContain('cannot list models')
+})

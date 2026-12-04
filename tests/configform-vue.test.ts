@@ -254,3 +254,8 @@ test('section headings carry .section; Advanced is a .adv group with its own Loo
   expect(html.indexOf('max repeats')).toBeGreaterThan(loop)
   expect(html.indexOf('</details>', html.indexOf('until bash'))).toBeGreaterThan(html.indexOf('until bash'))
 })
+
+test('the refresh button is named', async () => {
+  const html = await render(base)
+  expect(html).toMatch(/<button[^>]*aria-label="Refresh model list"[^>]*title="Refresh model list"[^>]*>↻<\/button>/)
+})

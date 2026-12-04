@@ -109,13 +109,13 @@ async function refreshModels() {
       if (!baseConfig.value.backend.model) baseConfig.value.backend.model = b.model
     }
   }
-  catch (e) { models.value = []; modelsError.value = `cannot list models: ${(e as Error).message}` }
+  catch (e) { models.value = []; modelsError.value = t('app.modelsError', { message: (e as Error).message }) }
   if (b.model === picked) await refreshInfo() // a model picked from the list above is asked for by the model watch
 }
-const INFO_ERROR = 'cannot read what the model takes: '
+const infoError = ref('')
 let infoAsk = 0
 /** Also drops an answer still on its way: it is about the backend or model before this change. */
-function forgetInfo() { infoAsk++; modelInfo.value = undefined }
+function forgetInfo() { infoAsk++; modelInfo.value = undefined; infoError.value = '' }
 /** With a key: on the refresh button only, as the list. Without one, only Ollama: an OpenAI-compatible server's answer
  *  holds no `takes` (llama-server's /props), and a llama router loads the model it is asked about. */
 async function refreshInfo() {
@@ -126,8 +126,7 @@ async function refreshInfo() {
     const info = await api.modelInfo(b.kind, b.baseUrl, b.model, b.apiKeyEnv)
     if (ask !== infoAsk) return // the backend or the model changed meanwhile: a later ask owns the answer
     modelInfo.value = info
-    if (modelsError.value.startsWith(INFO_ERROR)) modelsError.value = ''
-  } catch (e) { if (ask === infoAsk) modelsError.value ||= INFO_ERROR + (e as Error).message }
+  } catch (e) { if (ask === infoAsk) infoError.value = t('app.infoError', { message: (e as Error).message }) }
 }
 /** A structural knob the model does not take: the run would be refused, so the form says it before Run. */
 const refusal = computed(() => {
@@ -279,7 +278,7 @@ watch(() => config.value.backend.model, () => {
     <div class="layout wb" :class="{ folded: formFolded }" v-else>
       <div class="col left">
         <button class="fold" :aria-expanded="!formFolded" @click="formFolded = !formFolded">{{ formFolded ? 'Show form' : 'Hide form' }}</button>
-        <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError" :model-info="modelInfo" :harness-names="harnessNames" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
+        <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
       </div>
       <div class="col stage" ref="stage">
         <template v-if="!runId || composing">

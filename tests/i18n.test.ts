@@ -157,3 +157,35 @@ test('each doc twin has the same headings level by level, and its first line lin
   }
   expect(read('README.uk.md')).not.toContain('(docs/honest-notes.md')
 })
+
+// @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
+import Groups from '../web/src/Groups.vue'
+// @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
+import ReqDiffView from '../web/src/ReqDiff.vue'
+import { MAX_DIFF_LINES } from '../web/src/reqDiffs'
+
+const rdiff = (added: string[], appended = 0) => ({ system: { added, removed: [] }, tools: { added: [], removed: [], changed: [] }, messages: { appended }, params: [] })
+
+test('under uk, Groups reads in Ukrainian', async () => {
+  lang.value = 'uk'
+  const html = plain(await renderToString(createSSRApp(Groups, { names: { models: [], urls: [] }, a: [{ id: 'a1', events: [] }], b: [{ id: 'b1', events: [] }] })))
+  expect(html).toContain(uk['groups.hint']); expect(html).toContain(uk['groups.waiting'])
+  const e = { seq: 0, turn: 1, ts: 0, type: 'llm_request', payload: { model: 'm', messages: [{ role: 'user', content: 'x' }] } }
+  const same = plain(await renderToString(createSSRApp(Groups, { names: { models: [], urls: [] }, a: [{ id: 'a1', events: [e] }], b: [{ id: 'b1', events: [e] }] })))
+  expect(same).toContain(uk['groups.none']); expect(same).toContain(uk['groups.empty'])
+})
+
+test('under uk, ReqDiff reads in Ukrainian', async () => {
+  lang.value = 'uk'
+  const draw = async (d: ReturnType<typeof rdiff>) => plain(await renderToString(createSSRApp(ReqDiffView, { diff: d, title: 't' })))
+  expect(await draw(rdiff([]))).toContain(uk['reqdiff.noChange'])
+  expect(await draw(rdiff([], 3))).toContain(uk['reqdiff.appended'].replace('{n}', '3'))
+  const forms = new Set<string>()
+  for (const [n, k] of [[1, 'one'], [2, 'few'], [5, 'many'], [21, 'one']] as const) {
+    const html = await draw(rdiff(Array.from({ length: MAX_DIFF_LINES + n }, (_, i) => `l${i}`)))
+    const want = uk[`diff.more.${k}`].replace('{n}', String(n))
+    expect(html).toContain(want); forms.add(uk[`diff.more.${k}`])
+  }
+  expect(forms.size).toBe(3)
+  expect(new Set(['one', 'few', 'many', 'other'].map(k => uk[`diff.more.${k}` as keyof typeof uk]))).toHaveProperty('size', 4)
+})
