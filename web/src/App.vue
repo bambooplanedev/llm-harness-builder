@@ -210,6 +210,8 @@ let evolveAsk = 0, evolveTimer: ReturnType<typeof setTimeout> | undefined, gone 
 /** On mount, on the window's ask, then every 2 s while one runs. An evolve that just ended may have written a vN: the
  *  harness list is read again, and the status once more, since the report's tail can still be arriving.
  *  `evolveAsk` drops an answer a later ask overtook, so two chains never run at once. */
+/** The Notes switch is under Advanced; the form reads the key once, when the Workbench opens. */
+function openAdvanced() { try { localStorage.setItem('lhb.advanced', '1') } catch { /* not kept */ } tab.value = 'workbench' }
 async function pollEvolve() {
   const ask = ++evolveAsk, was = !!evolve.value.running
   clearTimeout(evolveTimer)
@@ -255,7 +257,7 @@ watch(() => config.value.backend.model, () => {
       <button class="settings" @click="settings?.showModal()">⚙ {{ t('settings.title') }}</button>
     </div>
     <Bench v-if="tab === 'bench'" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" />
-    <Evolve v-else-if="tab === 'evolve'" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @use="(n, keep) => { tab = 'workbench'; void load(n, keep) }" />
+    <Evolve v-else-if="tab === 'evolve'" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @workbench="openAdvanced" @use="(n, keep) => { tab = 'workbench'; void load(n, keep) }" />
     <Proxy v-else-if="tab === 'proxy'" @open="r => { tab = 'workbench'; open(r.id, r.task, r.active) }" />
     <div class="layout wb" v-else>
       <div class="col left">
