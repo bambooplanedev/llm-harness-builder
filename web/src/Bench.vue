@@ -425,7 +425,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
             <thead><tr><th v-for="c in heads" :key="c.head" :class="c.cls || undefined" :title="c.hint">{{ c.head }}</th></tr></thead>
             <tbody>
               <tr v-for="(h, hi) in result.harnesses" :key="labels[hi]" :class="{ on: labels[hi] === openHarness, b: labels[hi] === diff?.name }">
-                <td><button class="link" @click="toGroup(labels[hi])">{{ shown(labels[hi], names) }}</button></td>
+                <td><button v-if="h.runs.length" class="link" @click="toGroup(labels[hi])">{{ shown(labels[hi], names) }}</button><template v-else>{{ shown(labels[hi], names) }}</template></td>
                 <td class="n"><span :class="['chip', h.runs.length && h.pass === 0 ? 'err' : h.runs.length && h.pass === h.runs.length ? 'ok' : '']">{{ h.pass }} / {{ h.runs.length }}</span></td>
                 <td :title="h.runs.length ? undefined : 'no runs yet'">
                   <template v-if="h.runs.length"><div class="ci"><div class="axis"></div>

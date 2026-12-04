@@ -1100,6 +1100,10 @@ test('a harness with no runs has no run group: no heading over no cards', async 
   expect(all(m.root).some(n => n.tag === 'h3' && textOf(n) === 'tuned · runs')).toBe(false)
   const d = duo(), one = await mounted({ ...d, complete: false, harnesses: [d.harnesses[0], { ...d.harnesses[1], pass: 0, reasons: {}, runs: [] }] })
   expect(all(one.root).filter(n => n.tag === 'h3' && classes(n).includes('group')).map(textOf)).toEqual(['a · runs'])
+  // its name in the table has no group to go to: plain text, not a link
+  const nameCell = (name: string) => all(table(one)).find(n => n.tag === 'td' && textOf(n).trim() === name)!
+  expect(all(nameCell('a')).some(n => n.tag === 'button')).toBe(true)
+  expect(all(nameCell('b')).some(n => n.tag === 'button')).toBe(false)
 })
 
 test('under uk, the trace heading reads live trace and trace in Ukrainian', async () => {
@@ -1140,7 +1144,7 @@ test('a card\'s analysis line shows a path the model chose with its control char
   const inner = globalThis.fetch
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const r = await inner(url, init)
-    return url.includes('file=') ? new Response(JSON.stringify({ ...await r.json(), analysis: { tr12: { stub: '—', ate: '—', edit: '—', loop: 'src/‮a.js ×3 (zero 3)', reread: '—' } } })) : r
+    return url.includes('file=') ? new Response(JSON.stringify({ ...await r.json(), analysis: { tr12: { stub: '—', ate: '—', edit: '—', loop: 'src/\u202ea.js ×3 (zero 3)', reread: '—' } } })) : r
   }) as typeof fetch
   await m.open()
   const line = textOf(all(runCard(m, 'tr12')).find(n => classes(n).includes('analysis'))!)
