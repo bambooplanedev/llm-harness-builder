@@ -8,6 +8,7 @@ import Diff from './Diff.vue'
 import type { DiffSide } from '../../src/core/diff'
 import { shown, namesIn } from './film'
 import { showable } from '../../src/core/events'
+import { KEY_ENV } from '../../src/core/config'
 import { reasonTone, nearBottom, endCause, kindLabel } from './runInfo'
 import { benchState, vsBase, cardCells } from './benchInfo'
 
@@ -208,8 +209,8 @@ const shownFiles = computed(() => {
   const q = fileFilter.value.toLowerCase()
   return files.value.filter(f => !q || `${f.file} ${shown(f.model.join(', '), names.value)}`.toLowerCase().includes(q))
 })
-/** Each run card's analysis line by trace id. The id is the bench JSON's: only an own key of `analysis` is a run's, never `constructor`. */
-const analysisLine = computed(() => new Map(runs.value.flatMap(r => r.trace && Object.hasOwn(analysis.value, r.trace) ? [[r.trace, cardCells(analysis.value[r.trace])] as const] : [])))
+/** Each run card's analysis line by trace id, showable: its paths are the model's. The id is the bench JSON's: only an own key of `analysis` is a run's, never `constructor`. */
+const analysisLine = computed(() => new Map(runs.value.flatMap(r => r.trace && Object.hasOwn(analysis.value, r.trace) ? [[r.trace, showable(cardCells(analysis.value[r.trace]))] as const] : [])))
 /** A file card's line: its task, then each harness's PASS count ("tuned 5/5, guard-only 0/5, +3"). The server made both showable. */
 const cardLine = (f: BenchFile) => {
   const rows = [...(f.rows ?? []).map(r => `${r.name} ${r.pass}/${r.runs}`), ...f.more ? [`+${f.more}`] : []].join(', ')
@@ -349,7 +350,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </button>
         <div v-if="!runs.length && state !== 'done'" class="hint">{{ t(state === 'running' ? 'bench.round1' : 'bench.noRunIdle') }}</div>
         <div class="runs">
-          <details v-for="(h, hi) in result.harnesses" :key="labels[hi]" :ref="refIn(groups, labels[hi])" open>
+          <template v-for="(h, hi) in result.harnesses" :key="labels[hi]"><details v-if="h.runs.length" :ref="refIn(groups, labels[hi])" open>
             <summary><h3 class="group">{{ shown(labels[hi], names) }} · runs</h3></summary>
             <div v-for="(r, i) in h.runs" :key="labels[hi] + '#' + i" :class="{ card: 1, notrace: !r.trace, on: !!r.trace && sideA?.run.trace === r.trace, b: !!r.trace && diff?.run.trace === r.trace }">
               <!-- a button is named short; the card's text describes it -->
@@ -371,7 +372,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                 <button :title="t('bench.compareTitle')" aria-label="Compare with the open run" @click="compare(labels[hi], r, h.config)">⇄</button>
               </div>
             </div>
-          </details>
+          </details></template>
         </div>
       </template>
     </div>
@@ -389,7 +390,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <h2 class="head">New bench</h2>
         <h3 class="group">Harnesses <span class="muted">· {{ t('bench.fromHarnesses') }}</span> <button @click="picked = list.map(h => h.name)">All</button> <button @click="picked = []">None</button></h3>
         <label v-for="h in list" :key="h.name" class="check"><input type="checkbox" :value="h.name" v-model="picked"> <span>{{ h.name }}</span> <span v-if="h.description" class="muted film-hide">{{ shown(h.description, names) }}</span></label>
-        <div class="row"><b>Model</b> <span class="muted">{{ shown(t('bench.modelFrom', { model: props.backend.model || '(none picked)' }), names) }} · {{ kindLabel(props.backend.kind) }} {{ shown(props.backend.baseUrl, names) }}<template v-if="props.backend.apiKeyEnv"> · key {{ props.backend.apiKeyEnv }}</template></span></div>
+        <div class="row"><b>Model</b> <span class="muted">{{ shown(t('bench.modelFrom', { model: props.backend.model || '(none picked)' }), names) }} · {{ kindLabel(props.backend.kind) }} {{ shown(props.backend.baseUrl, names) }}<template v-if="KEY_ENV.test(props.backend.apiKeyEnv ?? '')"> · key {{ props.backend.apiKeyEnv }}</template></span></div>
         <div class="row">
           <label><b>Task</b> <select v-model="task"><option v-for="(_, name) in BENCH_TASKS" :key="name" :value="name">{{ name }}</option></select></label>
           <label v-if="BENCH_TASKS[task]"><b>size</b> <input type="number" min="1" :max="BENCH_TASKS[task]" v-model.number="size"></label>
@@ -412,7 +413,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <div class="bench-head">
           <div>
           <h2>{{ shown(showable(taskLabel(result)), names) }}<template v-if="result.size"> · size {{ result.size }}</template> · {{ tn('count.harnesses', result.harnesses.length) }} × {{ tn('count.runs', perHarness) }}</h2>
-          <div class="muted meta"><span>{{ shown(modelsLine, names) }}</span> · <span>{{ kindLabel(backend?.kind) }} {{ shown(backend?.baseUrl ?? '', names) }}</span><template v-if="nCtx"> · <span>window {{ nCtx.toLocaleString(lang) }}</span></template> · <span>timeout {{ mmss(result.timeoutS * 1000) }}</span> · <span :title="new Date(result.date).toLocaleString(lang)">{{ new Date(result.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></div>
+          <div class="muted meta"><span class="models">{{ shown(modelsLine, names) }}</span> · <span>{{ kindLabel(backend?.kind) }} {{ shown(backend?.baseUrl ?? '', names) }}</span><template v-if="nCtx"> · <span>window {{ nCtx.toLocaleString(lang) }}</span></template> · <span>timeout {{ mmss(result.timeoutS * 1000) }}</span> · <span :title="new Date(result.date).toLocaleString(lang)">{{ new Date(result.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></div>
           <div class="muted">{{ runs.length }}/{{ tn('count.runs', total) }}<template v-if="state && state !== 'done'"> · {{ t(`bench.state.${state}`) }}</template> · {{ t('bench.took', { t: mmss(msDone) }) }}</div>
           </div>
           <button v-if="!example" @click="again" :disabled="starting || state === 'running'" :title="state === 'running' ? t('h.againBusy') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
@@ -457,7 +458,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <button v-if="!example" @click="emit('toWorkbench', sideA.config, file)">To Workbench</button>
         <button aria-label="Close run" @click="unpin">×</button>
       </h3>
-      <h3 v-else-if="result && events.length && !sideA" class="group">{{ active ? `${active.harness} #${active.round} · ${live ? 'live trace' : t('bench.staleTrace')}` : 'trace' }}</h3>
+      <h3 v-else-if="result && events.length && !sideA" class="group">{{ active ? `${active.harness} #${active.round} · ${t(live ? 'bench.liveTrace' : 'bench.staleTrace')}` : t('bench.trace') }}</h3>
       <Diff v-if="sideA && sideB" ref="diffRef" :a="sideA" :b="sideB" @close="leaveDiff" />
       <Trace v-else-if="result && events.length" :events="events" :task="result.task" :approvable="false" :names="names" />
     </div>

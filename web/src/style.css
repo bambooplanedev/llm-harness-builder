@@ -146,6 +146,8 @@ details.inspector pre { max-height: 300px; overflow: auto; background: var(--sun
 .bench-head .muted { font: 12px var(--mono); }
 /* The line breaks between its · segments, never inside one: a date or an address stays whole. */
 .bench-head .meta > span { white-space: nowrap; }
+/* but the models: a long --models list wraps between its names, and the pane never scrolls sideways. */
+.bench-head .meta > span.models { white-space: normal; overflow-wrap: anywhere; }
 .bench-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .new-bench { padding: 4px 14px 12px; }
 .new-bench > h2.head { margin: 10px 0 0; }

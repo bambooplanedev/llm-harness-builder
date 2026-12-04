@@ -490,7 +490,7 @@ test('the live run row is a button a keyboard reaches; group and trace headings 
   expect(textOf(row)).toContain('tuned #2')
   expect(all(m.root).some(n => n.tag === 'h5')).toBe(false)
   const heads = all(m.root).filter(n => /^h\d$/.test(n.tag)).map(n => `${n.tag} ${textOf(n).trim()}`)
-  expect(heads).toEqual(['h2 Bench', 'h3 tuned · runs', 'h2 t · 1 harness × 1 run', 'h3 tuned #2 · live trace'])
+  expect(heads).toEqual(['h2 Bench', 'h3 tuned · runs', 'h2 t · 1 harness × 1 run', `h3 tuned #2 · ${t('bench.liveTrace')}`])
   await m.click('New bench')
   expect(m.find(n => textOf(n).startsWith('Harnesses') && /^h\d$/.test(n.tag))!.tag).toBe('h3')
 })
@@ -1092,4 +1092,67 @@ test('a harness name in the table moves focus to its group\'s summary', async ()
   const group = m.find(n => n.tag === 'details' && all(n).some(c => c.tag === 'h3' && textOf(c) === 'b · runs'))!
   all(table(m)).find(n => n.tag === 'button' && textOf(n) === 'b')!.props.onClick(); await settle()
   expect(active()).toBe(group.children.find(n => n.tag === 'summary'))
+})
+
+// Final fix wave, minors.
+test('a harness with no runs has no run group: no heading over no cards', async () => {
+  const m = await mounted(noRuns)
+  expect(all(m.root).some(n => n.tag === 'h3' && textOf(n) === 'tuned · runs')).toBe(false)
+  const d = duo(), one = await mounted({ ...d, complete: false, harnesses: [d.harnesses[0], { ...d.harnesses[1], pass: 0, reasons: {}, runs: [] }] })
+  expect(all(one.root).filter(n => n.tag === 'h3' && classes(n).includes('group')).map(textOf)).toEqual(['a · runs'])
+})
+
+test('under uk, the trace heading reads live trace and trace in Ukrainian', async () => {
+  lang.value = 'uk'
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const started = Date.now()
+    let act: unknown = { id: 'gone1', harness: 'tuned', round: 1, started, events: [{ seq: 0, turn: 1, ts: started, type: 'llm_request', payload: { messages: [] } }] }
+    const m = await mount({}, false, files, config.backend, { result: noRuns, events: { gone1: [{ type: 'llm_request', payload: { messages: [] } }] as unknown as HarnessEvent[] } })
+    const inner = globalThis.fetch
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      const r = await inner(url, init)
+      return url.includes('file=') && act ? new Response(JSON.stringify({ ...await r.json(), active: act })) : r
+    }) as typeof fetch
+    const heading = () => textOf(all(m.root).filter(n => n.tag === 'h3').at(-1)!)
+    await m.open()
+    expect(heading()).toBe(`tuned #1 · ${uk['bench.liveTrace']}`)
+    act = undefined
+    await vi.advanceTimersByTimeAsync(2000); await settle()
+    expect(heading()).toBe(uk['bench.trace'])
+  } finally { apps.splice(0).forEach(a => a.unmount()); vi.useRealTimers(); lang.value = 'en' }
+})
+
+test('New bench names the key by its env name only when it is one: a pasted key is never printed back', async () => {
+  const line = async (apiKeyEnv: string) => {
+    const m = await mount({}, false, files, { ...config.backend, apiKeyEnv })
+    await m.click('New bench')
+    return textOf(m.find(n => n.tag === 'div' && classes(n).includes('row') && textOf(n).startsWith('Model'))!)
+  }
+  expect(await line('OPENROUTER_API_KEY')).toContain('· key OPENROUTER_API_KEY')
+  const pasted = await line('sk-or-v1-0123456789abcdef')
+  expect(pasted).not.toContain('sk-or')
+  expect(pasted).not.toContain('key ')
+})
+
+test('a card\'s analysis line shows a path the model chose with its control characters escaped', async () => {
+  const m = await mounted(duo())
+  const inner = globalThis.fetch
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const r = await inner(url, init)
+    return url.includes('file=') ? new Response(JSON.stringify({ ...await r.json(), analysis: { tr12: { stub: '—', ate: '—', edit: '—', loop: 'src/‮a.js ×3 (zero 3)', reread: '—' } } })) : r
+  }) as typeof fetch
+  await m.open()
+  const line = textOf(all(runCard(m, 'tr12')).find(n => classes(n).includes('analysis'))!)
+  expect(line).toBe('loop on src/\\u202ea.js ×3 (old text not found ×3)')
+})
+
+test('film mode: the Diff sides mask a model a row name carries; the Diff root is a named region', async () => {
+  setFilm(true)
+  const side = { name: 'tuned · secret-model', run: dRun, events: dEvents, config }
+  const html = await renderToString(createSSRApp(Diff, { a: side, b: { ...side, name: 'bare · secret-model' } }))
+  expect(html).toContain('A · tuned · model #1')
+  expect(html).toContain('B · bare · model #1')
+  expect(html).not.toContain('secret-model')
+  expect(html).toMatch(/<div class="diff"[^>]* role="region"[^>]* aria-label="Comparison"/)
 })

@@ -1242,7 +1242,7 @@ test('the Run row sticks while a run can be aborted; a finished run\'s header st
   const es = streamsOf()
   const row = () => all(app.root).find(n => hasClass(n, 'run-row'))!
   try {
-    expect(hasClass(row(), 'stuck')).toBe(false) // nothing to abort
+    expect(hasClass(row(), 'stuck')).toBe(true) // no run open: the row sticks, as it always did
     await runHere(app.root, answers)
     expect(byId(app.root, 'task')).toBeUndefined()
     expect(hasClass(row(), 'stuck')).toBe(true); expect(hasClass(headOf(app.root)!, 'stuck')).toBe(false)
@@ -1779,5 +1779,28 @@ test('Edit next run moves focus into Task: the button it sat on is gone', async 
     focused = button(app.root, 'Edit next run')!
     await press(app.root, 'Edit next run')
     expect(focused).toBe(byId(app.root, 'task'))
+  } finally { es.restore() }
+})
+
+test('the ⌘↵ hint shows only while Task is on screen', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
+  const es = streamsOf()
+  const hint = () => textOf(app.root).includes(en['app.runKeys'])
+  try {
+    expect(hint()).toBe(true)
+    await openFirst(app)
+    expect(hint()).toBe(false)
+    await press(app.root, 'Edit next run')
+    expect(hint()).toBe(true)
+  } finally { es.restore() }
+})
+
+test('the bar shows the task\'s first line with text: leading blank lines are skipped', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await typeInto(app.root, 'task', '\n  \nfix the slug\nthen test it')
+    await openFirst(app)
+    expect(textOf(all(barOf(app.root)!).find(n => hasClass(n, 'task-line'))!)).toBe('fix the slug')
   } finally { es.restore() }
 })

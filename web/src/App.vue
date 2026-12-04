@@ -336,13 +336,13 @@ watch(() => config.value.backend.model, () => {
         <label for="task" :title="t('h.task')">Task</label>
         <textarea id="task" ref="taskRef" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
         </template>
-        <div v-else class="row compose-bar" @keydown.esc="escClose"><button ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ shown(task.split('\n')[0], names) }}</span></div>
+        <div v-else class="row compose-bar" @keydown.esc="escClose"><button ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ shown(task.trim().split('\n')[0], names) }}</span></div>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }}</div>
-        <div class="row run-row" :class="{ stuck: canAbort() }">
+        <div class="row run-row" :class="{ stuck: !runId || canAbort() }">
           <button class="primary" @click="start" :disabled="!canRun()">Run</button>
           <button @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
-          <span class="muted">{{ t('app.runKeys') }}</span>
+          <span v-if="!runId || composing" class="muted">{{ t('app.runKeys') }}</span>
           <span v-if="runBlock" class="muted">{{ runBlock }}</span>
           <span class="err" role="alert">{{ shown(error, names) }}</span>
         </div>
