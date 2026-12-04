@@ -4,6 +4,8 @@ import { createRenderer, nextTick, type App as VueApp } from 'vue'
 import Bench from '../web/src/Bench.vue'
 import { setFilm } from '../web/src/film'
 import { harness } from './helpers.js'
+import { WIDE_HEAD, P_HEAD } from '../src/core/bench'
+import { t } from '../web/src/i18n'
 
 // Runs in the `dom` project (vitest.config.ts). The renderer is the DOM-less one of app-vue.test.ts.
 type N = { tag: string; text: string; props: Record<string, any>; on: Record<string, ((e: object) => void)[]>; children: N[]; options: N[]; parent?: N; checked?: boolean; value?: unknown
@@ -135,4 +137,19 @@ test('New bench: the question shows under a 409, the form\'s own Start waits, an
   expect(m.consent()).toBeDefined()
   await m.pick('b')
   expect(m.consent()).toBeUndefined()
+})
+
+test('the bench table shows the deciding columns first; the wide ones come with More columns', async () => {
+  const m = await mount({}); await m.open()
+  const heads = () => all(m.find(n => n.tag === 'table')!).filter(n => n.tag === 'th')
+  const names = () => heads().map(n => textOf(n))
+  expect(names()).not.toContain(WIDE_HEAD[0])
+  expect(names()[3]).toBe('how runs ended')
+  await m.click('More columns')
+  for (const w of [...WIDE_HEAD, ...P_HEAD]) expect(names()).toContain(w)
+  const title = (w: string) => heads().find(n => textOf(n) === w)!.props.title
+  expect(title(WIDE_HEAD[0])).toBe(t('h.wide'))
+  expect(title(P_HEAD[0])).toBe(t('h.p'))
+  await m.click('Fewer columns')
+  expect(names()).not.toContain(WIDE_HEAD[0])
 })

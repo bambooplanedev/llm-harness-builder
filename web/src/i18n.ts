@@ -178,6 +178,8 @@ export const en = {
   'h.medTurns': "Median turns over all of the harness's runs, failed ones included.",
   'h.medTime': 'Median wall-clock time of one run.',
   'h.medCost': 'Median cost of a run in dollars: usage from the server × the price from the harness (pricePerMTok).',
+  'h.wide': 'mean per run, or per success on the tasks shared with the first harness of the same model; ! = dearer than evolve allows',
+  'h.p': 'p (permutations): two-sided permutation test of the mean against the first harness of the same model, shuffled inside each task. With many columns some p < 0.05 come by chance.',
   'h.peak': "The largest request + answer among the harness's runs, in the server's tokens: how close the runs came to the context window.\nYellow — over 90% of the window.",
   'h.again': 'The same bench once more: the same harnesses, task, n and timeout, into a new JSON; the old one stays.\nThe model server is checked first (preflight): if it is unreachable, the bench does not start and you will see why.',
   'h.againBusy': 'A run of this bench is still going: wait for it to finish.',

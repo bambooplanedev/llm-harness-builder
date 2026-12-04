@@ -136,7 +136,8 @@ table.bench th { text-align: left; font: 600 11px var(--sans); letter-spacing: .
 table.bench td { padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
 table.bench tr:last-child td { border-bottom: 0; }
 table.bench .n { text-align: right; }
-table.bench tr.on td { background: var(--accent-bg); }
+table.bench td:first-child, table.bench th:first-child { position: sticky; left: 0; background: var(--surface); }
+table.bench tr.on td, table.bench tr.on td:first-child { background: var(--accent-bg); }
 table.bench td .chip + .chip { margin-left: 4px; }
 /* The PASS rate as a point on 0..1, its 95% interval as the band around it. */
 .ci { position: relative; width: 140px; height: 14px; }

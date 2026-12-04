@@ -137,6 +137,7 @@ async function startNew() {
 // Per-success costs against the first harness on the same model (the same rule as evolve) and the tool-use means; '-' where a run did not report.
 // p is up to 20000 shuffles per number per harness, and a poll hands over a new result every two seconds: it is redone only when a run came in or the file changed.
 let pKey = '', pMemo: string[][] = [], pText = ''
+const more = ref(false)
 const wide = computed(() => {
   const hs = result.value?.harnesses ?? [], key = `${result.value?.date}/${runs.value.length}`
   if (key !== pKey) { pMemo = pCells(hs); pText = formatTable(hs, { wide: true }); pKey = key }
@@ -304,9 +305,10 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           </div>
           <button v-if="!example" @click="again" :disabled="starting || !!active" :title="active ? t('h.againBusy') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
         </div>
+        <button v-if="runs.length" @click="more = !more">{{ more ? 'Fewer columns' : 'More columns' }}</button>
         <div v-if="runs.length" class="table-wrap">
           <table class="bench">
-            <thead><tr><th>harness</th><th class="n" :title="t('h.pass')">pass</th><th :title="t('h.rate')">rate · 95% interval</th><th class="n" :title="t('h.medTurns')">med turns</th><th class="n" :title="t('h.medTime')">med time</th><th v-if="hasCost" class="n" :title="t('h.medCost')">med cost</th><th v-if="hasPeak" class="n" :title="t('h.peak')">peak tok</th><th v-for="w in [...WIDE_HEAD, ...P_HEAD]" :key="w" class="n" :title="w.startsWith('p ') ? 'p (permutations): two-sided permutation test of the mean against the first harness of the same model, shuffled inside each task. With many columns some p < 0.05 come by chance.' : 'mean per run, or per success on the tasks shared with the first harness of the same model; ! = dearer than evolve allows'">{{ w }}</th><th :title="t('h.reasons')">how runs ended</th></tr></thead>
+            <thead><tr><th>harness</th><th class="n" :title="t('h.pass')">pass</th><th :title="t('h.rate')">rate · 95% interval</th><th :title="t('h.reasons')">how runs ended</th><th class="n" :title="t('h.medTurns')">med turns</th><th class="n" :title="t('h.medTime')">med time</th><th v-if="hasCost" class="n" :title="t('h.medCost')">med cost</th><th v-if="hasPeak" class="n" :title="t('h.peak')">peak tok</th><template v-if="more"><th v-for="w in [...WIDE_HEAD, ...P_HEAD]" :key="w" class="n" :title="w.startsWith('p ') ? t('h.p') : t('h.wide')">{{ w }}</th></template></tr></thead>
             <tbody>
               <tr v-for="(h, hi) in result.harnesses" :key="labels[hi]" :class="{ on: labels[hi] === openHarness }">
                 <td>{{ labels[hi] }}</td>
@@ -317,12 +319,12 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                     <div class="pt" :style="{ left: pct(h.pass / h.runs.length) }"></div></div>
                   <span v-else class="muted">-</span>
                 </td>
+                <td><span v-for="(v, k) in h.reasons" :key="k" :class="['chip', reasonTone(String(k))]">{{ k }} ×{{ v }}</span></td>
                 <td class="n">{{ h.median.turns }}</td>
                 <td class="n">{{ mmss(h.median.ms) }}</td>
                 <td v-if="hasCost" class="n">{{ medCost(h) }}</td>
                 <td v-if="hasPeak" class="n" :class="{ warn: nCtx && (peak(h) ?? 0) > nCtx * 0.9 }">{{ peak(h)?.toLocaleString(lang) ?? '-' }}</td>
-                <td v-for="(w, wi) in wide[hi]" :key="wi" class="n">{{ w }}</td>
-                <td><span v-for="(v, k) in h.reasons" :key="k" :class="['chip', reasonTone(String(k))]">{{ k }} ×{{ v }}</span></td>
+                <template v-if="more"><td v-for="(w, wi) in wide[hi]" :key="wi" class="n">{{ w }}</td></template>
               </tr>
             </tbody>
           </table>
