@@ -1224,6 +1224,51 @@ test('loading over unsaved edits asks first; a clean form, or only a picked mode
   expect(asked).toBe(2)
 })
 
+// Save as over a name the page already lists asks first; the name is compared without case.
+const typeName = async (app: { root: N }, v: string) => { const b = nameBox(app.root); b.value = v; b.on.input?.forEach(f => f({ target: b })); await settle() }
+test('Save as over an existing name asks; no keeps the file and the form', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  expect(nameBox(app.root).value).toBe('tuned')
+  let asked = ''
+  globalThis.confirm = (m?: string) => { asked = String(m); return false }
+  await press(app.root, 'Save as')
+  expect(asked).toBe(en['app.overwrite'].replace('{name}', 'tuned'))
+  expect(app.calls.some(c => c.url === '/api/harnesses/tuned' && c.body)).toBe(false)
+  expect(nameBox(app.root).value).toBe('tuned')
+  expect(all(app.root).filter(n => n.props.role === 'alert' && textOf(n)).length).toBe(0)
+})
+
+test('the name is compared without case: Tuned over tuned asks', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  await typeName(app, 'Tuned')
+  let asked = 0
+  globalThis.confirm = () => { asked++; return false }
+  await press(app.root, 'Save as')
+  expect(asked).toBe(1)
+  expect(app.calls.some(c => c.url.startsWith('/api/harnesses/') && c.body)).toBe(false)
+})
+
+test('Save as over an existing name saves when yes', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  globalThis.confirm = () => true
+  await press(app.root, 'Save as')
+  expect(app.calls.find(c => c.url === '/api/harnesses/tuned' && c.body)).toBeDefined()
+})
+
+test('Save as under a new name saves without asking', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  await typeName(app, 'fresh')
+  let asked = 0
+  globalThis.confirm = () => { asked++; return false }
+  await press(app.root, 'Save as')
+  expect(asked).toBe(0)
+  expect(app.calls.find(c => c.url === '/api/harnesses/fresh' && c.body)).toBeDefined()
+})
+
 // To Workbench from a bench run card. Bench reads `document` (visibility, title), which this renderer has none of:
 // a stub, removed by afterEach once the app (and the Bench a failed test leaves open) is unmounted.
 const benchDate = '2026-09-13T10:00:00.000Z'
