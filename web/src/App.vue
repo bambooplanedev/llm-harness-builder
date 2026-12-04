@@ -99,8 +99,11 @@ async function refreshModels() {
   try {
     models.value = await api.models(b.kind, b.baseUrl, b.apiKeyEnv)
     // A list from elsewhere is hundreds of models at every price, and a hosted one is public, so it arrives before the key is typed:
-    // the form picks by itself only from a keyless list on this machine.
-    if (!b.model && !b.apiKeyEnv && isLoopbackUrl(b.baseUrl) && models.value[0]) b.model = models.value[0]
+    // the form picks by itself only from a keyless list on this machine. The page's own pick is no edit: a base without a model takes it too.
+    if (!b.model && !b.apiKeyEnv && isLoopbackUrl(b.baseUrl) && models.value[0]) {
+      b.model = models.value[0]
+      if (!baseConfig.value.backend.model) baseConfig.value.backend.model = b.model
+    }
   }
   catch (e) { models.value = []; modelsError.value = `cannot list models: ${(e as Error).message}` }
   if (b.model === picked) await refreshInfo() // a model picked from the list above is asked for by the model watch

@@ -32,7 +32,7 @@ const { createApp } = createRenderer<N, N>({
 const saved = globalThis.fetch, savedConfirm = globalThis.confirm
 const apps: VueApp[] = []
 // Unmounted, so a poll App keeps while evolve runs never outlives its test.
-afterEach(() => { apps.splice(0).forEach(a => a.unmount()); globalThis.fetch = saved; globalThis.confirm = savedConfirm; lang.value = 'en'; setFilm(false) })
+afterEach(() => { apps.splice(0).forEach(a => a.unmount()); delete (globalThis as { document?: unknown }).document; globalThis.fetch = saved; globalThis.confirm = savedConfirm; lang.value = 'en'; setFilm(false) })
 const settle = async () => { for (let i = 0; i < 5; i++) { await new Promise(r => setTimeout(r, 0)); await nextTick() } }
 /** Mounts App against a fetch that answers by URL (a function answer gets the body and may return a Response); `infos` counts what the form asked of /api/model-info. */
 async function mount(answers: Record<string, unknown>) {
@@ -1124,6 +1124,50 @@ test('loading over unsaved edits asks first; a clean form, or only a picked mode
   expect(prompt().value).toBe('LOADED')
   await app.load('k')                      // clean again
   expect(asked).toBe(2)
+})
+
+// To Workbench from a bench run card. Bench reads `document` (visibility, title), which this renderer has none of:
+// a stub, removed by afterEach once the app (and the Bench a failed test leaves open) is unmounted.
+const benchDate = '2026-09-13T10:00:00.000Z'
+const benchAnswers = (config: ReturnType<typeof harness>) => {
+  const files = [{ file: 'b1.json', date: benchDate, model: ['bench-model'], complete: true }]
+  const result = { version: 1, date: benchDate, task: 't', n: 1, timeoutS: 60, complete: true, harnesses: [{ name: config.name, config, pass: 1, reasons: { final: 1 },
+    median: { turns: 1, toolCalls: 1, ms: 1 }, runs: [{ round: 1, verdict: 'PASS', reason: 'final', turns: 1, toolCalls: 1, parseErrors: 0, ms: 1, workdir: '/tmp/bench-wd', trace: 'aabbccdd' }] }] }
+  return { '/api/bench?': { files }, '/api/bench?file=b1.json': { files, result, analysis: {} } }
+}
+async function viaBench(root: N) {
+  (globalThis as { document?: unknown }).document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
+  button(root, 'Bench')!.props.onClick(); await settle()
+  all(root).find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes('b1.json'))!.props.onClick(); await settle()
+  button(root, 'To Workbench')!.props.onClick(); await settle()
+}
+
+test('To Workbench on a fresh page replaces the form without asking: the model the page picked by itself is not an edit', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': ['qwen3:8b'], ...benchAnswers(harness({ name: 'bench-h' })) })
+  expect(all(app.root).find(n => n.props['aria-label'] === 'Model id')!.value).toBe('qwen3:8b') // picked by the page
+  let asked = 0
+  globalThis.confirm = () => { asked++; return false }
+  await viaBench(app.root)
+  expect(asked).toBe(0)
+  expect(nameBox(app.root).value).toBe('bench-h')
+  expect(all(app.root).find(n => n.props.placeholder === '/path/to/project')!.value).toBe('/tmp/bench-wd')
+})
+
+test('To Workbench over a real edit asks; a no leaves the form, the workdir and the tab as they were', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': ['qwen3:8b'], ...benchAnswers(harness({ name: 'bench-h', systemPrompt: 'BENCH' })) })
+  const prompt = () => all(app.root).find(n => n.props['aria-label'] === 'System prompt')!
+  const b = prompt(); b.value = 'MINE'; b.on.input?.forEach(f => f({ target: b })); await settle()
+  const wd = all(app.root).find(n => n.props.placeholder === '/path/to/project')!
+  wd.value = '/tmp/mine'; wd.on.input?.forEach(f => f({ target: wd })); await settle()
+  let asked = 0
+  globalThis.confirm = () => { asked++; return false }
+  await viaBench(app.root)
+  expect(asked).toBe(1)
+  expect(button(app.root, 'To Workbench')).toBeDefined() // still on the Bench tab
+  workbench(app.root).props.onClick(); await settle()
+  expect(prompt().value).toBe('MINE')
+  expect(nameBox(app.root).value).not.toBe('bench-h')
+  expect(all(app.root).find(n => n.props.placeholder === '/path/to/project')!.value).toBe('/tmp/mine')
 })
 
 test('the load select goes back to "— load —" after every pick', async () => {
