@@ -17,9 +17,11 @@ import { readFileSync } from 'node:fs'
 
 // Runs in the `dom` project (vitest.config.ts). The renderer is the DOM-less one of app-vue.test.ts.
 type N = { tag: string; text: string; props: Record<string, any>; on: Record<string, ((e: object) => void)[]>; children: N[]; options: N[]; parent?: N; checked?: boolean; value?: unknown
-  addEventListener(type: string, fn: (e: object) => void): void; removeEventListener(): void; scrollHeight: number; scrollTop: number; clientHeight: number; calls: string[]; focus(): void; scrollIntoView(arg?: unknown): void }
+  addEventListener(type: string, fn: (e: object) => void): void; removeEventListener(): void; scrollHeight: number; scrollTop: number; clientHeight: number; calls: string[]; focus(): void; scrollIntoView(arg?: unknown): void
+  readonly firstElementChild: N | null }
 const node = (tag: string, text = ''): N => ({ tag, text, props: {}, on: {}, children: [], options: [],
   addEventListener(type, fn) { (this.on[type] ??= []).push(fn) }, removeEventListener() {}, scrollHeight: 0, scrollTop: 0, clientHeight: 0, calls: [],
+  get firstElementChild() { return this.children.find(c => !c.tag.startsWith('#')) ?? null },
   focus() { this.calls.push('focus'); (g.document as { activeElement?: N }).activeElement = this }, scrollIntoView() { this.calls.push('scrollIntoView') } })
 const all = (n: N): N[] => [n, ...n.children.flatMap(all)]
 const textOf = (n: N): string => n.tag === '#comment' ? '' : n.text + n.children.map(textOf).join('')
@@ -1022,4 +1024,72 @@ test('under uk, the live row says how far into the timeout in Ukrainian', async 
     expect(row).toContain(uk['bench.ofTimeout'].replace('{t}', '').replace('{total}', '60s'))
     expect(row).not.toContain(' of ')
   } finally { lang.value = 'en' }
+})
+
+// Final fix wave. A trace id from the bench JSON is never an Object key; focus never drops to the page when its control goes.
+const active = () => (g.document as { activeElement: unknown }).activeElement
+const focusAt = (n: unknown) => { (g.document as { activeElement: unknown }).activeElement = n }
+
+test('a run whose trace id is an Object key still has its card, with no analysis line; the picker still opens a bench', async () => {
+  for (const trace of ['constructor', 'toString', '__proto__']) {
+    const two = [...files, { ...files[0], file: 'other.json' }]
+    const m = await mount({}, false, two, config.backend, { result: oneRun({ trace }) })
+    await m.open()
+    expect(textOf(runCard(m, trace)), trace).toContain('PASS')
+    expect(all(runCard(m, trace)).some(n => classes(n).includes('analysis')), trace).toBe(false)
+    m.find(n => n.props.class === 'open' && textOf(n).includes('other.json'))!.props.onClick(); await settle()
+    expect(pickerSummary(m), trace).toBe('Change bench · other.json')
+  }
+})
+
+test('Diff: a config path that is an Object key (constructor) shows as its path, not as a function', async () => {
+  const html = await diffHtml({ ...config, constructor: 1 })
+  expect(html).toContain('<code>constructor</code>')
+  expect(html).not.toContain('native code')
+})
+
+test('a pick moves focus to the picker summary: the card it sat on folds away', async () => {
+  const m = await mount({})
+  focusAt(null)
+  await m.open()
+  expect(active()).toBe(picker(m).children.find(n => n.tag === 'summary'))
+})
+
+test('closing the open run by ×, by Esc or by its card again moves focus to that run\'s card', async () => {
+  const m = await mounted(duo(), { events: { tr12: [] } })
+  const card = () => runCard(m, 'tr12')
+  const page = m.find(n => classes(n).includes('layout') && classes(n).includes('bench'))!
+  const close = {
+    '×': () => all(runHead(m)!).find(n => n.props['aria-label'] === 'Close run')!.props.onClick(),
+    Esc: () => page.props.onKeydown({ key: 'Escape', target: runHead(m) }),
+    card: () => card().props.onClick(),
+  }
+  for (const [how, f] of Object.entries(close)) {
+    card().props.onClick(); await settle()
+    expect(runHead(m), how).toBeDefined()
+    focusAt(runHead(m))
+    f(); await settle()
+    expect(runHead(m), how).toBeUndefined()
+    expect(active(), how).toBe(card())
+  }
+})
+
+test('both Cancels move focus to the New bench toggle', async () => {
+  const m = await mount({ '/api/bench/again': ask('h1') })
+  await m.open()
+  await m.click('Run bench again')
+  focusAt(m.button('Cancel'))
+  await m.click('Cancel')
+  expect(active()).toBe(m.button('New bench'))
+  await m.click('New bench')
+  focusAt(m.button('Cancel'))
+  await m.click('Cancel')
+  expect(active()).toBe(m.button('New bench'))
+})
+
+test('a harness name in the table moves focus to its group\'s summary', async () => {
+  const m = await mounted(duo())
+  const group = m.find(n => n.tag === 'details' && all(n).some(c => c.tag === 'h3' && textOf(c) === 'b · runs'))!
+  all(table(m)).find(n => n.tag === 'button' && textOf(n) === 'b')!.props.onClick(); await settle()
+  expect(active()).toBe(group.children.find(n => n.tag === 'summary'))
 })

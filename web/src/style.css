@@ -155,7 +155,8 @@ details.inspector pre { max-height: 300px; overflow: auto; background: var(--sun
 .bench-intro { max-width: 60ch; }
 .table-wrap { margin: 14px 0 6px; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 table.bench { border-collapse: collapse; width: 100%; font: 13px var(--mono); }
-table.bench th { text-align: left; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+/* A header wraps between its words when the table would not fit otherwise ("med / turns"): at 1280 the default table fits its pane. */
+table.bench th { text-align: left; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: normal; vertical-align: bottom; }
 table.bench td { padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
 table.bench tr:last-child td { border-bottom: 0; }
 table.bench .n { text-align: right; }

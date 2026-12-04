@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { ref, shallowRef, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { api, type Delta, type EvolveStatus, type HarnessConfig, type HarnessEvent, type RunSummary, type ServerInfo } from './api'
 import { DEMO_TASK } from '../../src/core/prompts'
 import { isLoopbackUrl, listsModelsByItself, KEY_ENV } from '../../src/core/config'
@@ -196,9 +196,15 @@ const endText = computed(() => {
   const c = endCause(events.value)
   return c ? shown(t(c.k, c.p), { ...names.value, models: [...names.value.models, runModelName.value, ...namesIn(events.value).models] }) : ''
 })
+/** Task and the bar's Edit next run: focus that sat on a control the page takes away goes to the one that takes its place. */
+const taskRef = shallowRef<HTMLElement | null>(null), editRef = shallowRef<HTMLElement | null>(null)
+const focusOn = (el: typeof taskRef) => void nextTick(() => el.value?.focus())
+/** The composer comes back in the run's place: focus goes into Task. */
 function close() {
   compareWith(''); unsub?.(); unsub = null; runId.value = ''; events.value = []; exampleOpen.value = false; exampleVerdict.value = ''; exampleHead.value = undefined
+  focusOn(taskRef)
 }
+function editNext() { composing.value = true; formFolded.value = false; focusOn(taskRef) }
 function open(id: string, runTaskText: string, active = false, example = false) {
   compareWith(''); showGroups(false); exampleOpen.value = example; exampleVerdict.value = ''; exampleHead.value = undefined; unsub?.(); events.value = []; live.value = {}; verdict.value = ''; runId.value = id; runTask.value = runTaskText; openActive.value = active; composing.value = false; browse.value = null
   unsub = api.events(id,
@@ -214,7 +220,8 @@ const openExample = (id: string, v: 'PASS' | 'FAIL') => api.runs(true).then(rs =
 }).catch(e => (error.value = e.message))
 /** Run's one enabled condition: the button and ⌘↵ / Ctrl+↵ in Task share it. */
 const canRun = () => !running() && !mcpError.value && !runBlock.value
-const runKey = () => { if (canRun()) start() }
+/** The run folds the composer away under the keys: focus goes to the bar, where Esc still closes the finished run. */
+const runKey = async () => { if (canRun()) { await start(); focusOn(editRef) } }
 /** Esc inside the run view closes a finished run. It never aborts: an abort is not undone. */
 const escClose = () => { if (runId.value && !running()) close() }
 async function start() {
@@ -327,9 +334,9 @@ watch(() => config.value.backend.model, () => {
         </div>
         </div>
         <label for="task" :title="t('h.task')">Task</label>
-        <textarea id="task" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
+        <textarea id="task" ref="taskRef" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
         </template>
-        <div v-else class="row compose-bar"><button @click="composing = true; formFolded = false">Edit next run</button> <span class="task-line">{{ shown(task.split('\n')[0], names) }}</span></div>
+        <div v-else class="row compose-bar" @keydown.esc="escClose"><button ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ shown(task.split('\n')[0], names) }}</span></div>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }}</div>
         <div class="row run-row" :class="{ stuck: canAbort() }">
           <button class="primary" @click="start" :disabled="!canRun()">Run</button>

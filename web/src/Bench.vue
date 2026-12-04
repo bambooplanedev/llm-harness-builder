@@ -56,14 +56,21 @@ function leaveDiff() { closeDiff(); void nextTick(() => headRef.value?.focus()) 
 function esc(e: KeyboardEvent) {
   if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) return
   if (diff.value) leaveDiff()
-  else if (sel.value !== 'live') sel.value = 'live'
+  else unpin()
+}
+/** Template-ref maps by key: each harness's run group by row name (for its name in the table), each run card's button by trace id. */
+const groups = new Map<string, HTMLDetailsElement>(), cards = new Map<string, HTMLElement>()
+const refIn = <E,>(m: Map<string, E>, k: string) => (el: unknown) => { el ? m.set(k, el as E) : m.delete(k) }
+/** Closing the open run takes its heading away: focus goes to the run's card. */
+function unpin() {
+  if (sel.value === 'live') return
+  const id = sel.value.id
+  sel.value = 'live'
+  void nextTick(() => cards.get(id)?.focus())
 }
 /** A run card opens its run; the open one's card closes it. */
-const pin = (id: string) => { sel.value = sel.value !== 'live' && sel.value.id === id ? 'live' : { id } }
-/** Each harness's run group by row name, for its name in the table: a template-ref map. */
-const groups = new Map<string, HTMLDetailsElement>()
-const groupRef = (name: string) => (el: unknown) => { el ? groups.set(name, el as HTMLDetailsElement) : groups.delete(name) }
-function toGroup(name: string) { const d = groups.get(name); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }) } }
+const pin = (id: string) => { if (sel.value !== 'live' && sel.value.id === id) unpin(); else sel.value = { id } }
+function toGroup(name: string) { const d = groups.get(name); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); (d.firstElementChild as HTMLElement | null)?.focus() } }
 
 let gen = 0
 let timer: ReturnType<typeof setTimeout> | null = null
@@ -122,6 +129,9 @@ const accepted = ref(false)
 /** The question goes when what it was asked about goes; an answer still on its way is then not shown. */
 let asks = 0
 const drop = () => { pending.value = undefined; asks++ }
+/** Both Cancels take away the panel their button was in: focus goes back to New bench. */
+const newRef = shallowRef<HTMLElement | null>(null)
+const toNew = () => void nextTick(() => newRef.value?.focus())
 /** The bench JSON this server started, while it runs (from every tick, so a reload keeps it): Stop bench shows for it. */
 const own = ref('')
 const stopping = ref(false)
@@ -198,6 +208,8 @@ const shownFiles = computed(() => {
   const q = fileFilter.value.toLowerCase()
   return files.value.filter(f => !q || `${f.file} ${shown(f.model.join(', '), names.value)}`.toLowerCase().includes(q))
 })
+/** Each run card's analysis line by trace id. The id is the bench JSON's: only an own key of `analysis` is a run's, never `constructor`. */
+const analysisLine = computed(() => new Map(runs.value.flatMap(r => r.trace && Object.hasOwn(analysis.value, r.trace) ? [[r.trace, cardCells(analysis.value[r.trace])] as const] : [])))
 /** A file card's line: its task, then each harness's PASS count ("tuned 5/5, guard-only 0/5, +3"). The server made both showable. */
 const cardLine = (f: BenchFile) => {
   const rows = [...(f.rows ?? []).map(r => `${r.name} ${r.pass}/${r.runs}`), ...f.more ? [`+${f.more}`] : []].join(', ')
@@ -256,11 +268,14 @@ const onVisible = () => { if (!document.hidden) restart() }
 
 /** The bench list: open until a bench is; @toggle keeps it in step when opened by hand, so the next pick closes it. */
 const pickerOpen = ref(true)
+/** Its summary takes the focus of whatever opened a bench: a card the pick folds away, a Start or an Open that goes. */
+const pickerRef = shallowRef<HTMLElement | null>(null)
 function openFile(f: string) {
   closeDiff(); drop(); pickerOpen.value = false
   file.value = f; sel.value = 'live'; result.value = null; analysis.value = {}; active.value = null; events.value = []
   unsub?.(); unsub = null
   restart()
+  void nextTick(() => pickerRef.value?.focus())
 }
 
 watch(sel, s => {
@@ -308,14 +323,14 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
       <div class="bench-title"><h2 class="head">Bench</h2> <button class="link" @click="emit('example', !example)">{{ example ? 'your benches' : 'Examples' }}</button></div>
       <div v-if="example" class="hint">{{ t('bench.exampleNote') }}</div>
       <div v-else class="actions">
-        <button :aria-expanded="newOpen" @click="toggleNew">New bench</button>
+        <button ref="newRef" :aria-expanded="newOpen" @click="toggleNew">New bench</button>
         <button v-if="starting || own" :disabled="stopping" :title="t('bench.stopTitle')" @click="stop">{{ stopping ? 'stopping…' : 'Stop bench' }}</button>
       </div>
       <div v-if="!files.length && !example" class="hint">
         <T k="bench.empty"><template #cmd><code>llm-harness-builder bench</code></template><template #examples><button class="link" @click="emit('example', true)">Examples</button></template></T><br>
         <T k="bench.emptyRuns"><template #runs><code>runs/*.json</code></template><template #out><code>--out</code></template></T>
       </div>
-      <details v-if="files.length" class="bench-picker" :open="pickerOpen" @toggle="pickerOpen = ($event.target as HTMLDetailsElement).open"><summary>{{ file ? `Change bench · ${file}` : tn('bench.pickSummary', files.length) }}</summary>
+      <details v-if="files.length" class="bench-picker" :open="pickerOpen" @toggle="pickerOpen = ($event.target as HTMLDetailsElement).open"><summary ref="pickerRef">{{ file ? `Change bench · ${file}` : tn('bench.pickSummary', files.length) }}</summary>
       <input type="search" v-model="fileFilter" aria-label="Filter benches" placeholder="file, model">
       <div class="runs">
         <div v-for="f in shownFiles" :key="f.file" :class="{ card: 1, on: f.file === file }">
@@ -334,18 +349,18 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </button>
         <div v-if="!runs.length && state !== 'done'" class="hint">{{ t(state === 'running' ? 'bench.round1' : 'bench.noRunIdle') }}</div>
         <div class="runs">
-          <details v-for="(h, hi) in result.harnesses" :key="labels[hi]" :ref="groupRef(labels[hi])" open>
+          <details v-for="(h, hi) in result.harnesses" :key="labels[hi]" :ref="refIn(groups, labels[hi])" open>
             <summary><h3 class="group">{{ shown(labels[hi], names) }} · runs</h3></summary>
             <div v-for="(r, i) in h.runs" :key="labels[hi] + '#' + i" :class="{ card: 1, notrace: !r.trace, on: !!r.trace && sideA?.run.trace === r.trace, b: !!r.trace && diff?.run.trace === r.trace }">
               <!-- a button is named short; the card's text describes it -->
-              <component :is="r.trace ? 'button' : 'div'" class="open" @click="r.trace && pin(r.trace)"
+              <component :is="r.trace ? 'button' : 'div'" :ref="r.trace ? refIn(cards, r.trace) : undefined" class="open" @click="r.trace && pin(r.trace)"
                 :aria-label="r.trace ? `${shown(`${labels[hi]} ${runTitle(r)}`, names)}, ${r.verdict}, ${tn('count.turns', r.turns)}, ${mmss(r.ms)}` : undefined"
                 :aria-describedby="r.trace ? `run-${hi}-${i}` : undefined">
                 <span :id="`run-${hi}-${i}`" class="details">
                 <span class="line split"><span><b>{{ runTitle(r) }}</b> <span :class="['chip', 'solid', r.verdict === 'PASS' ? 'ok' : 'err']">{{ r.verdict }}</span> {{ r.reason }}</span><span>{{ tn('count.turns', r.turns) }} · {{ tn('count.calls', r.toolCalls) }} · {{ mmss(r.ms) }}</span></span>
                 <span v-if="r.verdict === 'FAIL' && r.reason === 'final'">{{ t('bench.redTests') }}</span>
                 <span v-if="r.lastError" class="clip" :title="shown(r.lastError, names)">{{ shown(r.lastError, names) }}</span>
-                <span v-if="r.trace && analysis[r.trace] && cardCells(analysis[r.trace])" class="analysis" :title="t('h.analysis')">{{ shown(cardCells(analysis[r.trace]), names) }}</span>
+                <span v-if="r.trace && analysisLine.get(r.trace)" class="analysis" :title="t('h.analysis')">{{ shown(analysisLine.get(r.trace)!, names) }}</span>
                 <small class="where" :title="shown(r.workdir, names)">
                   <template v-if="r.trace">{{ r.trace }}</template>
                   <template v-else>{{ t('bench.noTrace') }}</template> · {{ lastSegment(shown(r.workdir, names)) }}
@@ -367,7 +382,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <p>{{ t('bench.consent') }}</p>
         <pre class="consent">{{ pending.text }}</pre>
         <label class="accept"><input type="checkbox" :checked="accepted" @change="accepted = ($event.target as HTMLInputElement).checked"> I accept these commands</label>
-        <div class="row"><button class="primary" :disabled="!accepted || starting" @click="start(pending.call, pending.hash, pending.done)">Start</button> <button @click="pending = undefined">Cancel</button></div>
+        <div class="row"><button class="primary" :disabled="!accepted || starting" @click="start(pending.call, pending.hash, pending.done)">Start</button> <button @click="pending = undefined; toNew()">Cancel</button></div>
       </div>
       <!-- while the question is asked the form is hidden, so one Start is on screen; the question's Cancel brings the form back -->
       <div v-if="newOpen && !pending" class="table-wrap new-bench">
@@ -384,7 +399,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <div class="hint">{{ t('bench.autoApproves') }}</div>
         <div class="row">
           <button class="primary" :disabled="starting || !picked.length || !props.backend.model" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
-          <button @click="toggleNew">Cancel</button>
+          <button @click="toggleNew(); toNew()">Cancel</button>
           <span v-if="!props.backend.model" class="muted">{{ t('bench.needModel') }}</span>
           <span v-else-if="!picked.length" class="muted">{{ t('bench.needHarness') }}</span>
         </div>
@@ -440,7 +455,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
       <h3 v-if="sideA && !sideB" ref="headRef" class="run-head" tabindex="-1">
         <b>{{ shown(sideA.name, names) }} #{{ sideA.run.round }}</b> <span :class="['chip', 'solid', sideA.run.verdict === 'PASS' ? 'ok' : 'err']">{{ sideA.run.verdict }}</span> <span v-if="endText" class="muted">{{ endText }}</span>
         <button v-if="!example" @click="emit('toWorkbench', sideA.config, file)">To Workbench</button>
-        <button aria-label="Close run" @click="sel = 'live'">×</button>
+        <button aria-label="Close run" @click="unpin">×</button>
       </h3>
       <h3 v-else-if="result && events.length && !sideA" class="group">{{ active ? `${active.harness} #${active.round} · ${live ? 'live trace' : t('bench.staleTrace')}` : 'trace' }}</h3>
       <Diff v-if="sideA && sideB" ref="diffRef" :a="sideA" :b="sideB" @close="leaveDiff" />

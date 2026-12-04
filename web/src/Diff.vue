@@ -22,6 +22,8 @@ const onlyIn = (r: { a: string; b: string }) => lineDiff(text(r.a), text(r.b))
 const sides = computed(() => [{ tag: 'A', s: props.a }, { tag: 'B', s: props.b }])
 /** Evolve's label says what an edit may do to the prompt; here both sides are whole prompts. */
 const DIFF_LABEL: Record<string, string> = { ...FIELD_LABEL, systemPrompt: 'system prompt' }
+/** A path's label, '' for none. The path is a key of the bench JSON's config: only an own key of the labels counts, never `constructor`. */
+const label = (path: string) => Object.hasOwn(DIFF_LABEL, path) ? DIFF_LABEL[path] : ''
 /** A scalar leaf as shown: a key missing on one side is the default, not the word undefined. */
 const value = (v: string) => v === 'undefined' ? t('diff.unset') : shown(v, names.value)
 
@@ -93,7 +95,7 @@ const hasEvents = computed(() => props.a.events.length > 0 && props.b.events.len
       <table class="cfg">
         <tr v-for="r in rows" :key="r.path">
           <td>
-            <template v-if="DIFF_LABEL[r.path]">{{ DIFF_LABEL[r.path] }}<br><small class="muted"><code>{{ r.path }}</code></small></template>
+            <template v-if="label(r.path)">{{ label(r.path) }}<br><small class="muted"><code>{{ r.path }}</code></small></template>
             <code v-else>{{ r.path }}</code>
           </td>
           <template v-if="lines(r)">

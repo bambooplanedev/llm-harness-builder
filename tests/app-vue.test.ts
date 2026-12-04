@@ -14,10 +14,12 @@ const llama = harness({ backend: { kind: 'openai', baseUrl: 'http://127.0.0.1:80
 
 /** A DOM-less renderer, enough to mount App, press its buttons and type into v-model boxes: no component-testing dependency. */
 type N = { tag: string; text: string; value?: unknown; props: Record<string, any>; on: Record<string, ((e: object) => void)[]>; children: N[]; parent?: N; options: N[]
-  addEventListener(type: string, fn: (e: object) => void): void; removeEventListener(): void; getRootNode(): object; showModal(): void; close(): void; open?: boolean }
+  addEventListener(type: string, fn: (e: object) => void): void; removeEventListener(): void; getRootNode(): object; showModal(): void; close(): void; open?: boolean; focus(): void; scrollIntoView(): void }
+/** The node a page's focus() last landed on: the renderer has no document of its own. */
+let focused: N | null = null
 const node = (tag: string, text = ''): N => ({ tag, text, props: {}, on: {}, children: [], options: [],
   addEventListener(type, fn) { (this.on[type] ??= []).push(fn) }, removeEventListener() {}, getRootNode: () => ({}),
-  showModal() { this.open = true }, close() { this.open = false } })
+  showModal() { this.open = true }, close() { this.open = false }, focus() { focused = this }, scrollIntoView() {} })
 const all = (n: N): N[] => [n, ...n.children.flatMap(all)]
 const textOf = (n: N): string => n.tag === '#comment' ? '' : n.text + n.children.map(textOf).join('')
 /** A class token, as a browser's classList: `run-head stuck` still has `run-head`. */
@@ -34,7 +36,7 @@ const { createApp } = createRenderer<N, N>({
 const saved = globalThis.fetch, savedConfirm = globalThis.confirm
 const apps: VueApp[] = []
 // Unmounted, so a poll App keeps while evolve runs never outlives its test.
-afterEach(() => { apps.splice(0).forEach(a => a.unmount()); delete (globalThis as { document?: unknown }).document; globalThis.fetch = saved; globalThis.confirm = savedConfirm; lang.value = 'en'; setFilm(false) })
+afterEach(() => { apps.splice(0).forEach(a => a.unmount()); focused = null; delete (globalThis as { document?: unknown }).document; globalThis.fetch = saved; globalThis.confirm = savedConfirm; lang.value = 'en'; setFilm(false) })
 const settle = async () => { for (let i = 0; i < 5; i++) { await new Promise(r => setTimeout(r, 0)); await nextTick() } }
 /** Mounts App against a fetch that answers by URL (a function answer gets the body and may return a Response); `infos` counts what the form asked of /api/model-info. */
 async function mount(answers: Record<string, unknown>) {
@@ -1746,3 +1748,36 @@ async function railName() {
   const card = all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes('second task'))!
   expect(all(card).find(n => n.tag === 'button' && textOf(n) === '⇄')!.props['aria-label']).toBe('Compare with the open run')
 }
+
+// Final fix wave: focus that sat on a control the page removes goes where the next step is, never to the page.
+test('⌘↵ lands focus on Edit next run, and Esc from there closes the finished run into Task', async () => {
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': ['m'], '/api/demo': { workdir: '/tmp/lhb-demo-x' } }
+  const app = await mount(answers)
+  const es = streamsOf()
+  try {
+    await press(app.root, 'Create demo project')
+    const key = (n: N | undefined, e: object) => { for (; n; n = n.parent) [n.props.onKeydown].flat().filter(Boolean).forEach(f => f({ preventDefault() {}, ...e })) }
+    focused = byId(app.root, 'task')!
+    answers['/api/runs'] = { runId: 'r1' }
+    key(byId(app.root, 'task'), { key: 'Enter', metaKey: true }); await settle()
+    answers['/api/runs'] = []
+    expect(byId(app.root, 'task')).toBeUndefined()
+    const edit = button(app.root, 'Edit next run')!
+    expect(focused).toBe(edit)
+    es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle()
+    key(edit, { key: 'Escape' }); await settle()
+    expect(headOf(app.root)).toBeUndefined()
+    expect(focused).toBe(byId(app.root, 'task'))
+  } finally { es.restore() }
+})
+
+test('Edit next run moves focus into Task: the button it sat on is gone', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await openFirst(app)
+    focused = button(app.root, 'Edit next run')!
+    await press(app.root, 'Edit next run')
+    expect(focused).toBe(byId(app.root, 'task'))
+  } finally { es.restore() }
+})
