@@ -1467,6 +1467,16 @@ test('the key\'s env name is named when set', async () => {
   expect(text).toContain(t('app.fromBenchKey', { env: 'OPENROUTER_API_KEY' }))
 })
 
+test('a key pasted in place of the env name is never printed back: no key line, the value nowhere in the notice', async () => {
+  const pasted = 'sk-abc123def456ghi789jkl'
+  const app = await fromBench({ ...mine, kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', model: 'some/model', apiKeyEnv: pasted })
+  await viaBench(app.root)
+  const text = textOf(noticeOf(app.root)!)
+  // still a backend difference: the line about the backend is there, the key's is not
+  expect(text.trim()).toBe(`${t('app.fromBench', { harness: 'bench-h', bench: 'b1.json' })} ${t('app.fromBenchBackend', { backend: 'openai-compatible some/model', host: 'openrouter.ai' })} ×`)
+  expect(text).not.toContain(pasted)
+})
+
 test('film mode masks the bench\'s model and host in the notice', async () => {
   const app = await fromBench({ ...mine, kind: 'openai', baseUrl: 'http://10.1.2.3:8080/v1', model: 'bench-secret-model' })
   setFilm(true)

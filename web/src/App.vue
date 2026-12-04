@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { api, type Delta, type EvolveStatus, type HarnessConfig, type HarnessEvent, type RunSummary, type ServerInfo } from './api'
 import { DEMO_TASK } from '../../src/core/prompts'
-import { isLoopbackUrl, listsModelsByItself } from '../../src/core/config'
+import { isLoopbackUrl, listsModelsByItself, KEY_ENV } from '../../src/core/config'
 import { knobsOff } from '../../src/core/knobs'
 import { stable } from '../../src/core/diff'
 import { NEW_HARNESS, outbound } from './advanced'
@@ -46,7 +46,8 @@ const fromBenchText = computed(() => {
   if (!f) return ''
   return shown([t('app.fromBench', { harness: f.harness, bench: f.bench }),
     b && t('app.fromBenchBackend', { backend: `${kindLabel(b.kind)} ${b.model}`, host: hostOf(b.baseUrl) }),
-    b?.apiKeyEnv && t('app.fromBenchKey', { env: b.apiKeyEnv })].filter(Boolean).join(' '), names.value)
+    // a key pasted in place of the name never matches KEY_ENV, and so is never printed back (as keyNote in the form)
+    typeof b?.apiKeyEnv === 'string' && KEY_ENV.test(b.apiKeyEnv) && t('app.fromBenchKey', { env: b.apiKeyEnv })].filter(Boolean).join(' '), names.value)
 })
 const harnessNames = ref<string[]>([])
 const models = ref<string[]>([]); const modelsError = ref('')
