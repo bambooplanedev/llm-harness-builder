@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from 'vue'
 import { api, type BenchConsent, type ActiveTrace, type AnalysisCells, type BenchFile, type BenchHarness, type BenchResult, type BenchRun, type HarnessConfig, type HarnessEvent } from './api'
 import { cellsLine } from '../../src/core/analyze'
 import { formatTable, wideCells, WIDE_HEAD, pCells, pPass, P_HEAD, extraCols, rowNames, benchModels, median, mmss, wilson, benchTotal, runTitle, BENCH_TASKS, defaultSize } from '../../src/core/bench'
@@ -53,6 +53,8 @@ function closeDiff() { diffUnsub?.(); diffUnsub = null; diff.value = null; diffE
 let gen = 0
 let timer: ReturnType<typeof setTimeout> | null = null
 let stopped = false
+/** Another tab shows: App keeps this page alive, and it sleeps — no poll, no title. */
+let paused = false
 /** Set by the tick's own catch; only the tick clears its own failure, never an SSE error it did not cause. */
 let fetchFailed = false
 
@@ -203,7 +205,7 @@ async function tick() {
   const my = ++gen
   try {
     const r = await api.bench(file.value || undefined, props.example)
-    if (my !== gen || stopped) return
+    if (my !== gen || stopped || paused) return
     files.value = r.files
     own.value = r.own ?? ''
     now.value = Date.now()
@@ -224,12 +226,12 @@ async function tick() {
   } catch (e) {
     if (my === gen) { fetchFailed = true; error.value = (e as Error).message }
   } finally {
-    if (!stopped && my === gen) timer = setTimeout(tick, document.hidden ? 30000 : 2000)
+    if (!stopped && !paused && my === gen) timer = setTimeout(tick, document.hidden ? 30000 : 2000)
   }
 }
 
-function restart() { if (timer) clearTimeout(timer); timer = null; void tick() }
-/** A hidden tab polls every 30 s: back in view, do not wait for it. `gen` covers a tick still in flight. */
+function restart() { if (paused) return; if (timer) clearTimeout(timer); timer = null; void tick() }
+/** A hidden tab polls every 30 s: back in view, do not wait for it. `gen` covers a tick still in flight; asleep, restart does nothing. */
 const onVisible = () => { if (!document.hidden) restart() }
 
 function openFile(f: string) {
@@ -266,10 +268,15 @@ watch(() => events.value.length, async () => {
 
 // Show progress in the browser tab title; reset on unmount handled by existing onUnmounted.
 watch([runs, total, () => result.value?.complete], () => {
+  if (paused) return
   document.title = result.value ? `${runs.value.length}/${total.value}${result.value.complete ? ' done' : ''} · bench` : TITLE
 })
 
 onMounted(() => { document.addEventListener('visibilitychange', onVisible); props.example ? openFile('bench-example.json') : void tick() })
+// The first mount activates too, unpaused: onMounted has already polled.
+onActivated(() => { if (paused) { paused = false; restart() } })
+// The SSE streams stay open: the open run and the Diff are there on return. A consent question goes: it was asked about this view.
+onDeactivated(() => { paused = true; gen++; if (timer) clearTimeout(timer); timer = null; document.title = TITLE; drop(); accepted.value = false })
 onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible); stopped = true; if (timer) clearTimeout(timer); unsub?.(); diffUnsub?.(); document.title = TITLE })
 </script>
 

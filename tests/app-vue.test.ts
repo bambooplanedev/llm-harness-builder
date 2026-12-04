@@ -1,4 +1,4 @@
-import { test, expect, afterEach } from 'vitest'
+import { test, expect, afterEach, vi } from 'vitest'
 import { createRenderer, nextTick, type App as VueApp } from 'vue'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
 import App from '../web/src/App.vue'
@@ -1534,6 +1534,106 @@ test('To Workbench while a run is open and the form is folded shows #task and th
     expect(byId(app.root, 'task')).toBeDefined()
     expect(hasClass(all(app.root).find(n => hasClass(n, 'layout'))!, 'folded')).toBe(false)
   } finally { es.restore() }
+})
+
+// Bench kept across tabs: your benches (b1.json) and the shipped example, each its own page; asleep while another tab shows.
+const doc = () => (globalThis as { document?: { title: string } }).document!
+async function onBench(over: Record<string, unknown> = {}) {
+  const own = benchAnswers(harness({ name: 'bench-h' })), b1 = own['/api/bench?file=b1.json']
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], ...own,
+    '/api/bench?file=bench-example.json&example=1': { ...b1, result: { ...b1.result, taskName: 'example-task' } }, ...over })
+  ;(globalThis as { document?: unknown }).document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
+  await press(app.root, 'Bench')
+  return app
+}
+const openCard = async (root: N, text: string) => { all(root).find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes(text))!.props.onClick(); await settle() }
+const benchHead = (root: N) => { const h = all(root).find(n => hasClass(n, 'bench-head')); return h && textOf(h) }
+const runHeading = (root: N) => { const h = all(root).find(n => n.tag === 'h3' && hasClass(n, 'group') && textOf(n).includes('trace')); return h && textOf(h) }
+const polls = (app: { calls: { url: string }[] }) => app.calls.filter(c => c.url.startsWith('/api/bench?')).length
+
+test('Bench keeps the open bench and run across a trip to Workbench', async () => {
+  const es = streamsOf()
+  try {
+    const app = await onBench()
+    await openCard(app.root, 'b1.json'); await openCard(app.root, 'aabbccdd')
+    const head = benchHead(app.root), run = runHeading(app.root)
+    expect(run).toContain('bench-h #1 · PASS · trace')
+    await press(app.root, 'Workbench')
+    expect(benchHead(app.root)).toBeUndefined()
+    await press(app.root, 'Bench')
+    expect([benchHead(app.root), runHeading(app.root)]).toEqual([head, run])
+  } finally { es.restore() }
+})
+
+test('no poll while hidden; exactly one chain after return', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const app = await onBench()
+    await openCard(app.root, 'b1.json')
+    await press(app.root, 'Workbench')
+    const away = polls(app)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(polls(app)).toBe(away)
+    await press(app.root, 'Bench')
+    const back = polls(app)
+    expect(back).toBe(away + 1) // back in view: polled at once, not after 2 s
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(Math.abs(polls(app) - back - 5)).toBeLessThanOrEqual(1) // one chain every 2 s; two would be ~10
+  } finally { apps.splice(0).forEach(a => a.unmount()); vi.useRealTimers() }
+})
+
+test('a poll in flight when Bench hides does not change the title', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    let hold = false, release = (_: unknown) => {}
+    const b1 = benchAnswers(harness({ name: 'bench-h' }))['/api/bench?file=b1.json']
+    const app = await onBench({ '/api/bench?file=b1.json': () => hold ? new Promise(r => { release = r }) : b1 })
+    await openCard(app.root, 'b1.json')
+    expect(doc().title).toBe('1/1 done · bench')
+    hold = true
+    const n = polls(app)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(polls(app)).toBe(n + 1) // the poll is out, its answer held
+    await press(app.root, 'Workbench')
+    expect(doc().title).toBe('llm-harness-builder')
+    release(b1); await settle()
+    expect(doc().title).toBe('llm-harness-builder')
+    expect(vi.getTimerCount()).toBe(0)
+  } finally { apps.splice(0).forEach(a => a.unmount()); vi.useRealTimers() }
+})
+
+test('the first mount polls once, not twice', async () => {
+  const app = await onBench()
+  expect(polls(app)).toBe(1)
+})
+
+test('Examples and back: each shows its own bench', async () => {
+  const app = await onBench()
+  await openCard(app.root, 'b1.json')
+  const own = benchHead(app.root)
+  expect(own).not.toContain('example-task')
+  await press(app.root, 'Examples')
+  expect(benchHead(app.root)).toContain('example-task')
+  await press(app.root, 'your benches')
+  expect(benchHead(app.root)).toBe(own)
+  await press(app.root, 'Examples')
+  expect(benchHead(app.root)).toContain('example-task')
+})
+
+test('a consent question is dropped by a trip away', async () => {
+  const app = await onBench({ '/api/bench/again': () => new Response(JSON.stringify({ consent: { text: 'runs bash', hash: 'h1' } }), { status: 409 }) })
+  const box = () => all(app.root).find(n => n.tag === 'input' && n.props.type === 'checkbox' && textOf(n.parent!).includes('I accept'))
+  const consent = () => all(app.root).find(n => n.tag === 'pre' && n.props.class === 'consent')
+  await openCard(app.root, 'b1.json')
+  await press(app.root, 'Run bench again')
+  expect(textOf(consent()!)).toBe('runs bash')
+  box()!.props.onChange({ target: { checked: true } }); await settle()
+  expect(box()!.props.checked).toBe(true)
+  await press(app.root, 'Workbench'); await press(app.root, 'Bench')
+  expect(consent()).toBeUndefined()
+  expect(box()).toBeUndefined()
+  await press(app.root, 'Run bench again') // asked afresh: the box starts unticked
+  expect(box()!.props.checked).toBe(false)
 })
 
 test('the load select goes back to "— load —" after every pick', async () => {
