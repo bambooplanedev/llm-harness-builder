@@ -5,7 +5,9 @@ import { DEMO_TASK } from '../../src/core/prompts'
 import { isLoopbackUrl, listsModelsByItself, KEY_ENV } from '../../src/core/config'
 import { knobsOff } from '../../src/core/knobs'
 import { stable } from '../../src/core/diff'
+import { showableText } from '../../src/core/events'
 import { NEW_HARNESS, outbound } from './advanced'
+import { readDraft, writeDraft, clearDraft } from './draft'
 import ConfigForm from './ConfigForm.vue'
 import ContextBar from './ContextBar.vue'
 import Trace from './Trace.vue'
@@ -18,15 +20,22 @@ import { t, T, lang, LANGS, langName, setLang } from './i18n'
 import { shown, namesIn } from './film'
 import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel } from './runInfo'
 
+/** Read before any ref and any watch: the restored form is the first value, so restoring asks the server nothing more. */
+const draft = readDraft()
 const tab = ref<'workbench' | 'bench' | 'evolve' | 'proxy'>('workbench')
 /** The Bench tab shows the recorded bench shipped with the package instead of ./runs: read-only, no model. */
 const benchExample = ref(false)
 const openExamples = () => { benchExample.value = true; tab.value = 'bench' }
-const config = ref<HarnessConfig>(structuredClone(NEW_HARNESS))
+const config = ref<HarnessConfig>(draft?.config ?? structuredClone(NEW_HARNESS))
 /** The harness as it was loaded or saved: what Request preview compares the form with. Set where the form is replaced
  *  from outside or written out, never by a watch: the form's own buttons replace `config` too.
  *  A JSON copy: structuredClone throws on a reactive proxy, and `load` leaves one inside. */
-const baseConfig = ref<HarnessConfig>(structuredClone(NEW_HARNESS))
+const baseConfig = ref<HarnessConfig>(draft?.base ?? structuredClone(NEW_HARNESS))
+/** The harness the form came from: set once a load has the file, or a Save as has written it; '' for a new form or a
+ *  bench run's harness. `loadedFile` is filled by Save as's own check. */
+const loaded = ref(draft?.loaded ?? ''); const loadedFile = ref(draft?.loadedFile ?? '')
+/** The form came back from the tab's draft: said at the top of the stage, with Discard, until a load, a Save as or To Workbench. */
+const restored = ref(!!draft)
 const rebase = () => { baseConfig.value = JSON.parse(JSON.stringify(config.value)) }
 /** Edits not yet loaded or saved. `sameBackend` leaves the backend out: a load that keeps it does not throw it away. */
 const dirty = (sameBackend = false) => stable(sameBackend ? { ...config.value, backend: 0 } : config.value) !== stable(sameBackend ? { ...baseConfig.value, backend: 0 } : baseConfig.value)
@@ -53,7 +62,7 @@ const harnessNames = ref<string[]>([])
 const models = ref<string[]>([]); const modelsError = ref('')
 /** What the server says the picked model takes; undefined is unknown, and nothing is locked. */
 const modelInfo = ref<ServerInfo>()
-const workdir = ref(''); const task = ref(DEMO_TASK)
+const workdir = ref(draft?.workdir ?? ''); const task = ref(draft?.task ?? DEMO_TASK)
 const runBlock = computed(() => !config.value.backend.model ? t('app.pickModel') : !workdir.value ? t('app.pickWorkdir') : '')
 const runs = ref<RunSummary[]>([]); const runId = ref(''); const events = ref<HarnessEvent[]>([]); const error = ref('')
 /** Non-empty while the form's mcpServers box holds unparseable JSON: the config then still carries
@@ -176,14 +185,14 @@ async function load(name: string, keepBackend = false) {
   if (!discard(keeps)) return false
   const c = await api.harness(name)
   config.value = { ...c, backend: keeps ? config.value.backend : c.backend }
-  rebase(); fromBench.value = undefined; formFolded.value = false
+  rebase(); loaded.value = name; restored.value = false; fromBench.value = undefined; formFolded.value = false
   return true
 }
 /** Evolve's Load vN: the tab changes only once the form holds the version, so a refused discard keeps the review. */
 const useVersion = async (name: string, keep: boolean) => { if (await load(name, keep)) tab.value = 'workbench' }
 async function saveAs(name: string) {
   if (harnessNames.value.some(n => n.toLowerCase() === name.toLowerCase()) && !confirm(t('app.overwrite', { name }))) return
-  error.value = ''; try { config.value.name = name; const saved = JSON.stringify(config.value); await api.saveHarness(name, outbound(config.value)); baseConfig.value = JSON.parse(saved); fromBench.value = undefined; await refreshLists() } catch (e) { error.value = (e as Error).message } }
+  error.value = ''; try { config.value.name = name; const saved = JSON.stringify(config.value); await api.saveHarness(name, outbound(config.value)); baseConfig.value = JSON.parse(saved); loaded.value = name; restored.value = false; fromBench.value = undefined; await refreshLists() } catch (e) { error.value = (e as Error).message } }
 /** The recorded run on screen from Start here: its summary and PASS/FAIL, since `runs` lists only the page's own. */
 const exampleHead = ref<RunSummary>(); const exampleVerdict = ref<'' | 'PASS' | 'FAIL'>('')
 /** The summary of the open run; none yet for a run just started (the header then falls back to the form's harness name). */
@@ -246,12 +255,30 @@ const check = () => { verdict.value = ''; api.demoCheck(workdir.value, outbound(
 function toWorkbench(c: HarnessConfig, from: string) {
   if (!discard()) return
   const was = config.value.backend
-  config.value = JSON.parse(JSON.stringify(c)); rebase()
+  config.value = JSON.parse(JSON.stringify(c)); rebase(); loaded.value = ''; restored.value = false
   const { kind, baseUrl, model, apiKeyEnv } = config.value.backend
   const changed = kind !== was.kind || baseUrl !== was.baseUrl || model !== was.model || apiKeyEnv !== was.apiKeyEnv
   fromBench.value = { harness: c.name, bench: from, ...changed ? { backend: { kind, baseUrl, model, apiKeyEnv } } : {} }
   composing.value = true; formFolded.value = false; tab.value = 'workbench'
 }
+
+/** The restored notice's Discard: asks as a load would, then the page is as freshly opened, and the draft is gone. */
+function discardDraft() {
+  if (!discard()) return
+  config.value = structuredClone(NEW_HARNESS); rebase()
+  workdir.value = ''; task.value = DEMO_TASK; loaded.value = ''; loadedFile.value = ''; restored.value = false
+  clearDraft()
+}
+/** Kept while there is anything to lose: an edit, a task of one's own, a workdir. A fresh page keeps nothing. */
+watch([config, baseConfig, workdir, task, loaded, loadedFile], () => {
+  if (dirty() || task.value !== DEMO_TASK || workdir.value !== '')
+    writeDraft({ v: 1, config: config.value, base: baseConfig.value, loaded: loaded.value, loadedFile: loadedFile.value, workdir: workdir.value, task: task.value })
+  else clearDraft()
+}, { deep: true })
+/** The browser asks before a reload or a close only while the form holds edits that are not saved. */
+const guard = (e: BeforeUnloadEvent) => { if (dirty()) { e.preventDefault(); e.returnValue = '' } }
+onMounted(() => globalThis.addEventListener?.('beforeunload', guard))
+onUnmounted(() => globalThis.removeEventListener?.('beforeunload', guard))
 
 const evolve = ref<EvolveStatus>({})
 let evolveAsk = 0, evolveTimer: ReturnType<typeof setTimeout> | undefined, gone = false
@@ -279,7 +306,12 @@ watch(() => events.value.length, async () => {
   await nextTick()
   el.scrollTop = el.scrollHeight
 })
-onMounted(async () => { void pollEvolve(); await refreshLists(); if (listsModelsByItself(config.value.backend)) await refreshModels() })
+onMounted(async () => {
+  void pollEvolve()
+  // a restored name is kept only if the server lists it as it is; failing to ask is not listing it
+  try { await refreshLists() } finally { if (!harnessNames.value.includes(loaded.value)) loaded.value = '' }
+  if (listsModelsByItself(config.value.backend)) await refreshModels()
+})
 // Three sources, not one getter returning an array: a new array never equals the last, so a family button, which swaps the
 // whole config, would ask for the model list again and blink the panel with every click.
 watch([() => config.value.backend.kind, () => config.value.backend.baseUrl, () => config.value.backend.apiKeyEnv], () => {
@@ -314,6 +346,7 @@ watch(() => config.value.backend.model, () => {
         <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
       </div>
       <div class="col stage" ref="stage">
+        <div v-if="restored" class="hint" role="status">{{ t('app.restored') }} <button @click="discardDraft">Discard</button></div>
         <div v-if="fromBench" class="hint from-bench" role="status">{{ fromBenchText }} <button aria-label="Dismiss" @click="fromBench = undefined">×</button></div>
         <template v-if="!runId || composing">
         <label for="workdir" class="film-hide" :title="t('h.workdir')">Workdir</label>
@@ -336,7 +369,7 @@ watch(() => config.value.backend.model, () => {
         <label for="task" :title="t('h.task')">Task</label>
         <textarea id="task" ref="taskRef" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
         </template>
-        <div v-else class="row compose-bar" @keydown.esc="escClose"><button ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ shown(task.trim().split('\n')[0], names) }}</span></div>
+        <div v-else class="row compose-bar" @keydown.esc="escClose"><button ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ showableText(shown(task.trim().split('\n')[0], names)) }}</span></div>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }}</div>
         <div class="row run-row" :class="{ stuck: !runId || canAbort() }">
           <button class="primary" @click="start" :disabled="!canRun()">Run</button>

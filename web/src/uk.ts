@@ -18,6 +18,7 @@ export const uk: Record<Key, string> = {
   'app.fromBench': 'Харнес {harness} завантажено з {bench}.',
   'app.fromBenchBackend': 'Його бекенд замінив ваш: {backend} на {host}.',
   'app.fromBenchKey': 'Ключ він бере з {env}.',
+  'app.restored': 'Відновлено незбережену чернетку',
   'start.title': 'Почніть звідси',
   'start.lede': 'Дізнайтеся, що ваш харнес насправді надсилає моделі і чому прогін падає.',
   'start.example': 'Відкрийте приклад прогону: {pass} і {fail} — модель не потрібна.',

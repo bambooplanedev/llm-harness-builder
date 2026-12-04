@@ -23,6 +23,7 @@ export const en = {
   'app.fromBench': 'Loaded {harness} from {bench}.',
   'app.fromBenchBackend': 'Its backend replaced yours: {backend} at {host}.',
   'app.fromBenchKey': 'It sends the key in {env}.',
+  'app.restored': 'Restored unsaved draft',
   'start.title': 'Start here',
   'start.lede': 'See what your agent harness really sends to the model, and why a run fails.',
   'start.example': 'Open an example run: {pass} and {fail} — no model needed.',
