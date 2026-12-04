@@ -33,6 +33,20 @@ Running the package with no command does the same. The page has two tabs:
 
 ![The Bench tab on the example bench shipped with the package: two harnesses on one task, and a passing run compared with a failing one](screenshot.png)
 
+A bench says whether it is alive: running (the server's own bench, or a file written within the
+timeout plus a minute), stopped, or no run in progress. **Stop bench** asks first, and the live row
+is a status line, not a question. Errors show at the top of the right pane. The open run has a
+heading with its verdict, why it ended, **To Workbench** and ×. **To Workbench** loads that run's
+harness and backend as a copy and keeps your workdir; a notice names what was loaded and what
+replaced your backend (kind, host, model, and the key's env name). The table has a **vs base**
+column: base is the first harness on the same model, and a row reads base, not told apart, or
+higher/lower with a p-value. The rate cell prints its interval under the band. **More columns**
+adds the plain table's columns and drops those that are all `-`; **What the columns mean** lists
+every visible header with its hint and the Wilson note. The Diff leads with the turn-by-turn
+path, folds the config past 3 knobs, calls the sides A and B, and folds the rest into one row once
+one side has ended. Esc closes the Diff first, then the open run; a second click on the open card
+unpins it. Bench keeps your place across tabs and does not poll while the page is hidden.
+
 Above every trace a strip shows one column per request, its height the prompt tokens and its
 colours the layers; a click opens that turn. Each request in the trace carries the same split as a
 line: system prompt, tool descriptions, history and tool results, measured in characters and
