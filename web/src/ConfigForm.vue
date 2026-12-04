@@ -111,7 +111,7 @@ function editMcp(text: string) {
 </script>
 
 <template>
-  <div>
+  <div class="cfg">
     <label for="f-harness-load" :title="t('h.harness')">Harness</label>
     <div class="row">
       <select id="f-harness-load" :title="t('h.harness')" @change="emit('load', ($event.target as HTMLSelectElement).value)">

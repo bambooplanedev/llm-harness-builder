@@ -231,3 +231,12 @@ test('every input, select and textarea of the form has a name', async () => {
   expect(nameless.map(c => c.attrs)).toEqual([])
   expect(ids.size).toBe(controls.filter(c => /\bid="/.test(c.attrs)).length) // ids are unique
 })
+
+test('the label + field grid is the harness form\'s alone: every such rule sits under .cfg, which only ConfigForm carries', async () => {
+  const { readFileSync } = await import('node:fs')
+  const rules = readFileSync('web/src/style.css', 'utf8').split('\n').filter(l => /label \+ (input|select)/.test(l))
+  expect(rules.length).toBeGreaterThan(0)
+  expect(rules.filter(l => !l.startsWith('.cfg '))).toEqual([])
+  expect(await render(base)).toMatch(/^<div class="cfg">/)
+  expect(readFileSync('web/src/Evolve.vue', 'utf8')).not.toContain('cfg')
+})
