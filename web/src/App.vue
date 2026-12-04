@@ -291,17 +291,11 @@ watch(() => config.value.backend.model, () => {
           <span :class="['chip', reasonTone(doneReason ?? 'running')]">{{ doneReason ?? 'running' }}</span>
           <span v-if="exampleVerdict || verdict" :class="['chip', 'solid', (exampleVerdict || verdict) === 'PASS' ? 'ok' : 'err']">{{ exampleVerdict || verdict }}</span>
           <button v-if="!exampleOpen && harnessNames.includes(runHarness)" :title="t('run.loadHint')" @click="load(runHarness, true)">Load {{ runHarness }} into the form</button>
+          <template v-if="compareId"><span>· vs <b>{{ runs.find(r => r.id === compareId)?.harness }}</b> <code>{{ compareId }}</code></span><button aria-label="Stop comparing" @click="compareWith('')">×</button></template>
+          <span v-if="compareError" class="muted">{{ compareError }}</span>
           <button aria-label="Close run" @click="close">×</button>
         </div>
         <ContextBar :events="events" :num-ctx="runWindow(events)" />
-        <div v-if="!exampleOpen && runs.length > 1" class="row">
-          <span class="muted">compare with…</span>
-          <select :title="t('trace.compare')" :value="compareId" @change="compareWith(($event.target as HTMLSelectElement).value)">
-            <option value="">none</option>
-            <option v-for="r in runs.filter(r => r.id !== runId)" :key="r.id" :value="r.id">{{ r.id }} · {{ shown(r.task, names).slice(0, 40) }}</option>
-          </select>
-          <span v-if="compareError" class="muted">{{ compareError }}</span>
-        </div>
         <Trace :events="events" :live="live" :task="runTask" :names="names" :compare-events="compareId && !compareError ? compareEvents : undefined" :compare-id="compareId" @approve="approve" />
         </template>
         <template v-else>
@@ -322,13 +316,16 @@ watch(() => config.value.backend.model, () => {
         <input type="search" v-model="runFilter" aria-label="Filter runs" placeholder="harness, task, reason, id">
         <div v-if="groupA.length || groupB.length" class="abbar"><span>A: {{ groupA.length }} · B: {{ groupB.length }}</span><button v-if="!groupsOpen && groupA.length && groupB.length" :title="t('runs.compareGroups')" @click="showGroups(true)">Compare groups</button></div>
         <div class="runs">
-          <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId }">
+          <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId, b: r.id === compareId }">
             <button class="open" @click="open(r.id, r.task, r.active)">
               <span class="line"><span><b>{{ r.harness }}</b><template v-if="head"> · session {{ head.session.slice(0, 4) }}…</template><template v-if="sub"> · ↳ subagent {{ r.agentType ?? r.agent }}</template><template v-else-if="head"> · main</template> <span :class="['chip', reasonTone(r.reason ?? 'running')]">{{ r.reason ?? 'running' }}</span></span></span>
               <span class="line muted"><template v-if="head?.subagents">{{ head.subagents }} subagent{{ head.subagents === 1 ? '' : 's' }} · </template>{{ new Date(r.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }} · {{ r.turns ?? '-' }} turns · {{ r.toolCallCount ?? '-' }} tool calls</span>
               <span class="line muted">{{ shown(r.task, names).slice(0, 60) }}</span>
             </button>
-            <div v-if="!r.agent || r.agent === 'main'" class="actions"><button v-for="g in (['A', 'B'] as const)" :key="g" :class="{ on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :title="t(`runs.mark${g}`)" @click="mark(r.id, g)">{{ g }}</button></div>
+            <div v-if="(runId && !exampleOpen && r.id !== runId) || !r.agent || r.agent === 'main'" class="actions">
+              <button v-if="runId && !exampleOpen && r.id !== runId" :title="t('trace.compare')" :aria-pressed="compareId === r.id" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
+              <template v-if="!r.agent || r.agent === 'main'"><button v-for="g in (['A', 'B'] as const)" :key="g" :class="{ on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :title="t(`runs.mark${g}`)" @click="mark(r.id, g)">{{ g }}</button></template>
+            </div>
           </div>
         </div>
       </div>
