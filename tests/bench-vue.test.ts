@@ -455,3 +455,16 @@ test('a finished run not yet in the JSON is headed as a trace, with no claim abo
     expect(heading()).toContain('trace')
   } finally { apps.splice(0).forEach(a => a.unmount()); vi.useRealTimers() }
 })
+
+test('an error shows at the top of the right pane, before any panel', async () => {
+  const m = await mount({ '/api/bench/again': () => Promise.reject(new Error('boom')) }, false, files, config.backend, { result })
+  await m.open()
+  await m.click('Run bench again')
+  const left = all(m.root).find(n => classes(n).includes('left'))!
+  const pane = all(m.root).find(n => classes(n).includes('col') && !classes(n).includes('left'))!
+  const first = pane.children[0]
+  expect(classes(first)).toContain('err')
+  expect(first.props.role).toBe('alert')
+  expect(textOf(first)).toBe('boom')
+  expect(all(left).filter(n => classes(n).includes('err'))).toHaveLength(0)
+})

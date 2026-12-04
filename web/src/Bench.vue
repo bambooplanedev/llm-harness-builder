@@ -297,9 +297,9 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           </template>
         </div>
       </template>
-      <div class="err" role="alert">{{ shown(error, names) }}</div>
     </div>
     <div class="col" ref="pane">
+      <div v-if="error" class="err" role="alert">{{ shown(error, names) }}</div>
       <div v-if="pending" class="table-wrap new-bench">
         <p v-if="pending.changed" class="warn">{{ t('evolve.changed') }}</p>
         <p>{{ t('bench.consent') }}</p>
