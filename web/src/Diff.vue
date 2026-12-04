@@ -20,6 +20,10 @@ const names = computed(() => {
 const lines = (r: { a: string; b: string }) => r.a.includes('\\n') || r.b.includes('\\n')
 const onlyIn = (r: { a: string; b: string }) => lineDiff(text(r.a), text(r.b))
 const sides = computed(() => [{ tag: 'A', s: props.a }, { tag: 'B', s: props.b }])
+/** Evolve's label says what an edit may do to the prompt; here both sides are whole prompts. */
+const DIFF_LABEL: Record<string, string> = { ...FIELD_LABEL, systemPrompt: 'system prompt' }
+/** A scalar leaf as shown: a key missing on one side is the default, not the word undefined. */
+const value = (v: string) => v === 'undefined' ? t('diff.unset') : shown(v, names.value)
 
 const sa = computed(() => skeleton(props.a.events))
 const sb = computed(() => skeleton(props.b.events))
@@ -30,6 +34,14 @@ const diverged = computed(() => {
   return -1
 })
 const open = ref(-1)
+/** Once one side has ended, the other side's remaining turns fold into one row until it is opened. */
+const tailFrom = computed(() => Math.min(sa.value.length, sb.value.length))
+const tail = computed(() => tailFrom.value > 0 && tailFrom.value < rowsN.value)
+const tailOpen = ref(false)
+const tailText = computed(() => {
+  const aEnded = sa.value.length === tailFrom.value
+  return t('diff.tail', { side: aEnded ? 'A' : 'B', n: tailFrom.value, other: aEnded ? 'B' : 'A', total: rowsN.value })
+})
 const groups = computed(() => [turnsOf(props.a.events), turnsOf(props.b.events)])
 /** The path is drawn from events, not the bench JSON: without both sides' events it would either
  *  mark a fake divergence at turn 0 (side B still streaming, or its trace file gone for good) or
@@ -48,54 +60,60 @@ const hasEvents = computed(() => props.a.events.length > 0 && props.b.events.len
       <button @click="$emit('close')" :title="t('diff.closeTitle')">×</button>
     </div>
 
-    <div class="muted mono summary">{{ tn('diff.knobs', rows.length) }}<template v-if="!rows.length">{{ ' ' + t('diff.same') }}</template></div>
-    <div v-if="rows.length" class="table-wrap">
-    <table class="cfg">
-      <tr v-for="r in rows" :key="r.path">
-        <td>
-          <template v-if="FIELD_LABEL[r.path]">{{ FIELD_LABEL[r.path] }}<br><small class="muted"><code>{{ r.path }}</code></small></template>
-          <code v-else>{{ r.path }}</code>
-        </td>
-        <template v-if="lines(r)">
-          <td colspan="2">
-            <div v-for="l in onlyIn(r).onlyA" :key="'a' + l" class="onlyA">− {{ shown(l, names) }}</div>
-            <div v-for="l in onlyIn(r).onlyB" :key="'b' + l" class="onlyB">+ {{ shown(l, names) }}</div>
-            <details><summary>full text</summary>
-              <pre>{{ shown(text(r.a), names) }}</pre>
-              <pre>{{ shown(text(r.b), names) }}</pre>
-            </details>
-          </td>
-        </template>
-        <template v-else>
-          <td class="onlyA">A {{ shown(r.a, names) }}</td>
-          <td class="onlyB">B {{ shown(r.b, names) }}</td>
-        </template>
-      </tr>
-    </table>
-    </div>
-
     <template v-if="hasEvents">
       <div class="path table-wrap">
         <div v-if="diverged === -1" class="split-label same">{{ t('diff.samePath') }}</div>
         <template v-for="(_, i) in rowsN" :key="i">
           <div v-if="i === diverged" class="split-label"><T k="diff.split"><template #at><b>{{ t('diff.splitAt', { n: i + 1 }) }}</b></template></T></div>
-          <button class="turnrow" :class="{ same: diverged === -1 || i < diverged, split: i === diverged, on: open === i }" :aria-expanded="open === i" @click="open = open === i ? -1 : i">
-            <span class="tn">t{{ i + 1 }}</span>
-            <span v-for="(side, k) in [sa[i], sb[i]]" :key="k" class="cell">
-              <template v-if="side">
-                <span v-for="(c, j) in side.chips" :key="j" :class="['chip', { err: c.bad }]">{{ c.label }}{{ c.detail ? ` ${shown(c.detail, names)}` : '' }}{{ c.truncated ? ' ↯' : '' }}</span>
-                <small class="muted">{{ mmss(side.ms) }} · {{ side.tokens }} tok ctx</small>
-              </template>
-              <span v-else class="muted">— ended</span>
-            </span>
-          </button>
-          <div v-if="open === i" class="pair">
-            <div><Trace v-if="groups[0][i]" :events="groups[0][i]" :approvable="false" :bars="false" :names="names" /></div>
-            <div><Trace v-if="groups[1][i]" :events="groups[1][i]" :approvable="false" :bars="false" :names="names" /></div>
-          </div>
+          <button v-if="tail && i === tailFrom" class="turnrow tail" :aria-expanded="tailOpen" @click="tailOpen = !tailOpen"><span>{{ tailText }}</span></button>
+          <template v-if="!tail || i < tailFrom || tailOpen">
+            <button class="turnrow" :class="{ same: diverged === -1 || i < diverged, split: i === diverged, on: open === i }" :aria-expanded="open === i" @click="open = open === i ? -1 : i">
+              <span class="tn">t{{ i + 1 }}</span>
+              <span v-for="(side, k) in [sa[i], sb[i]]" :key="k" class="cell">
+                <template v-if="side">
+                  <span v-for="(c, j) in side.chips" :key="j" :class="['chip', { err: c.bad }]" :title="c.truncated ? t('diff.truncated') : undefined">{{ c.label }}{{ c.detail ? ` ${shown(c.detail, names)}` : '' }}{{ c.truncated ? ' ↯' : '' }}</span>
+                  <small class="muted">{{ mmss(side.ms) }} · {{ side.tokens }} tok ctx</small>
+                </template>
+                <span v-else class="muted">{{ t('diff.ended') }}</span>
+              </span>
+            </button>
+            <div v-if="open === i" class="pair">
+              <div><Trace v-if="groups[0][i]" :events="groups[0][i]" :approvable="false" :bars="false" :names="names" /></div>
+              <div><Trace v-if="groups[1][i]" :events="groups[1][i]" :approvable="false" :bars="false" :names="names" /></div>
+            </div>
+          </template>
         </template>
       </div>
     </template>
     <div v-else class="hint">{{ t('diff.noEvents') }}</div>
+
+    <details v-if="rows.length" class="cfg-fold" :open="rows.length <= 3">
+      <summary class="muted mono">{{ tn('diff.knobs', rows.length) }}</summary>
+      <div class="table-wrap">
+      <table class="cfg">
+        <tr v-for="r in rows" :key="r.path">
+          <td>
+            <template v-if="DIFF_LABEL[r.path]">{{ DIFF_LABEL[r.path] }}<br><small class="muted"><code>{{ r.path }}</code></small></template>
+            <code v-else>{{ r.path }}</code>
+          </td>
+          <template v-if="lines(r)">
+            <td colspan="2">
+              <div v-for="l in onlyIn(r).onlyA" :key="'a' + l" class="onlyA">− {{ shown(l, names) }}</div>
+              <div v-for="l in onlyIn(r).onlyB" :key="'b' + l" class="onlyB">+ {{ shown(l, names) }}</div>
+              <details><summary>full text</summary>
+                <pre>{{ shown(text(r.a), names) }}</pre>
+                <pre>{{ shown(text(r.b), names) }}</pre>
+              </details>
+            </td>
+          </template>
+          <template v-else>
+            <td class="onlyA"><span class="chip">A</span> {{ value(r.a) }}</td>
+            <td class="onlyB"><span class="chip">B</span> {{ value(r.b) }}</td>
+          </template>
+        </tr>
+      </table>
+      </div>
+    </details>
+    <div v-else class="muted mono summary">{{ tn('diff.knobs', 0) }} {{ t('diff.same') }}</div>
   </div>
 </template>

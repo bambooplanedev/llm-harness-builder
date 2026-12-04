@@ -17,6 +17,8 @@ import { endCause } from './runInfo'
 // App.vue's live Workbench never passes this prop and needs the opposite default -- only a
 // finished/replayed trace (Bench.vue, Diff.vue) opts out by passing `false` explicitly.
 // `live` is only ever set by the live Workbench; a replayed trace (Bench.vue, Diff.vue) omits it.
+// `bars` is what belongs to a whole trace: the anatomy strip, the summary line and the knobs not sent. Diff.vue passes
+// `false` for a turn pair, which is one turn of a trace its page already sums up.
 const props = withDefaults(defineProps<{ events: HarnessEvent[]; live?: Delta; task?: string; approvable?: boolean; bars?: boolean; names?: FilmNames; compareEvents?: HarnessEvent[]; compareId?: string }>(), { approvable: true, bars: true, live: () => ({}) })
 const emit = defineEmits<{ approve: [callId: string, ok: boolean] }>()
 /** `names`: the models and servers the page knows of (the trace names no server, and a live run's knobs_off comes before its first model). */
@@ -149,8 +151,8 @@ const liveText = computed(() => (props.live.reasoning ?? '') + (props.live.conte
 const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
 </script>
 <template>
-  <div v-if="summary" class="analysis" :title="t('h.analysis')">{{ summary }}</div>
-  <div v-for="k in knobsOff" :key="k" class="warn">{{ k }}</div>
+  <div v-if="bars && summary" class="analysis" :title="t('h.analysis')">{{ summary }}</div>
+  <div v-for="k in bars ? knobsOff : []" :key="k" class="warn">{{ k }}</div>
   <div v-if="compareEvents && requestCount && (differing.length || versusBySeqM.size === requestCount)" class="vs-summary muted">{{ differing.length ? t('trace.vsSummary', { id: compareId ?? '', n: differing.length, m: requestCount, turn: eventBySeq.get(differing[0])?.turn ?? 0 }) : t('trace.vsSame', { id: compareId ?? '' }) }}</div>
   <Anatomy v-if="bars" :items="anat" @pick="pick" />
   <div v-if="task" class="ev user">{{ shown(task, names) }}</div>

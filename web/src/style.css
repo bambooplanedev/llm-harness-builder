@@ -184,20 +184,25 @@ table.bench td.vs { white-space: normal; text-wrap: balance; min-width: 5.4em; }
 /* Diff: A and B in two columns, the turn number in a gutter; the turns both runs took alike are muted, the split is amber. */
 .diff { --cols: 44px repeat(2, minmax(0, 1fr)); }
 .diff .mono { font: 12px var(--mono); }
-.diff .sides { display: grid; grid-template-columns: var(--cols) auto; column-gap: 16px; align-items: start; padding: 0 14px; }
+/* The sides stay in view while the path scrolls under them: -16px is the pane's top padding, so they stick flush. */
+.diff .sides { display: grid; grid-template-columns: var(--cols) auto; column-gap: 16px; align-items: start; padding: 8px 14px; position: sticky; top: -16px; z-index: 1; background: var(--bg); }
 .diff .who { display: flex; gap: 8px; align-items: center; font-size: 16px; }
 .diff .who b { font-weight: 600; }
-.diff .summary { margin: 12px 14px; }
+.diff .summary, .diff .cfg-fold > summary { margin: 12px 14px; } .diff .cfg-fold > summary { cursor: pointer; }
 .diff table.cfg { border-collapse: collapse; width: 100%; font: 12px var(--mono); }
 .diff table.cfg td { border-top: 1px solid var(--line); padding: 6px 12px; vertical-align: top; overflow-wrap: anywhere; }
 .diff table.cfg tr:first-child td { border-top: 0; }
 .diff table.cfg td:first-child { white-space: nowrap; width: 1% }
-.diff .onlyA { color: var(--err); } .diff .onlyB { color: var(--ok); }
+/* A and B are two sides, not wrong and right: A in the text colour, B in the accent, each cell tagged. */
+.diff .onlyA { color: var(--text) } .diff .onlyB { color: var(--accent) }
 .diff pre { white-space: pre-wrap; background: var(--sunk); padding: 8px 10px; border-radius: 6px; }
 .diff .turnrow { display: grid; grid-template-columns: var(--cols); column-gap: 16px; align-items: center; width: 100%; min-height: 0; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; font: inherit; color: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .diff .path > :first-child { border-top: 0; }
 .diff .turnrow:hover, .diff .turnrow.on { background: var(--sunk); }
 .diff .turnrow.same { color: var(--muted); }
+/* The turns one side took after the other ended, folded into one row. */
+.diff .turnrow.tail { color: var(--muted); font: 12px var(--mono); }
+.diff .turnrow.tail > span { grid-column: 2 / -1; }
 .diff .turnrow.same .chip:not(.err) { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
 .diff .turnrow.split { background: var(--warn-bg); }
 .diff .tn { font: 600 13px var(--mono); color: var(--muted); }

@@ -8,8 +8,9 @@ import Bench from '../web/src/Bench.vue'
 import { setFilm } from '../web/src/film'
 import { harness } from './helpers.js'
 import type { HarnessEvent } from '../src/core/events'
-import { t } from '../web/src/i18n'
+import { t, tn } from '../web/src/i18n'
 import { FIELD_LABEL } from '../src/core/evolve-labels'
+import { readFileSync } from 'node:fs'
 
 // Runs in the `dom` project (vitest.config.ts). The renderer is the DOM-less one of app-vue.test.ts.
 type N = { tag: string; text: string; props: Record<string, any>; on: Record<string, ((e: object) => void)[]>; children: N[]; options: N[]; parent?: N; checked?: boolean; value?: unknown
@@ -400,8 +401,75 @@ test('Diff: a changed knob shows its Evolve label, with the path under it in a s
   const a = { name: 'h', run, events, config }
   const b = { name: 'h', run, events, config: { ...config, systemPrompt: 'be brief' } }
   const html = await renderToString(createSSRApp(Diff, { a, b }))
-  expect(html).toContain(FIELD_LABEL.systemPrompt)
+  expect(html).toContain('system prompt')
   expect(html).toContain('<small class="muted"><code>systemPrompt</code></small>')
+})
+
+const dRun = { round: 1, verdict: 'PASS', reason: 'final', turns: 1, toolCalls: 1, parseErrors: 0, ms: 1, workdir: 'w' }
+const dEvents = [{ seq: 0, turn: 1, ts: 0, type: 'tool_call', call: { callId: 'c', name: 'bash', args: { command: 'ls' } } }]
+/** A Diff of `config` (A) against `b`, server-rendered, comments out. */
+const diffHtml = async (b: object, events: object[] = dEvents) =>
+  (await renderToString(createSSRApp(Diff, { a: { name: 'h', run: dRun, events, config }, b: { name: 'h', run: dRun, events, config: b } }))).replace(/<!--[\s\S]*?-->/g, '')
+
+test('Diff: the path comes before the config; past 3 knobs the config is folded', async () => {
+  const four = await diffHtml({ ...config, systemPrompt: 'x', loop: { maxTurns: 9, maxRepeats: 2 }, backend: { ...config.backend, temperature: 0.5 } })
+  expect(four.indexOf('class="path')).toBeGreaterThan(-1)
+  expect(four.indexOf('class="path')).toBeLessThan(four.indexOf('<details class="cfg-fold"'))
+  expect(four).toMatch(new RegExp(`<details class="cfg-fold"><summary[^>]*>${tn('diff.knobs', 4)}</summary>`))
+  const two = await diffHtml({ ...config, systemPrompt: 'x', loop: { maxTurns: 9 } })
+  expect(two).toMatch(new RegExp(`<details class="cfg-fold" open(="")?><summary[^>]*>${tn('diff.knobs', 2)}</summary>`))
+  const none = await diffHtml(config)
+  expect(none).not.toContain('<details class="cfg-fold"')
+  expect(none).toContain(t('diff.same'))
+})
+
+test('Diff: scalar cells carry A and B tags', async () => {
+  const html = await diffHtml({ ...config, loop: { maxTurns: 9 } })
+  expect(html).toContain('<td class="onlyA"><span class="chip">A</span> 5</td>')
+  expect(html).toContain('<td class="onlyB"><span class="chip">B</span> 9</td>')
+  // A and B are two sides, not wrong and right
+  const rules = readFileSync('web/src/style.css', 'utf8').split('\n').filter(l => /\.diff \.only[AB]/.test(l))
+  expect(rules.length).toBeGreaterThan(0)
+  expect(rules.join('\n')).not.toMatch(/--err|--ok/)
+})
+
+test('Diff: a knob set on one side only reads "not set (default)"', async () => {
+  const html = await diffHtml({ ...config, loop: { maxTurns: 5, maxRepeats: 2 } })
+  expect(t('diff.unset')).toBe('not set (default)')
+  expect(html).toContain(`<td class="onlyA"><span class="chip">A</span> ${t('diff.unset')}</td>`)
+  expect(html).not.toContain('undefined')
+})
+
+test('Diff: the system prompt is labelled "system prompt"', async () => {
+  const html = await diffHtml({ ...config, systemPrompt: 'be brief' })
+  expect(html).toContain('<td>system prompt<br><small class="muted"><code>systemPrompt</code></small>')
+  expect(html).not.toContain(FIELD_LABEL.systemPrompt)
+})
+
+test('Diff: after one side ends, the rest folds into one row that opens', async () => {
+  const turns = (n: number) => Array.from({ length: n }, (_, i) => ({ turn: i + 1, type: 'tool_call', call: { callId: `c${i}`, name: 'bash', args: { command: 'ls' } } })) as unknown as HarnessEvent[]
+  const m = await mounted(duo(), { events: { tr12: turns(3), tr14: turns(8) } })
+  m.find(n => n.props.class === 'open' && textOf(n).includes('tr12'))!.props.onClick(); await settle()
+  all(m.find(n => n.props.class === 'open' && textOf(n).includes('tr14'))!.parent!).find(n => n.tag === 'button' && textOf(n) === '⇄')!.props.onClick(); await settle()
+  const tns = () => all(m.root).filter(n => n.props.class === 'tn').map(textOf)
+  const tail = m.find(n => n.tag === 'button' && String(n.props.class).split(' ').includes('tail'))!
+  expect(textOf(tail)).toBe(t('diff.tail', { side: 'A', n: 3, other: 'B', total: 8 }))
+  expect(tail.props['aria-expanded']).toBe(false)
+  expect(tns()).toEqual(['t1', 't2', 't3'])
+  // the paths split where A ended: the label still comes, above the tail
+  const flat = all(m.root), split = flat.findIndex(n => n.props.class === 'split-label')
+  expect(split).toBeGreaterThan(-1)
+  expect(split).toBeLessThan(flat.indexOf(tail))
+  tail.props.onClick({}); await settle()
+  expect(tail.props['aria-expanded']).toBe(true)
+  expect(tns()).toEqual(['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8'])
+  expect(textOf(m.root)).toContain(t('diff.ended'))
+})
+
+test('Diff: a truncated chip says so on hover', async () => {
+  const html = await diffHtml(config, [...dEvents, { seq: 1, turn: 1, ts: 0, type: 'tool_result', callId: 'c', name: 'bash', output: 'x', truncated: true }])
+  expect(t('diff.truncated')).toBe('output cut: the tool result was truncated')
+  expect(html).toMatch(new RegExp(`<span class="chip"[^>]* title="${t('diff.truncated')}"`))
 })
 
 test('Diff: the same-path band is neutral (class same) when both sides ran the same path', async () => {

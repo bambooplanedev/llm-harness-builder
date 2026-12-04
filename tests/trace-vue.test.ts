@@ -87,6 +87,17 @@ test('knobs the model does not take are said above the trace', async () => {
   expect(html.indexOf('not sent')).toBeLessThan(html.indexOf('class="ev user"'))
 })
 
+test('a turn pair shows no whole-trace summary or knob warnings', async () => {
+  const evs: HarnessEvent[] = [{ seq: 10, turn: 0, ts: 0, type: 'knobs_off', off: [{ knob: 'temperature', value: 0.2, reason: 'm takes no temperature (src)' }] }, ...stubbed]
+  const whole = await replay(evs)
+  expect(whole).toContain('class="analysis"')
+  expect(whole).toContain('<div class="warn">')
+  const pair = await noBars(evs)
+  expect(pair).not.toContain('class="analysis"')
+  expect(pair).not.toContain('<div class="warn">')
+  expect(pair).not.toContain('not sent')
+})
+
 test('a reply with a cost shows it in dollars; without one there is no $', async () => {
   const reply = (costUsd?: number): HarnessEvent[] => [{ seq: 0, turn: 1, ts: 0, type: 'llm_response', raw: {}, content: 'hi', latencyMs: 5, ...costUsd === undefined ? {} : { costUsd } }]
   expect(await replay(reply(0.0012))).toContain('$0.0012')
