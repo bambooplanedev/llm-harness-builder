@@ -141,6 +141,7 @@ export const en = {
   'evolve.backendKept': 'not loaded: the form keeps its own backend',
   'evolve.sameLines': 'only blank lines or line order changed',
   'evolve.clearConfirm': 'Delete all notes of this repo? This cannot be undone.',
+  'evolve.deleteConfirm': 'Delete this note? It cannot be undone.',
   // Hover hints for the names on the page, for someone who opens it for the first time: what it is, what it is for, what it takes.
   'h.advanced': 'Rarer knobs live here: tool limits, MCP, prompted templates, context and the loop.\nThe number is how many of them differ from a new harness.',
   'h.harness': 'A harness is one settings file: backend, prompts, tools, limits.\nLoad a ready one from the list (the harnesses/ folder) or save the current one under a new name.',

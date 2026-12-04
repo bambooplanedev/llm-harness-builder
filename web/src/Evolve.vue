@@ -115,6 +115,7 @@ async function loadNotes(del?: string) {
   try { notes.value = (await api.notes(repo.value, del)).notes } catch (e) { notes.value = []; notesError.value = (e as Error).message }
 }
 const clearNotes = () => { if (confirm(t('evolve.clearConfirm'))) void loadNotes('all') }
+const deleteNote = (id: string) => { if (confirm(t('evolve.deleteConfirm'))) void loadNotes(id) }
 </script>
 
 <template>
@@ -199,7 +200,7 @@ const clearNotes = () => { if (confirm(t('evolve.clearConfirm'))) void loadNotes
     <ul class="notes">
       <li v-for="n in notes" :key="n.id">
         <div><div>{{ n.text }}</div><div class="muted">{{ n.author }} · {{ new Date(n.ts).toLocaleString(lang) }}<template v-if="n.run"> · run {{ n.run }}</template></div></div>
-        <button aria-label="Delete note" title="Delete note" @click="loadNotes(n.id)">×</button>
+        <button aria-label="Delete note" title="Delete note" @click="deleteNote(n.id)">×</button>
       </li>
     </ul>
     <div class="row"><button :disabled="!notes.length" @click="clearNotes">Clear notes</button></div>

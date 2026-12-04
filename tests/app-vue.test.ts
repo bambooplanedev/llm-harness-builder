@@ -320,12 +320,31 @@ test('a finished evolve shows its report; one that failed shows why', async () =
   expect(textOf(dialogOf(bad.root))).toContain('code 2')
 })
 
+test('notes: × asks first, no sends no delete, yes deletes one', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [], '/api/notes': { notes: [{ id: 'n1', ts: 0, author: 'model', text: 'hello note' }] } })
+  await openWindow(app)
+  const x = () => all(dialogOf(app.root)).find(n => n.tag === 'button' && n.props['aria-label'] === 'Delete note')!
+  const savedConfirm = globalThis.confirm
+  try {
+    const before = app.calls.length
+    let asked = ''
+    globalThis.confirm = (m?: string) => { asked = String(m); return false }
+    x().props.onClick(); await settle()
+    expect(asked).toBe(en['evolve.deleteConfirm'])
+    expect(app.calls.length).toBe(before)
+    globalThis.confirm = () => true
+    x().props.onClick(); await settle()
+    expect(app.calls.at(-1)!.body).toEqual({ repo: '/tmp/repo', delete: 'n1' })
+  } finally { globalThis.confirm = savedConfirm }
+})
+
 test('notes: × deletes one, Clear notes asks first and posts nothing on no', async () => {
   const app = await mount({ ...base, '/api/harnesses': [], '/api/notes': { notes: [{ id: 'n1', ts: 0, run: 'r9', author: 'model', text: 'hello note' }] } })
   await openWindow(app)
   expect(app.calls.filter(c => c.url === '/api/notes').map(c => c.body)).toEqual([{ repo: '/tmp/repo' }])
   const d = textOf(dialogOf(app.root))
   expect(d).toContain('hello note'); expect(d).toContain('model'); expect(d).toContain('r9')
+  globalThis.confirm = () => true
   all(dialogOf(app.root)).find(n => n.tag === 'button' && n.props['aria-label'] === 'Delete note')!.props.onClick(); await settle()
   expect(app.calls.filter(c => c.url === '/api/notes').at(-1)!.body).toEqual({ repo: '/tmp/repo', delete: 'n1' })
   const before = app.calls.length

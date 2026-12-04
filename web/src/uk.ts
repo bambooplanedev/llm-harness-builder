@@ -136,6 +136,7 @@ export const uk: Record<Key, string> = {
   'evolve.backendKept': 'не завантажується: форма лишає свій бекенд',
   'evolve.sameLines': 'змінилися лише порожні рядки або порядок рядків',
   'evolve.clearConfirm': 'Видалити всі нотатки цього репозиторію? Це не можна скасувати.',
+  'evolve.deleteConfirm': 'Видалити цю нотатку? Це не можна скасувати.',
   'h.advanced': 'Тут рідші ручки: ліміти інструментів, MCP, шаблони prompted, контекст і петля.\nЧисло — скільки з них задано інакше, ніж у нового харнесу.',
   'h.harness': 'Харнес — один файл налаштувань: бекенд, промпти, інструменти, ліміти.\nЗавантажте готовий зі списку (тека harnesses/) або збережіть поточний під новою назвою.',
   'h.backend': 'Куди йдуть запити до моделі.\nopenai-compatible — будь-який сервер з /v1/chat/completions: llama-server, vLLM, LM Studio, OpenRouter.\nollama (native) — рідний API Ollama; лише він чує num_ctx.\nanthropic (native) — Messages API від Anthropic.\nПоруч — адреса сервера.',
