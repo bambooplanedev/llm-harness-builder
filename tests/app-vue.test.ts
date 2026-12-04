@@ -1384,7 +1384,7 @@ test('Save as under a new name saves without asking', async () => {
   expect(app.calls.find(c => c.url === '/api/harnesses/fresh' && c.body)).toBeDefined()
 })
 
-// To Workbench from a bench run card. Bench reads `document` (visibility, title), which this renderer has none of:
+// To Workbench from the open bench run's heading. Bench reads `document` (visibility, title), which this renderer has none of:
 // a stub, removed by afterEach once the app (and the Bench a failed test leaves open) is unmounted.
 const benchDate = '2026-09-13T10:00:00.000Z'
 const benchAnswers = (config: ReturnType<typeof harness>) => {
@@ -1395,10 +1395,16 @@ const benchAnswers = (config: ReturnType<typeof harness>) => {
 }
 async function viaBench(root: N) {
   (globalThis as { document?: unknown }).document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
-  button(root, 'Bench')!.props.onClick(); await settle()
-  all(root).find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes('b1.json'))!.props.onClick(); await settle()
-  button(root, 'To Workbench')!.props.onClick(); await settle()
+  const es = streamsOf() // the run's trace stream: opened, never fed
+  try {
+    button(root, 'Bench')!.props.onClick(); await settle()
+    all(root).find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes('b1.json'))!.props.onClick(); await settle()
+    all(root).find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes('aabbccdd'))!.props.onClick(); await settle()
+    button(root, 'To Workbench')!.props.onClick(); await settle()
+  } finally { es.restore() }
 }
+const noticeOf = (root: N) => all(root).find(n => hasClass(n, 'from-bench'))
+const workdirBox = (root: N) => all(root).find(n => n.props.placeholder === '/path/to/project')!
 
 test('To Workbench on a fresh page replaces the form without asking: the model the page picked by itself is not an edit', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': ['qwen3:8b'], ...benchAnswers(harness({ name: 'bench-h' })) })
@@ -1408,7 +1414,7 @@ test('To Workbench on a fresh page replaces the form without asking: the model t
   await viaBench(app.root)
   expect(asked).toBe(0)
   expect(nameBox(app.root).value).toBe('bench-h')
-  expect(all(app.root).find(n => n.props.placeholder === '/path/to/project')!.value).toBe('/tmp/bench-wd')
+  expect(all(app.root).find(n => n.props.placeholder === '/path/to/project')!.value).toBe('') // the run's temp workdir is gone after the run
 })
 
 test('To Workbench over a real edit asks; a no leaves the form, the workdir and the tab as they were', async () => {
@@ -1426,6 +1432,98 @@ test('To Workbench over a real edit asks; a no leaves the form, the workdir and 
   expect(prompt().value).toBe('MINE')
   expect(nameBox(app.root).value).not.toBe('bench-h')
   expect(all(app.root).find(n => n.props.placeholder === '/path/to/project')!.value).toBe('/tmp/mine')
+})
+
+// The fresh page's backend: Ollama on this machine, with the model it picked from the list.
+const mine = { kind: 'ollama' as const, baseUrl: 'http://localhost:11434', model: 'qwen3:8b', temperature: 0.2 }
+const fromBench = (backend: object, over: Record<string, unknown> = {}) =>
+  mount({ '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': harness({ name: 'k' }), '/api/runs': [], '/api/models': ['qwen3:8b'], ...benchAnswers(harness({ name: 'bench-h', backend: backend as never })), ...over })
+
+test('To Workbench keeps your workdir and says what it loaded', async () => {
+  const app = await fromBench(mine)
+  const wd = workdirBox(app.root); wd.value = '/tmp/mine'; wd.on.input?.forEach(f => f({ target: wd })); await settle()
+  await viaBench(app.root)
+  expect(workdirBox(app.root).value).toBe('/tmp/mine')
+  const n = noticeOf(app.root)!
+  expect(n.props.role).toBe('status')
+  expect(hasClass(n, 'hint')).toBe(true)
+  // the same backend as yours: nothing about it is said
+  expect(textOf(n).trim()).toBe(`${t('app.fromBench', { harness: 'bench-h', bench: 'b1.json' })} ×`)
+  expect(all(n).find(c => c.tag === 'button')!.props['aria-label']).toBe('Dismiss')
+})
+
+test('a backend differing only in host is named, with its host', async () => {
+  const app = await fromBench({ ...mine, baseUrl: 'http://10.0.0.9:11434' })
+  await viaBench(app.root)
+  // no key on either side: no word about one
+  expect(textOf(noticeOf(app.root)!).trim()).toBe(`${t('app.fromBench', { harness: 'bench-h', bench: 'b1.json' })} ${t('app.fromBenchBackend', { backend: 'ollama (native) qwen3:8b', host: '10.0.0.9:11434' })} ×`)
+})
+
+test('the key\'s env name is named when set', async () => {
+  const app = await fromBench({ ...mine, kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', model: 'some/model', apiKeyEnv: 'OPENROUTER_API_KEY' })
+  await viaBench(app.root)
+  const text = textOf(noticeOf(app.root)!)
+  expect(text).toContain(t('app.fromBenchBackend', { backend: 'openai-compatible some/model', host: 'openrouter.ai' }))
+  expect(text).toContain(t('app.fromBenchKey', { env: 'OPENROUTER_API_KEY' }))
+})
+
+test('film mode masks the bench\'s model and host in the notice', async () => {
+  const app = await fromBench({ ...mine, kind: 'openai', baseUrl: 'http://10.1.2.3:8080/v1', model: 'bench-secret-model' })
+  setFilm(true)
+  await viaBench(app.root)
+  expect(textOf(noticeOf(app.root)!)).toContain(t('app.fromBenchBackend', { backend: 'openai-compatible model', host: 'server' }))
+  // another model and server picked in the form: the notice still hides the bench's
+  await app.type('other-model', true)
+  const url = all(app.root).find(n => n.props['aria-label'] === 'Server address')!
+  url.value = 'http://127.0.0.1:9/v1'; url.on.change?.forEach(f => f({ target: url })); await settle()
+  const text = textOf(noticeOf(app.root)!)
+  expect(text).not.toContain('bench-secret-model'); expect(text).not.toContain('10.1.2.3')
+})
+
+test('the form holds a copy: editing it leaves the bench\'s config as it was', async () => {
+  const bench = benchAnswers(harness({ name: 'bench-h', systemPrompt: 'BENCH' }))
+  const held = bench['/api/bench?file=b1.json']
+  // the page gets this very object, so an edit through a shared reference would show in it
+  const app = await fromBench(mine, { ...bench, '/api/bench?file=b1.json': () => Object.assign(new Response('{}'), { json: async () => held }) })
+  await viaBench(app.root)
+  const b = all(app.root).find(n => n.props['aria-label'] === 'System prompt')!
+  expect(b.value).toBe('BENCH')
+  b.value = 'MINE'; b.on.input?.forEach(f => f({ target: b })); await settle()
+  expect(all(app.root).find(n => n.props['aria-label'] === 'System prompt')!.value).toBe('MINE')
+  expect(held.result.harnesses[0].config.systemPrompt).toBe('BENCH')
+})
+
+test('the notice goes with ×, and with a load', async () => {
+  const app = await fromBench(mine)
+  await viaBench(app.root)
+  all(noticeOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Dismiss')!.props.onClick(); await settle()
+  expect(noticeOf(app.root)).toBeUndefined()
+  await viaBench(app.root)
+  expect(noticeOf(app.root)).toBeDefined()
+  // a load also opens a folded form column: the harness it puts there is seen
+  all(app.root).find(n => n.tag === 'button' && hasClass(n, 'fold'))!.props.onClick(); await settle()
+  await app.load('k')
+  expect(noticeOf(app.root)).toBeUndefined()
+  expect(hasClass(all(app.root).find(n => hasClass(n, 'layout'))!, 'folded')).toBe(false)
+  // and with a Save as
+  await viaBench(app.root)
+  expect(noticeOf(app.root)).toBeDefined()
+  await press(app.root, 'Save as')
+  expect(app.calls.some(c => c.url === '/api/harnesses/bench-h' && c.body)).toBe(true)
+  expect(noticeOf(app.root)).toBeUndefined()
+})
+
+test('To Workbench while a run is open and the form is folded shows #task and the form column', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [], ...benchAnswers(harness({ name: 'bench-h' })) })
+  const es = streamsOf()
+  try {
+    await openFirst(app)
+    all(app.root).find(n => n.tag === 'button' && hasClass(n, 'fold'))!.props.onClick(); await settle()
+    expect(byId(app.root, 'task')).toBeUndefined()
+    await viaBench(app.root)
+    expect(byId(app.root, 'task')).toBeDefined()
+    expect(hasClass(all(app.root).find(n => hasClass(n, 'layout'))!, 'folded')).toBe(false)
+  } finally { es.restore() }
 })
 
 test('the load select goes back to "— load —" after every pick', async () => {

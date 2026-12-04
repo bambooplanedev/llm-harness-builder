@@ -164,6 +164,7 @@ table.bench td .chip + .chip { margin-left: 4px; }
 .chip.ok { background: var(--ok-bg); color: var(--ok); } .chip.err { background: var(--err-bg); color: var(--err); } .chip.warn { background: var(--warn-bg); color: var(--warn); }
 .chip.solid.ok { background: var(--ok); color: var(--bg); } .chip.solid.err { background: var(--err); color: var(--bg); }
 .group { margin: 16px 0 4px; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.group .to-wb { margin-left: 8px; }
 .runs div.on { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
 /* A bench run card: where it ran, then its buttons in a strip of their own below a line. */
 .runs small.where { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
@@ -256,6 +257,9 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .preview pre { max-height: 320px; overflow: auto; margin: 6px 0; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; font: 12px var(--mono); }
 .run-head > :last-child { margin-left: auto; }
+/* What To Workbench loaded: the text in a column of its own, so × never stretches a line of it. */
+.from-bench { display: flex; align-items: flex-start; gap: 12px; margin-top: 0; }
+.from-bench > button { margin-left: auto; flex: none; }
 /* While a run can be aborted, Run, Abort and what the run waits for stay in view while the trace scrolls under them;
  * otherwise the run's header does. Edge to edge over the stage's 20px padding, on the stage's own background. The 8px
  * the row had as margin is padding now, so a stuck row is not cut at its buttons; the -8px below gives the next

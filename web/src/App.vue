@@ -16,7 +16,7 @@ import Groups from './Groups.vue'
 import Preview from './Preview.vue'
 import { t, T, lang, LANGS, langName, setLang } from './i18n'
 import { shown, namesIn } from './film'
-import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause } from './runInfo'
+import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel } from './runInfo'
 
 const tab = ref<'workbench' | 'bench' | 'evolve' | 'proxy'>('workbench')
 /** The Bench tab shows the recorded bench shipped with the package instead of ./runs: read-only, no model. */
@@ -31,8 +31,23 @@ const rebase = () => { baseConfig.value = JSON.parse(JSON.stringify(config.value
 /** Edits not yet loaded or saved. `sameBackend` leaves the backend out: a load that keeps it does not throw it away. */
 const dirty = (sameBackend = false) => stable(sameBackend ? { ...config.value, backend: 0 } : config.value) !== stable(sameBackend ? { ...baseConfig.value, backend: 0 } : baseConfig.value)
 const discard = (sameBackend = false) => !dirty(sameBackend) || confirm(t('app.discard'))
-/** Film mode hides the picked model and server. */
-const names = computed(() => ({ models: [config.value.backend.model], urls: [config.value.backend.baseUrl] }))
+/** What To Workbench put in the form, said at the top of the stage until ×, a load or a Save as. `backend`: the bench's,
+ *  when it differs from the one the form had. Kept as facts: the text follows the language and film mode. */
+type BenchBackend = Pick<HarnessConfig['backend'], 'kind' | 'baseUrl' | 'model' | 'apiKeyEnv'>
+const fromBench = ref<{ harness: string; bench: string; backend?: BenchBackend }>()
+/** Film mode hides the picked model and server, and the bench's while the notice names them. */
+const names = computed(() => {
+  const b = config.value.backend, f = fromBench.value?.backend
+  return { models: [b.model, ...f ? [f.model] : []], urls: [b.baseUrl, ...f ? [f.baseUrl] : []] }
+})
+const hostOf = (u: string) => { try { return new URL(u).host || u } catch { return u } }
+const fromBenchText = computed(() => {
+  const f = fromBench.value, b = f?.backend
+  if (!f) return ''
+  return shown([t('app.fromBench', { harness: f.harness, bench: f.bench }),
+    b && t('app.fromBenchBackend', { backend: `${kindLabel(b.kind)} ${b.model}`, host: hostOf(b.baseUrl) }),
+    b?.apiKeyEnv && t('app.fromBenchKey', { env: b.apiKeyEnv })].filter(Boolean).join(' '), names.value)
+})
 const harnessNames = ref<string[]>([])
 const models = ref<string[]>([]); const modelsError = ref('')
 /** What the server says the picked model takes; undefined is unknown, and nothing is locked. */
@@ -160,14 +175,14 @@ async function load(name: string, keepBackend = false) {
   if (!discard(keeps)) return false
   const c = await api.harness(name)
   config.value = { ...c, backend: keeps ? config.value.backend : c.backend }
-  rebase()
+  rebase(); fromBench.value = undefined; formFolded.value = false
   return true
 }
 /** Evolve's Load vN: the tab changes only once the form holds the version, so a refused discard keeps the review. */
 const useVersion = async (name: string, keep: boolean) => { if (await load(name, keep)) tab.value = 'workbench' }
 async function saveAs(name: string) {
   if (harnessNames.value.some(n => n.toLowerCase() === name.toLowerCase()) && !confirm(t('app.overwrite', { name }))) return
-  error.value = ''; try { config.value.name = name; const saved = JSON.stringify(config.value); await api.saveHarness(name, outbound(config.value)); baseConfig.value = JSON.parse(saved); await refreshLists() } catch (e) { error.value = (e as Error).message } }
+  error.value = ''; try { config.value.name = name; const saved = JSON.stringify(config.value); await api.saveHarness(name, outbound(config.value)); baseConfig.value = JSON.parse(saved); fromBench.value = undefined; await refreshLists() } catch (e) { error.value = (e as Error).message } }
 /** The recorded run on screen from Start here: its summary and PASS/FAIL, since `runs` lists only the page's own. */
 const exampleHead = ref<RunSummary>(); const exampleVerdict = ref<'' | 'PASS' | 'FAIL'>('')
 /** The summary of the open run; none yet for a run just started (the header then falls back to the form's harness name). */
@@ -218,8 +233,17 @@ const canCheck = () => isDone() && runId.value === ownRun.value && !!demoDir.val
 const check = () => { verdict.value = ''; api.demoCheck(workdir.value, outbound(config.value)).then(r => (verdict.value = r.verdict)).catch(e => (error.value = e.message)) }
 
 
-/** Loads a bench run's harness and workdir into the form; the user presses Run themselves. */
-function toWorkbench(c: HarnessConfig, wd: string) { if (!discard()) return; config.value = c; rebase(); workdir.value = wd; tab.value = 'workbench' }
+/** Loads a bench run's harness, its backend with it, into the form; the user presses Run themselves. The workdir stays:
+ *  the run's was a temp folder, gone after the run. A copy: the form never writes into the bench's result. */
+function toWorkbench(c: HarnessConfig, from: string) {
+  if (!discard()) return
+  const was = config.value.backend
+  config.value = JSON.parse(JSON.stringify(c)); rebase()
+  const { kind, baseUrl, model, apiKeyEnv } = config.value.backend
+  const changed = kind !== was.kind || baseUrl !== was.baseUrl || model !== was.model || apiKeyEnv !== was.apiKeyEnv
+  fromBench.value = { harness: c.name, bench: from, ...changed ? { backend: { kind, baseUrl, model, apiKeyEnv } } : {} }
+  composing.value = true; formFolded.value = false; tab.value = 'workbench'
+}
 
 const evolve = ref<EvolveStatus>({})
 let evolveAsk = 0, evolveTimer: ReturnType<typeof setTimeout> | undefined, gone = false
@@ -281,6 +305,7 @@ watch(() => config.value.backend.model, () => {
         <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
       </div>
       <div class="col stage" ref="stage">
+        <div v-if="fromBench" class="hint from-bench" role="status">{{ fromBenchText }} <button aria-label="Dismiss" @click="fromBench = undefined">×</button></div>
         <template v-if="!runId || composing">
         <label for="workdir" class="film-hide" :title="t('h.workdir')">Workdir</label>
         <div class="browse film-hide" @keydown.esc="browse = null">

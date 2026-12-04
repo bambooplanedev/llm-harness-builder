@@ -42,11 +42,12 @@ const files = [{ file: 'b1.json', date: result.date, model: ['secret-model'], co
 const TEXT = '"tuned":\n  model "secret-model", "openai" at "http://10.1.2.3:8080/v1"\n  no key\ntask "slug", 1 harnesses × 1 runs = 1 runs'
 
 /** Mounts Bench against a fetch that answers by URL; a POST answer is a function of the body. */
-type Opts = { result?: unknown; own?: unknown; active?: unknown; files?: typeof files; events?: Record<string, HarnessEvent[]>; example?: boolean }
+type Opts = { result?: unknown; own?: unknown; active?: unknown; files?: typeof files; events?: Record<string, HarnessEvent[]>; example?: boolean; props?: Record<string, unknown> }
 /**
  * `opts` (5th, all optional) sets what /api/bench answers (`result`, `own`, `active`, `files`) and the events
  * an EventSource on /api/runs/<id>/events delivers. Events arrive in a microtask after the stream opens, so
  * a test may use fake timers. Returned `streams` lists the URLs opened; `document.activeElement` is set by node.focus().
+ * `props` go to Bench as they are: `onToWorkbench` hears its emit.
  */
 async function mount(posts: Record<string, (body: any) => Response | Promise<Response>>, example = false, listed = files, backend = config.backend, opts: Opts = {}) {
   const calls: { url: string; body?: any }[] = []
@@ -68,7 +69,7 @@ async function mount(posts: Record<string, (body: any) => Response | Promise<Res
     return new Response(JSON.stringify(url.includes('file=') || 'result' in opts ? { files: shown, result: res, analysis: {}, ...extra } : { files: shown, ...extra }))
   }) as typeof fetch
   const root = node('root')
-  const app = createApp(Bench, { backend, example: opts.example ?? example }); apps.push(app); app.mount(root)
+  const app = createApp(Bench, { backend, example: opts.example ?? example, ...opts.props }); apps.push(app); app.mount(root)
   await settle()
   const find = (f: (n: N) => boolean) => all(root).find(f)
   const button = (label: string) => find(n => n.tag === 'button' && textOf(n).trim() === label)
@@ -232,7 +233,8 @@ test('the files filter leaves the files whose name or model matches', async () =
 })
 
 test('every list row is a button: bench files and run cards, with the actions beside the run button, never inside', async () => {
-  const m = await mount({}); await m.open()
+  const two = { ...result, harnesses: [{ ...result.harnesses[0], runs: [...result.harnesses[0].runs, { ...result.harnesses[0].runs[0], round: 2, trace: 'eeff0011' }] }] }
+  const m = await mount({}, false, files, config.backend, { result: two }); await m.open()
   const row = (text: string) => m.find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes(text))!
   expect(row('b1.json')).toBeTruthy()
   const run = row('aabbccdd')
@@ -240,9 +242,33 @@ test('every list row is a button: bench files and run cards, with the actions be
   expect(all(run).filter(n => n.tag === 'button')).toHaveLength(1) // no button inside the button
   const card = run.parent!
   expect(card.tag).toBe('div')
-  const actions = card.children.find(n => n.props.class === 'actions')!
-  expect(actions.children.map(textOf)).toContain('To Workbench')
-  expect(all(run).includes(actions)).toBe(false)
+  // To Workbench is in the open run's heading: a card that cannot compare has no actions strip
+  expect(card.children.some(n => n.props.class === 'actions')).toBe(false)
+  run.props.onClick(); await settle()
+  const actions = row('eeff0011').parent!.children.find(n => n.props.class === 'actions')!
+  expect(actions.children.map(textOf)).toContain('⇄')
+  expect(actions.children.map(textOf)).not.toContain('To Workbench')
+  expect(all(row('eeff0011')).includes(actions)).toBe(false)
+})
+
+test('run cards carry no To Workbench; the open run\'s heading has one, which sends its harness and the file', async () => {
+  const sent: unknown[][] = []
+  const m = await mount({}, false, files, config.backend, { props: { onToWorkbench: (...a: unknown[]) => sent.push(a) } })
+  await m.open()
+  expect(m.button('To Workbench')).toBeUndefined()
+  m.find(n => n.props.class === 'open' && textOf(n).includes('aabbccdd'))!.props.onClick(); await settle()
+  // no events came: a run whose trace is gone still has its heading, so its harness can still be loaded
+  const head = all(m.root).find(n => n.tag === 'h3' && textOf(n).startsWith('tuned #1'))!
+  expect(all(m.root).filter(n => n.tag === 'button' && textOf(n) === 'To Workbench')).toHaveLength(1)
+  all(head).find(n => n.tag === 'button' && textOf(n) === 'To Workbench')!.props.onClick(); await settle()
+  expect(sent).toEqual([[config, 'b1.json']])
+})
+
+test('To Workbench: none in example mode', async () => {
+  const m = await mount({}, true)
+  m.find(n => n.props.class === 'open' && textOf(n).includes('aabbccdd'))!.props.onClick(); await settle()
+  expect(all(m.root).some(n => n.tag === 'h3' && textOf(n).startsWith('tuned #1'))).toBe(true)
+  expect(m.button('To Workbench')).toBeUndefined()
 })
 
 test('the live run row is a button a keyboard reaches; group and trace headings are h3 under the h2, no h5', async () => {

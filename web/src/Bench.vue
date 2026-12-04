@@ -11,7 +11,8 @@ import { shown, namesIn } from './film'
 import { reasonTone, nearBottom, endCause } from './runInfo'
 import { benchState } from './benchInfo'
 
-const emit = defineEmits<{ toWorkbench: [config: HarnessConfig, workdir: string]; example: [on: boolean] }>()
+/** `toWorkbench`: the open run's harness and the bench file it came from; never the run's workdir, a temp folder gone after the run. */
+const emit = defineEmits<{ toWorkbench: [config: HarnessConfig, from: string]; example: [on: boolean] }>()
 /** The Workbench form's model: New bench always runs on it. `example`: the shipped recorded bench, read-only — its backend is not yours. */
 const props = defineProps<{ backend: HarnessConfig['backend']; example: boolean }>()
 
@@ -289,9 +290,8 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                   <template v-else>{{ t('bench.noTrace') }}</template> · {{ lastSegment(shown(r.workdir, names)) }}
                 </small>
               </component>
-              <div v-if="!example || canCompare(r)" class="actions">
-                <button v-if="!example" @click="emit('toWorkbench', h.config, r.workdir)">To Workbench</button>
-                <button v-if="canCompare(r)" :title="t('bench.compareTitle')" @click="compare(labels[hi], r, h.config)">⇄</button>
+              <div v-if="canCompare(r)" class="actions">
+                <button :title="t('bench.compareTitle')" @click="compare(labels[hi], r, h.config)">⇄</button>
               </div>
             </div>
           </template>
@@ -362,7 +362,8 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <p v-if="runs.length" class="hint">{{ t('bench.readRuns') }}</p>
         <details v-if="runs.length" class="inspector"><summary class="hint">Plain table (every column)</summary><pre>{{ plainTable }}</pre></details>
       </template>
-      <h3 v-if="result && events.length && !(sideA && sideB)" class="group">{{ sideA ? `${sideA.name} #${sideA.run.round} · ${sideA.run.verdict} · trace${endText ? ` · ${endText}` : ''}` : active ? `${active.harness} #${active.round} · ${live ? 'live trace' : t('bench.staleTrace')}` : 'trace' }}</h3>
+      <!-- an open run is headed before its events come, and when they never do: its harness can still go to Workbench -->
+      <h3 v-if="result && (events.length || sideA) && !(sideA && sideB)" class="group">{{ sideA ? `${sideA.name} #${sideA.run.round} · ${sideA.run.verdict} · trace${endText ? ` · ${endText}` : ''}` : active ? `${active.harness} #${active.round} · ${live ? 'live trace' : t('bench.staleTrace')}` : 'trace' }}<button v-if="sideA && !example" class="to-wb" @click="emit('toWorkbench', sideA.config, file)">To Workbench</button></h3>
       <Diff v-if="sideA && sideB" :a="sideA" :b="sideB" @close="closeDiff" />
       <Trace v-else-if="result && events.length" :events="events" :task="result.task" :approvable="false" :names="names" />
     </div>
