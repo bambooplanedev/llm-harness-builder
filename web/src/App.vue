@@ -177,7 +177,7 @@ const openExample = (id: string, v: 'PASS' | 'FAIL') => api.runs(true).then(rs =
 /** Run's one enabled condition: the button and ⌘↵ / Ctrl+↵ in Task share it. */
 const canRun = () => !running() && !mcpError.value && !runBlock.value
 const runKey = () => { if (canRun()) start() }
-/** Esc on the stage closes a finished run. It never aborts: an abort is not undone. */
+/** Esc inside the run view closes a finished run. It never aborts: an abort is not undone. */
 const escClose = () => { if (runId.value && !running()) close() }
 async function start() {
   error.value = ''
@@ -255,7 +255,7 @@ watch(() => config.value.backend.model, () => {
       <div class="col left">
         <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError" :model-info="modelInfo" :harness-names="harnessNames" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
       </div>
-      <div class="col stage" ref="stage" @keydown.esc="escClose">
+      <div class="col stage" ref="stage">
         <label class="film-hide" :title="t('h.workdir')">Workdir</label>
         <div class="browse film-hide" @keydown.esc="browse = null">
         <div class="row">
@@ -289,7 +289,7 @@ watch(() => config.value.backend.model, () => {
           <span class="muted">{{ t('app.checkNote') }}</span>
         </div>
         <Groups v-if="groupsOpen" :a="groupA" :b="groupB" :names="names" :labels="runLabels" @close="showGroups(false)" />
-        <template v-else-if="runId">
+        <div v-else-if="runId" class="run-view" style="display: contents" @keydown.esc="escClose">
         <div class="run-head">
           <b>{{ runHarness }}</b>
           <span>{{ shown(runModelName, { ...names, models: [...names.models, runModelName] }) }}</span>
@@ -304,7 +304,7 @@ watch(() => config.value.backend.model, () => {
         </div>
         <ContextBar :events="events" :num-ctx="runWindow(events)" />
         <Trace :events="events" :live="live" :task="runTask" :names="names" :compare-events="compareId && !compareError ? compareEvents : undefined" :compare-id="compareId" @approve="approve" />
-        </template>
+        </div>
         <template v-else>
         <div v-if="!runs.length" class="start">
           <h5 class="group">{{ t('start.title') }}</h5>

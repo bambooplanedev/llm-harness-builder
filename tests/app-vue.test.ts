@@ -1023,7 +1023,7 @@ test('⌘↵ / Ctrl+↵ in Task runs only when Run is enabled; Esc closes a fini
     const task = () => all(app.root).find(n => n.tag === 'textarea' && n.props.id === 'task')!
     const label = all(app.root).find(n => n.tag === 'label' && n.props.for === 'task')
     expect(label).toBeDefined()
-    const key = (n: N, e: object) => [n.props.onKeydown].flat().forEach(f => f({ preventDefault() {}, ...e }))
+    const key = (n: N | undefined, e: object) => { for (; n; n = n.parent) [n.props.onKeydown].flat().filter(Boolean).forEach(f => f({ preventDefault() {}, ...e })) } // bubbles up like a browser
     const runs = () => app.calls.filter(c => c.url === '/api/runs' && c.body)
     key(task(), { key: 'Enter', metaKey: true }); await settle()
     expect(runs()).toHaveLength(0) // no workdir yet: Run is disabled
@@ -1034,11 +1034,15 @@ test('⌘↵ / Ctrl+↵ in Task runs only when Run is enabled; Esc closes a fini
     expect(runs()).toHaveLength(1)
     key(task(), { key: 'Enter', ctrlKey: true }); await settle()
     expect(runs()).toHaveLength(1) // running: no second start
-    const stage = () => all(app.root).find(n => String(n.props.class).includes('stage'))!
+    const stage = () => all(app.root).find(n => n.props.class === 'run-head')!
     const open = () => all(app.root).some(n => n.props.class === 'run-head')
     key(stage(), { key: 'Escape' }); await settle()
     expect(open()).toBe(true) // a live run is not closed, nor aborted
     es.onmessage!({ data: JSON.stringify({ seq: 0, turn: 0, ts: 0, type: 'done', reason: 'final' }) }); await settle()
+    // Esc in Task or the folder picker bubbles through the stage column but never reaches the run view
+    const picker = all(app.root).find(n => n.props.class === 'browse film-hide')!
+    key(task(), { key: 'Escape' }); key(picker, { key: 'Escape' }); await settle()
+    expect(open()).toBe(true)
     key(stage(), { key: 'Escape' }); await settle()
     expect(open()).toBe(false)
     expect(app.calls.some(c => c.url.endsWith('/abort'))).toBe(false)
