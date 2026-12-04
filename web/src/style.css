@@ -252,5 +252,6 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 /* Run, Abort and what the run waits for stay in view while the trace scrolls under them: edge to edge over the stage's
  * 20px padding, on the stage's own background. The 8px it had as margin is padding now, so a stuck row is not cut at
  * its buttons; the -8px below gives the next block's margin back, so the gaps at rest are what they were. */
-.run-row { position: sticky; top: 0; z-index: 1; margin: 0 -20px -8px; padding: 8px 20px; background: var(--bg); }
+/* top: -16px is .col's padding-top: a sticky box is inset by its scroller's padding, so 0 would leave a 16px gap above it. */
+.run-row { position: sticky; top: -16px; z-index: 1; margin: 0 -20px -8px; padding: 8px 20px; background: var(--bg); }
 .turn-head { margin: 12px 0 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font: 12px var(--mono); }
