@@ -34,6 +34,8 @@ export const en = {
   'bench.exampleNote': 'a recorded bench shipped with the package: read-only, no model needed',
   'proxy.unavailable': 'starting a proxy is unavailable: this serve was started without the command line to launch it',
   'proxy.paths': 'Absolute paths, the same rules as --dialect and --connection. An own dialect is code and runs with full trust: load only files you read.',
+  'proxy.lede': 'Point an agent (opencode, Claude Code, …) at this proxy instead of its model server: every request it sends is recorded as a run in Workbench.',
+  'proxy.port': '0 = any free port',
   'proxy.none': 'no proxies running',
   'bench.stopTitle': 'SIGINT, like Ctrl-C: the finished runs stay in the JSON; can take up to a minute',
   'bench.empty': 'no benches yet: run {cmd} or New bench, or open the {examples}',
