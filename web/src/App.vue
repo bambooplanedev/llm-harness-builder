@@ -276,7 +276,7 @@ watch(() => config.value.backend.model, () => {
           <button @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
           <span v-if="runBlock" class="muted">{{ runBlock }}</span>
-          <span class="err">{{ shown(error, names) }}</span>
+          <span class="err" role="alert">{{ shown(error, names) }}</span>
         </div>
         <div v-if="canCheck()" class="row" style="margin:8px 0">
           <button @click="check">Check</button>

@@ -71,7 +71,7 @@ onUnmounted(() => clearInterval(timer))
         <div><input v-for="(_, i) in connections" :key="i" :id="`p-connection-${i}`" :aria-label="`Own connection ${i + 1}`" :title="t('proxy.paths')" type="text" v-model="connections[i]" placeholder="/abs/path/connection.json"><button @click="connections.push('')">+ more</button></div>
       </div>
       <div class="row" style="margin:8px 0"><button class="primary" @click="start" :disabled="starting">Start</button><span class="muted">{{ t('proxy.paths') }}</span></div>
-      <div v-if="error" class="err form-err">{{ error }}</div>
+      <div v-if="error" class="err form-err" role="alert">{{ error }}</div>
       <p v-if="!items.length" class="muted">{{ t('proxy.none') }}</p>
       <div v-for="p in items" :key="p.id" class="proxy-card">
         <div class="line"><span><b>{{ p.name }}</b> · {{ p.upstream }} · :{{ p.port }}<span v-if="p.exit" class="chip err">{{ exited(p) }}</span></span>
@@ -85,7 +85,7 @@ onUnmounted(() => clearInterval(timer))
             </button>
           </div>
         </div>
-        <div v-if="stopError[p.id]" class="err">{{ stopError[p.id] }}</div>
+        <div v-if="stopError[p.id]" class="err" role="alert">{{ stopError[p.id] }}</div>
         <pre v-if="p.tail" class="muted">{{ p.tail }}</pre>
       </div>
     </template>
