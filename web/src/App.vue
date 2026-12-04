@@ -385,7 +385,7 @@ watch(() => config.value.backend.model, () => {
               <span class="line muted">{{ shown(r.task, names).slice(0, 60) }}</span>
             </button>
             <div v-if="(runId && !exampleOpen && r.id !== runId && !groupsOpen) || !r.agent || r.agent === 'main'" class="actions">
-              <button v-if="runId && !exampleOpen && r.id !== runId && !groupsOpen" :title="t('trace.compare')" :aria-pressed="compareId === r.id" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
+              <button v-if="runId && !exampleOpen && r.id !== runId && !groupsOpen" :title="t('trace.compare')" :aria-pressed="compareId === r.id" aria-label="Compare with the open run" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
               <template v-if="!r.agent || r.agent === 'main'"><button v-for="g in (['A', 'B'] as const)" :key="g" :class="{ on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :title="t(`runs.mark${g}`)" @click="mark(r.id, g)">{{ g }}</button></template>
             </div>
           </div>

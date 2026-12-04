@@ -1632,3 +1632,17 @@ test('an info error clears on the next good answer; a models-list error stays', 
   await app.refresh()
   expect(textOf(app.root)).toContain('cannot list models')
 })
+
+test('the rail\'s ⇄ is named the same', async () => {
+  const savedES = globalThis.EventSource
+  globalThis.EventSource = class { static CLOSED = 2; set onmessage(_: unknown) {} set onerror(_: unknown) {} addEventListener() {} close() {} } as unknown as typeof EventSource
+  try {
+    await railName()
+  } finally { globalThis.EventSource = savedES }
+})
+async function railName() {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', task: 'first task', active: false }, { id: 'r2', task: 'second task', active: false }], '/api/models': [] })
+  all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
+  const card = all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes('second task'))!
+  expect(all(card).find(n => n.tag === 'button' && textOf(n) === '⇄')!.props['aria-label']).toBe('Compare with the open run')
+}

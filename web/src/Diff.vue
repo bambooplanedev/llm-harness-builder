@@ -50,7 +50,7 @@ const hasEvents = computed(() => props.a.events.length > 0 && props.b.events.len
 </script>
 
 <template>
-  <div class="diff">
+  <div class="diff" tabindex="-1" aria-label="Comparison">
     <div class="sides">
       <span></span>
       <div v-for="x in sides" :key="x.tag">

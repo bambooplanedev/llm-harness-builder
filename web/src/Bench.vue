@@ -27,6 +27,7 @@ const sel = ref<'live' | { id: string }>('live')
 const error = ref('')
 const now = ref(Date.now())
 const pane = ref<HTMLElement | null>(null)
+const diffRef = ref<InstanceType<typeof Diff> | null>(null)
 let unsub: (() => void) | null = null
 
 /** Side B of the comparison: side A is whatever `sel` has open. */
@@ -38,11 +39,14 @@ const TITLE = 'llm-harness-builder'
 /** An SSE stream that never opens usually means a killed run: its trace is still a .part file. */
 const killedHint = (msg: string, id: string) => t('bench.killed', { msg, id })
 
-function compare(name: string, run: BenchRun, config: HarnessConfig) {
+async function compare(name: string, run: BenchRun, config: HarnessConfig) {
   diffUnsub?.(); diffEvents.value = []
   diff.value = { name, run, config }
   diffUnsub = api.events(run.trace!, e => diffEvents.value.push(e),
     m => (error.value = killedHint(t('bench.comparedRun', { msg: m }), run.trace!)), undefined, props.example)
+  await nextTick()
+  const el = diffRef.value?.$el as HTMLElement | undefined
+  el?.scrollIntoView({ block: 'start' }); el?.focus()
 }
 function closeDiff() { diffUnsub?.(); diffUnsub = null; diff.value = null; diffEvents.value = [] }
 
@@ -314,7 +318,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                 </small>
               </component>
               <div v-if="canCompare(r)" class="actions">
-                <button :title="t('bench.compareTitle')" @click="compare(labels[hi], r, h.config)">⇄</button>
+                <button :title="t('bench.compareTitle')" aria-label="Compare with the open run" @click="compare(labels[hi], r, h.config)">⇄</button>
               </div>
             </div>
           </template>
@@ -362,7 +366,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           <table class="bench">
             <thead><tr><th v-for="c in heads" :key="c.head" :class="c.cls || undefined" :title="c.hint">{{ c.head }}</th></tr></thead>
             <tbody>
-              <tr v-for="(h, hi) in result.harnesses" :key="labels[hi]" :class="{ on: labels[hi] === openHarness }">
+              <tr v-for="(h, hi) in result.harnesses" :key="labels[hi]" :class="{ on: labels[hi] === openHarness, b: labels[hi] === diff?.name }">
                 <td>{{ labels[hi] }}</td>
                 <td class="n"><span :class="['chip', h.runs.length && h.pass === 0 ? 'err' : h.runs.length && h.pass === h.runs.length ? 'ok' : '']">{{ h.pass }} / {{ h.runs.length }}</span></td>
                 <td :title="h.runs.length ? undefined : 'no runs yet'">
@@ -393,7 +397,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
       </template>
       <!-- an open run is headed before its events come, and when they never do: its harness can still go to Workbench -->
       <h3 v-if="result && (events.length || sideA) && !(sideA && sideB)" class="group">{{ sideA ? `${sideA.name} #${sideA.run.round} · ${sideA.run.verdict} · trace${endText ? ` · ${endText}` : ''}` : active ? `${active.harness} #${active.round} · ${live ? 'live trace' : t('bench.staleTrace')}` : 'trace' }}<button v-if="sideA && !example" class="to-wb" @click="emit('toWorkbench', sideA.config, file)">To Workbench</button></h3>
-      <Diff v-if="sideA && sideB" :a="sideA" :b="sideB" @close="closeDiff" />
+      <Diff v-if="sideA && sideB" ref="diffRef" :a="sideA" :b="sideB" @close="closeDiff" />
       <Trace v-else-if="result && events.length" :events="events" :task="result.task" :approvable="false" :names="names" />
     </div>
   </div>

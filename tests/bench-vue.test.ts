@@ -653,3 +653,18 @@ test('an error shows at the top of the right pane, before any panel', async () =
   expect(textOf(first)).toBe('boom')
   expect(all(left).filter(n => classes(n).includes('err'))).toHaveLength(0)
 })
+
+test('⇄ is named, opens the Diff in view and focuses it, and the table marks side B\'s row', async () => {
+  const m = await mounted(duo(), { events: { tr12: [], tr14: [] } })
+  m.find(n => n.props.class === 'open' && textOf(n).includes('tr12'))!.props.onClick(); await settle()
+  const swap = all(m.find(n => n.props.class === 'open' && textOf(n).includes('tr14'))!.parent!).find(n => n.tag === 'button' && textOf(n) === '⇄')!
+  expect(swap.props['aria-label']).toBe('Compare with the open run')
+  const rows = () => all(m.root).filter(n => n.tag === 'tr' && n.parent?.tag === 'tbody')
+  expect(rows().some(r => String(r.props.class).split(' ').includes('b'))).toBe(false)
+  swap.props.onClick(); await settle()
+  const diffRoot = all(m.root).find(n => n.props.class === 'diff')!
+  expect(diffRoot.props.tabindex).toBe('-1'); expect(diffRoot.props['aria-label']).toBe('Comparison')
+  expect(diffRoot.calls.filter(c => c === 'scrollIntoView')).toHaveLength(1)
+  expect((g.document as { activeElement: unknown }).activeElement).toBe(diffRoot)
+  expect(rows().filter(r => String(r.props.class).split(' ').includes('b'))).toHaveLength(1)
+})
