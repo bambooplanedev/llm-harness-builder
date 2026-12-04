@@ -209,8 +209,8 @@ export class RunStore {
         if (hit?.size !== size || hit.mtimeMs !== mtimeMs) {
           const result = JSON.parse(await readFile(file, 'utf8'))
           // A harness entry with no config is garbage, not a bench: skipping it here keeps such a file
-          // out of the list, so nothing downstream has to survive opening one (§3.1).
-          const ok = result?.version === 1 && Array.isArray(result.harnesses) && result.harnesses[0]?.config?.backend
+          // out of the list and out of ?file=, so nothing downstream has to survive opening one (§3.1). Every entry, not the first.
+          const ok = result?.version === 1 && Array.isArray(result.harnesses) && result.harnesses.length > 0 && result.harnesses.every((h: any) => h?.config?.backend)
           this.benches.set(f, hit = { size, mtimeMs, result: ok ? result : null })
         }
         if (hit.result) out.push({ file: f, result: hit.result })
@@ -221,8 +221,8 @@ export class RunStore {
 
   async benchList(): Promise<BenchFile[]> {
     const files: BenchFile[] = []
-    // benchFiles checks only the first harness: a later one without a config throws in benchModels, and a
-    // date that is not a string would throw in the sort. Either skips that file, never the whole list.
+    // The JSON is untrusted: whatever in one file throws skips that file, never the whole list. A date that
+    // is not a string would throw in the sort, after the try: it is skipped here too.
     for (const { file, result } of await this.benchFiles()) {
       try {
         if (typeof result.date !== 'string') continue

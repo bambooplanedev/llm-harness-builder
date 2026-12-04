@@ -370,6 +370,20 @@ test('a bench whose second harness has no config is skipped; the list still answ
   } finally { await s.close() }
 })
 
+test('a bench whose second harness has no config is neither listed nor opened by ?file=', async () => {
+  const dir = await tmp('lhb-second-')
+  const s = await startServer({ port: 0, runsDir: dir, harnessesDir, backendFactory: () => fake([]) })
+  try {
+    const b = JSON.parse(benchJson())
+    await writeFile(join(dir, 'second.json'), JSON.stringify({ ...b, harnesses: [...b.harnesses, {}] }))
+    await writeFile(join(dir, 'good.json'), benchJson())
+    const u = `http://127.0.0.1:${s.port}/api/bench`
+    expect((await (await fetch(u)).json()).files.map((f: any) => f.file)).toEqual(['good.json'])
+    expect((await fetch(`${u}?file=second.json`)).status).toBe(404)
+    expect((await fetch(`${u}?file=good.json`)).status).toBe(200)
+  } finally { await s.close() }
+})
+
 test('GET /api/bench on a runs dir that does not exist yet returns 200 with no files', async () => {
   const fresh = await startServer({ port: 0, runsDir: join(tmpdir(), 'nope-' + Date.now()), harnessesDir, backendFactory: () => fake([]) })
   expect(await (await fetch(`http://127.0.0.1:${fresh.port}/api/bench`)).json()).toEqual({ files: [] })
@@ -924,13 +938,18 @@ test('bench again: a changed file is another text; a file whose job or harnesses
     expect(two.hash).not.toBe(one.hash)
     const cfg = JSON.parse(benchJson()).harnesses[0]
     const bad: Record<string, unknown>[] = [{ n: '3' }, { n: [51] }, { n: 0 }, { n: 1e21 }, { timeoutS: -1 }, { timeoutS: undefined }, { taskName: 'nope' }, { taskName: ['slug'] },
-      { size: 3 }, { taskName: 'pool', size: 99 }, { harnesses: [cfg, {}] }, { harnesses: [cfg, null] },
+      { size: 3 }, { taskName: 'pool', size: 99 },
       { harnesses: [{ ...cfg, config: { ...cfg.config, mcpServers: [] } }] }]
     for (const [i, over] of bad.entries()) {
       await writeFile(join(dir, `bad${i}.json`), JSON.stringify({ ...JSON.parse(benchJson()), ...over }))
       const r = await again(`bad${i}.json`)
       expect(r.status, JSON.stringify(over)).toBe(400)
       expect((await r.json()).errors.length, JSON.stringify(over)).toBeGreaterThan(0)
+    }
+    // A later harness with no config is not a bench at all: never opened, so refused as one, like on ?file=.
+    for (const [i, h] of [{}, null].entries()) {
+      await writeFile(join(dir, `nocfg${i}.json`), JSON.stringify({ ...JSON.parse(benchJson()), harnesses: [cfg, h] }))
+      expect((await again(`nocfg${i}.json`)).status, JSON.stringify(h)).toBe(404)
     }
     // The refusal names the place, never the unchecked name from the file.
     await writeFile(join(dir, 'named.json'), JSON.stringify({ ...JSON.parse(benchJson()), harnesses: [{ ...cfg, config: { ...cfg.config, name: 'evil name', mcpServers: [] } }] }))

@@ -417,3 +417,16 @@ test('the live row is a live line, not a question', async () => {
   expect(textOf(row)).toContain(t('bench.silent', { t: '0s' }))
   expect(counts(m)).toContain(t('bench.state.running'))
 })
+
+test('Run bench again waits only while the bench is running: a stale .part does not block it', async () => {
+  const at = (started: number) => ({ id: 'r1', harness: 'tuned', round: 1, started, events: [{ seq: 0, turn: 1, ts: started, type: 'llm_request', payload: { messages: [] } }] })
+  const again = async (started: number) => {
+    const m = await mount({}, false, files, config.backend, { result: noRuns, active: at(started) })
+    await m.open()
+    return m.button('Run bench again')!.props
+  }
+  const killed = await again(Date.now() - (60 + 61) * 1000)
+  expect([killed.disabled, killed.title]).toEqual([false, t('h.again')])
+  const fresh = await again(Date.now())
+  expect([fresh.disabled, fresh.title]).toEqual([true, t('h.againBusy')])
+})

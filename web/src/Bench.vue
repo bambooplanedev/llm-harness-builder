@@ -332,7 +332,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           <div class="muted">{{ shown(modelsLine, names) }} · {{ backend?.kind }} {{ shown(backend?.baseUrl ?? '', names) }}<template v-if="nCtx"> · window {{ nCtx.toLocaleString(lang) }}</template> · timeout {{ mmss(result.timeoutS * 1000) }} · {{ new Date(result.date).toLocaleString(lang) }}</div>
           <div class="muted">{{ runs.length }}/{{ total }} runs<template v-if="state && state !== 'done'"> · {{ t(`bench.state.${state}`) }}</template> · {{ mmss(msDone) }} in</div>
           </div>
-          <button v-if="!example" @click="again" :disabled="starting || !!active" :title="active ? t('h.againBusy') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
+          <button v-if="!example" @click="again" :disabled="starting || state === 'running'" :title="state === 'running' ? t('h.againBusy') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
         </div>
         <button v-if="runs.length" @click="more = !more">{{ more ? 'Fewer columns' : 'More columns' }}</button>
         <div v-if="runs.length" class="table-wrap">
