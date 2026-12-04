@@ -181,6 +181,7 @@ h5.group { margin: 16px 0 4px; font: 600 11px var(--sans); letter-spacing: .06em
 .diff .split-label { padding: 8px 14px; border-top: 1px solid var(--line); background: var(--warn-bg); color: var(--warn); font: 12px var(--mono); }
 .diff .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 8px 14px 8px 74px; border-top: 1px solid var(--line); background: var(--bg); }
 .analysis { color: var(--muted); font: 12px var(--mono); margin: 0 0 8px; }
+.groups .row button { margin-left: auto; }
 .groups .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .groups .grun { border-top: 1px solid var(--line); padding: 6px 0; }
 .groups .chips { display: flex; flex-wrap: wrap; gap: 6px; } .groups .chip { white-space: normal; overflow-wrap: anywhere; }

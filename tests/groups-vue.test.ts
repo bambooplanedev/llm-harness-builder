@@ -59,3 +59,8 @@ test('a long absolute path shows its file name; film still hides it whole', asyn
   expect(html).not.toContain('Widget.ts')
   expect(html).toContain('Read …/')
 })
+
+test('a run is captioned with its label next to its id', async () => {
+  const html = await render({ a: [run('r1', 'R')], b: [run('r2', 'R')], labels: { r1: 'bare · final' } })
+  expect(html).toContain('bare · final')
+})

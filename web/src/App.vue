@@ -55,6 +55,7 @@ const groupsOpen = ref(false); const groupEvents = ref<Record<string, HarnessEve
 const groupUnsubs = new Map<string, () => void>()
 const marked = (g: 'A' | 'B') => Object.keys(marks.value).filter(id => marks.value[id] === g).map(id => ({ id, events: groupEvents.value[id] ?? [] }))
 /** Computed, so the comparison is worked out again only when a mark or a marked run's events change, not on every render of the page. */
+const runLabels = computed(() => Object.fromEntries(runs.value.map(r => [r.id, `${r.harness} · ${r.reason ?? 'running'}`])))
 const groupA = computed(() => marked('A')), groupB = computed(() => marked('B'))
 /** One stream per marked run while the comparison is open; none otherwise. */
 function syncGroups() {
@@ -281,7 +282,7 @@ watch(() => config.value.backend.model, () => {
           <button @click="check">Check</button>
           <span class="muted">{{ t('app.checkNote') }}</span>
         </div>
-        <Groups v-if="groupsOpen" :a="groupA" :b="groupB" :names="names" @close="showGroups(false)" />
+        <Groups v-if="groupsOpen" :a="groupA" :b="groupB" :names="names" :labels="runLabels" @close="showGroups(false)" />
         <template v-else-if="runId">
         <div class="run-head">
           <b>{{ runHarness }}</b>
