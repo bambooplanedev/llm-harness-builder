@@ -62,13 +62,13 @@ onUnmounted(() => clearInterval(timer))
     <template v-else>
       <h2 class="head">New proxy</h2>
       <div class="proxy-form">
-        <label>Upstream</label><input type="text" v-model="upstream" placeholder="http://127.0.0.1:11434">
-        <label>Port</label><input type="text" v-model="port" placeholder="0">
-        <label>Name</label><input type="text" v-model="name" placeholder="name">
-        <label :title="t('proxy.paths')">Own dialects</label>
-        <div><input v-for="(_, i) in dialects" :key="i" type="text" v-model="dialects[i]" placeholder="/abs/path/dialect.mjs"><button @click="dialects.push('')">+ more</button></div>
-        <label :title="t('proxy.paths')">Own connections</label>
-        <div><input v-for="(_, i) in connections" :key="i" type="text" v-model="connections[i]" placeholder="/abs/path/connection.json"><button @click="connections.push('')">+ more</button></div>
+        <label for="p-upstream">Upstream</label><input id="p-upstream" type="text" v-model="upstream" placeholder="http://127.0.0.1:11434">
+        <label for="p-port">Port</label><input id="p-port" type="text" v-model="port" placeholder="0">
+        <label for="p-name">Name</label><input id="p-name" type="text" v-model="name" placeholder="name">
+        <label for="p-dialect-0" :title="t('proxy.paths')">Own dialects</label>
+        <div><input v-for="(_, i) in dialects" :key="i" :id="`p-dialect-${i}`" :aria-label="`Own dialect ${i + 1}`" :title="t('proxy.paths')" type="text" v-model="dialects[i]" placeholder="/abs/path/dialect.mjs"><button @click="dialects.push('')">+ more</button></div>
+        <label for="p-connection-0" :title="t('proxy.paths')">Own connections</label>
+        <div><input v-for="(_, i) in connections" :key="i" :id="`p-connection-${i}`" :aria-label="`Own connection ${i + 1}`" :title="t('proxy.paths')" type="text" v-model="connections[i]" placeholder="/abs/path/connection.json"><button @click="connections.push('')">+ more</button></div>
       </div>
       <div class="row" style="margin:8px 0"><button class="primary" @click="start" :disabled="starting">Start</button><span class="muted">{{ t('proxy.paths') }}</span></div>
       <div v-if="error" class="err form-err">{{ error }}</div>

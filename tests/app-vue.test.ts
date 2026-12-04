@@ -101,7 +101,7 @@ test('emptying a context box leaves the knob out of the saved harness, an emptie
   const answers: Record<string, unknown> = { '/api/harnesses': [{ name: 'c' }], '/api/harnesses/c': harness({ context: { maxToolOutputChars: 50, budgetTokens: 60 } }), '/api/runs': [], '/api/models': [] }
   const app = await mount(answers)
   await app.load('c')
-  const box = (label: string) => { const span = all(app.root).find(n => n.tag === 'span' && textOf(n).startsWith(label))!; return span.parent!.children[span.parent!.children.indexOf(span) + 1] }
+  const box = (label: string) => { const span = all(app.root).find(n => n.tag === 'label' && textOf(n).startsWith(label))!; return span.parent!.children[span.parent!.children.indexOf(span) + 1] }
   const put = async (label: string, value: string) => { box(label).props.onChange({ target: { value } }); await settle() }
   const saved = async () => {
     all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Save as')!.props.onClick(); await settle()
@@ -121,7 +121,7 @@ test('emptying a tools limit box leaves the key out of the saved harness, and a 
   const answers: Record<string, unknown> = { '/api/harnesses': [{ name: 'c' }], '/api/harnesses/c': harness({ tools: { enabled: ['bash'], approveBash: false, readMaxBytes: 50, bashTimeoutS: 5 } }), '/api/runs': [], '/api/models': [] }
   const app = await mount(answers)
   await app.load('c')
-  const box = (label: string) => { const span = all(app.root).find(n => n.tag === 'span' && textOf(n).startsWith(label))!; return span.parent!.children[span.parent!.children.indexOf(span) + 1] }
+  const box = (label: string) => { const span = all(app.root).find(n => n.tag === 'label' && textOf(n).startsWith(label))!; return span.parent!.children[span.parent!.children.indexOf(span) + 1] }
   const put = async (label: string, value: string) => { box(label).props.onChange({ target: { value } }); await settle() }
   const saved = async () => {
     all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Save as')!.props.onClick(); await settle()
@@ -137,7 +137,7 @@ test('emptying a tools limit box leaves the key out of the saved harness, and a 
 test('a decimal comma in the temp box is a decimal point; text that is no number leaves it alone', async () => {
   const app = await mount({ '/api/harnesses': [{ name: 'c' }], '/api/harnesses/c': harness({ backend: { kind: 'ollama', baseUrl: 'http://localhost:11434', model: 'm', temperature: 0.7 } }), '/api/runs': [], '/api/models': [] })
   await app.load('c')
-  const span = all(app.root).find(n => n.tag === 'span' && textOf(n) === 'temp')!
+  const span = all(app.root).find(n => n.tag === 'label' && textOf(n) === 'temp')!
   const box = span.parent!.children[span.parent!.children.indexOf(span) + 1]
   const put = async (value: string) => { box.props.onChange({ target: { value } }); await settle() }
   const temp = () => {

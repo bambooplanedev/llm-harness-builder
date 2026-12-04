@@ -145,3 +145,12 @@ test('a dead item offers Remove, a live one Stop', async () => {
   expect(m.button('Remove')).toBeDefined(); expect(m.button('Stop')).toBeDefined()
   expect(all(m.root).filter(n => n.tag === 'button' && textOf(n) === 'Stop')).toHaveLength(1)
 })
+
+test('every control of the new-proxy form has a name', async () => {
+  const m = await mount({ 'GET /api/proxies': [], 'GET /api/runs': [] })
+  m.button('+ more', 0).props.onClick(); m.button('+ more', 1).props.onClick(); await settle() // the repeated lists count too
+  const labels = all(m.root).filter(n => n.tag === 'label'), inputs = all(m.root).filter(n => n.tag === 'input')
+  const nameless = inputs.filter(n => !n.props['aria-label'] && !(n.props.id && labels.some(l => l.props.for === n.props.id)))
+  expect(inputs.length).toBe(7)
+  expect(nameless.map(n => n.props.placeholder)).toEqual([])
+})
