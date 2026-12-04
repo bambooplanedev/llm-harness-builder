@@ -3,7 +3,7 @@
   --bg: #F5F5F2; --surface: #FFFFFF; --sunk: #EEEEEA; --line: #DADBD5; --text: #1B1D21; --muted: #575D66;
   --accent: #1F4FB8; --accent-bg: #E7EEFB; --warn: #7A4E00; --warn-bg: #FCF0D2; --err: #A3221A; --err-bg: #FBE7E4;
   --l-system: var(--muted); --l-tools: var(--accent); --l-history: var(--ok); --l-results: var(--warn);
-  --ok: #17663A; --ok-bg: #E2F2E7; --stub: #6B6F76; --faint: #6B6F76;
+  --ok: #17663A; --ok-bg: #E2F2E7; --stub: #666A71; --faint: #6B6F76; --ci: #8A9099;
   --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   font: 14px/1.45 var(--sans); color: var(--text); background: var(--bg);
 }
@@ -11,7 +11,7 @@
   :root {
     --bg: #0F1114; --surface: #161A1F; --sunk: #1D2229; --line: #2B3139; --text: #E5E8EC; --muted: #9EA6B0;
     --accent: #8AB0FF; --accent-bg: #17243D; --warn: #F0BC5A; --warn-bg: #2A2010; --err: #FF9A90; --err-bg: #2F1614;
-    --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099; --faint: #8A9099;
+    --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099; --faint: #8A9099; --ci: #636A74;
   }
 }
 body { margin: 0; }
@@ -154,12 +154,19 @@ table.bench tr:last-child td { border-bottom: 0; }
 table.bench .n { text-align: right; }
 table.bench td:first-child, table.bench th:first-child { position: sticky; left: 0; background: var(--surface); }
 table.bench tr.on td, table.bench tr.on td:first-child { background: var(--accent-bg); }
-table.bench td .chip + .chip { margin-left: 4px; }
-/* The PASS rate as a point on 0..1, its 95% interval as the band around it. */
+/* How runs ended wraps between its chips, never inside one, and a wrapped chip starts flush: with vs base the default table fits at 1280. */
+table.bench td.reasons { white-space: normal; } table.bench td.reasons .chip { margin-right: 4px; }
+/* The PASS rate as a point on 0..1, its 95% interval as the band around it, ticks at 0, 1/2 and 1; the interval's numbers under it. */
 .ci { position: relative; width: 140px; height: 14px; }
-.ci .axis { position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: var(--sunk); }
-.ci .range { position: absolute; top: 3px; height: 8px; border-radius: 4px; background: var(--muted); opacity: .35; }
+.ci .axis { position: absolute; left: 0; right: 0; top: 7px; height: 1px; background: var(--muted); }
+.ci .range { position: absolute; top: 3px; height: 8px; border-radius: 4px; background: var(--ci); }
+.ci .tick { position: absolute; left: 0; top: 4px; width: 1px; height: 6px; background: var(--muted); }
+.ci .tick.mid { left: 50%; } .ci .tick.end { left: auto; right: 0; }
 .ci .pt { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 5px; background: var(--text); }
+.ci-num { display: block; }
+/* The verdict against the base in two even lines (lower · / p 0.008), so the default table fits beside the runs at 1280.
+   5.4em = 9 characters of the mono: ch falls back to .5em with this font. */
+table.bench td.vs { white-space: normal; text-wrap: balance; min-width: 5.4em; }
 .chip { display: inline-block; padding: 1px 7px; border-radius: 4px; font: 500 12px var(--mono); white-space: nowrap; background: var(--sunk); color: var(--text); }
 .chip.ok { background: var(--ok-bg); color: var(--ok); } .chip.err { background: var(--err-bg); color: var(--err); } .chip.warn { background: var(--warn-bg); color: var(--warn); }
 .chip.solid.ok { background: var(--ok); color: var(--bg); } .chip.solid.err { background: var(--err); color: var(--bg); }

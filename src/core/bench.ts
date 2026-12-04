@@ -169,18 +169,22 @@ export const P_HEAD = ['p PASS', 'p turns', 'p s', 'p tok', 'p calls', 'p lines'
 /** Per harness, one cell per number: "p (permutations)" of a two-sided test of the mean against the first harness on the same model, runs shuffled inside their task only.
  *  '-' for the base, a harness alone on its model, and a number no pair of tasks has on both sides. Computed here, never stored, so an old JSON has it too. */
 export function pCells(harnesses: BenchHarness[]): string[][] {
-  return harnesses.map(h => {
-    const base = harnesses.find(b => b.config.backend?.model === h.config.backend?.model)!
-    return P_NUMBERS.map(f => {
-      if (base === h) return '-'
-      const by = (x: BenchHarness) => groupBy(x.runs, r => r.task ?? 'task', f)
-      const a = by(base), b = by(h)
-      const strata = [...b].filter(([t]) => a.has(t)).map(([t, bs]) => ({ a: a.get(t)!, b: bs }))
-      if (!strata.length) return '-'
-      const { p, perms } = permP(strata, 'two')
-      return `${p.toFixed(3)} (${perms})`
-    })
-  })
+  return harnesses.map(h => P_NUMBERS.map(f => pCell(harnesses, h, f)))
+}
+
+/** Only the PASS p of each harness, as pCells has it: what the page's vs base needs without the other six tests. */
+export const pPass = (harnesses: BenchHarness[]): string[] => harnesses.map(h => pCell(harnesses, h, P_NUMBERS[0]))
+
+/** One cell of pCells: the p of one number of `h` against its base. */
+function pCell(harnesses: BenchHarness[], h: BenchHarness, f: (r: BenchRun) => number | undefined): string {
+  const base = harnesses.find(b => b.config.backend?.model === h.config.backend?.model)!
+  if (base === h) return '-'
+  const by = (x: BenchHarness) => groupBy(x.runs, r => r.task ?? 'task', f)
+  const a = by(base), b = by(h)
+  const strata = [...b].filter(([t]) => a.has(t)).map(([t, bs]) => ({ a: a.get(t)!, b: bs }))
+  if (!strata.length) return '-'
+  const { p, perms } = permP(strata, 'two')
+  return `${p.toFixed(3)} (${perms})`
 }
 
 /** The models of a bench, in the order the harnesses name them. */

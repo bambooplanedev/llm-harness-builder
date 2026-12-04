@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest'
-import { median, formatTable, extraCols, mmss, wilson, benchTotal, runTitle, defaultSize, unaskedLines, backendLines, benchConsent, autoApproves, type BenchHarness, type BenchRun } from '../src/core/bench'
+import { median, formatTable, extraCols, pCells, pPass, mmss, wilson, benchTotal, runTitle, defaultSize, unaskedLines, backendLines, benchConsent, autoApproves, type BenchHarness, type BenchRun } from '../src/core/bench'
 import type { HarnessConfig } from '../src/core/config'
 import { NEW_HARNESS } from '../web/src/advanced'
 
@@ -234,6 +234,11 @@ test('formatTable --wide: a harness alone on its model has no p, and a bare old 
   expect(pcols([m('a', 'A'), m('b', 'B')]).flat().every(c => c === '-')).toBe(true)
   const old = { ...gold('old', three({})), config: {} as BenchHarness['config'] }
   expect(() => formatTable([old, { ...old, name: 'old2' }], { wide: true })).not.toThrow()
+})
+test('pPass equals pCells\' PASS column', () => {
+  const hs = [gold('a', three({ verdict: 'FAIL' })), gold('b', three({ verdict: 'PASS' })), gold('c', [{ verdict: 'PASS' }, {}, {}])]
+  expect(pPass(hs)).toEqual(pCells(hs).map(c => c[0]))
+  expect(pPass(hs)[1]).toBe('0.100 (20)')
 })
 test('formatTable --wide: the caption says what p is and that chance hits happen; plain stays without it', () => {
   const hs = [gold('a', three({})), gold('b', three({}))]

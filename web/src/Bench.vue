@@ -2,14 +2,14 @@
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { api, type BenchConsent, type ActiveTrace, type AnalysisCells, type BenchFile, type BenchHarness, type BenchResult, type BenchRun, type HarnessConfig, type HarnessEvent } from './api'
 import { cellsLine } from '../../src/core/analyze'
-import { formatTable, wideCells, WIDE_HEAD, pCells, P_HEAD, extraCols, rowNames, benchModels, median, mmss, wilson, benchTotal, runTitle, BENCH_TASKS, defaultSize } from '../../src/core/bench'
+import { formatTable, wideCells, WIDE_HEAD, pCells, pPass, P_HEAD, extraCols, rowNames, benchModels, median, mmss, wilson, benchTotal, runTitle, BENCH_TASKS, defaultSize } from '../../src/core/bench'
 import Trace from './Trace.vue'
 import { t, tn, T, lang } from './i18n'
 import Diff from './Diff.vue'
 import type { DiffSide } from '../../src/core/diff'
 import { shown, namesIn } from './film'
 import { reasonTone, nearBottom, endCause } from './runInfo'
-import { benchState } from './benchInfo'
+import { benchState, vsBase } from './benchInfo'
 
 /** `toWorkbench`: the open run's harness and the bench file it came from; never the run's workdir, a temp folder gone after the run. */
 const emit = defineEmits<{ toWorkbench: [config: HarnessConfig, from: string]; example: [on: boolean] }>()
@@ -162,6 +162,15 @@ const moreCols = computed(() => {
   return cols.filter(c => c.cells.some(v => v !== '-'))
 })
 const EXTRA_HINT: Record<string, 'h.toolChars' | 'h.medErrs' | 'h.guardBlocks' | 'h.editMiss' | 'h.tests'> = { toolChars: 'h.toolChars', 'med errs': 'h.medErrs', guard: 'h.guardBlocks', editMiss: 'h.editMiss', tests: 'h.tests' }
+// The default table's PASS p, redone on the same key as pMemo: one test per harness, not seven.
+let passKey = '', passMemo: string[] = []
+const passP = computed(() => {
+  const key = `${result.value?.date}/${runs.value.length}`
+  if (key !== passKey) { passMemo = pPass(result.value?.harnesses ?? []); passKey = key }
+  return passMemo
+})
+/** Each harness's verdict against its base; the column shows when one harness has one. */
+const vs = computed(() => vsBase(result.value?.harnesses ?? [], passP.value))
 /** The files filter: file name or (film-masked) model, case-insensitive. */
 const fileFilter = ref('')
 const shownFiles = computed(() => {
@@ -173,6 +182,7 @@ const plainTable = computed(() => { moreCols.value; const l = pText.split('\n'),
 /** The headers of the table as drawn, each with its hint: the table and "What the columns mean" read this one list. */
 const heads = computed(() => [
   { head: 'harness', cls: '', hint: t('bench.colHarness') }, { head: 'pass', cls: 'n', hint: t('h.pass') }, { head: 'rate · 95% interval', cls: '', hint: t('h.rate') },
+  ...vs.value.some(Boolean) ? [{ head: 'vs base', cls: '', hint: t('h.vsBase') }] : [],
   { head: 'how runs ended', cls: '', hint: t('h.reasons') }, { head: 'med turns', cls: 'n', hint: t('h.medTurns') }, { head: 'med time', cls: 'n', hint: t('h.medTime') },
   ...hasCost.value ? [{ head: 'med cost', cls: 'n', hint: t('h.medCost') }] : [], ...hasPeak.value ? [{ head: 'peak tok', cls: 'n', hint: t('h.peak') }] : [],
   ...more.value ? moreCols.value.map(c => ({ head: c.head, cls: 'n', hint: c.hint })) : []])
@@ -355,13 +365,16 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
               <tr v-for="(h, hi) in result.harnesses" :key="labels[hi]" :class="{ on: labels[hi] === openHarness }">
                 <td>{{ labels[hi] }}</td>
                 <td class="n"><span :class="['chip', h.runs.length && h.pass === 0 ? 'err' : h.runs.length && h.pass === h.runs.length ? 'ok' : '']">{{ h.pass }} / {{ h.runs.length }}</span></td>
-                <td :title="h.runs.length ? `${ci(h.pass, h.runs.length).map(x => x.toFixed(2)).join('–')}` : 'no runs yet'">
-                  <div v-if="h.runs.length" class="ci"><div class="axis"></div>
+                <td :title="h.runs.length ? undefined : 'no runs yet'">
+                  <template v-if="h.runs.length"><div class="ci"><div class="axis"></div>
                     <div class="range" :style="{ left: pct(ci(h.pass, h.runs.length)[0]), width: pct(ci(h.pass, h.runs.length)[1] - ci(h.pass, h.runs.length)[0]) }"></div>
+                    <i class="tick"></i><i class="tick mid"></i><i class="tick end"></i>
                     <div class="pt" :style="{ left: pct(h.pass / h.runs.length) }"></div></div>
+                    <small class="muted ci-num">{{ ci(h.pass, h.runs.length).map(x => x.toFixed(2)).join('–') }}</small></template>
                   <span v-else class="muted">-</span>
                 </td>
-                <td><span v-for="(v, k) in h.reasons" :key="k" :class="['chip', reasonTone(String(k))]">{{ k }} ×{{ v }}</span></td>
+                <td v-if="vs.some(Boolean)" class="vs"><template v-if="vs[hi]">{{ t(vs[hi]!.k, vs[hi]!.p) }}</template><span v-else class="muted">-</span></td>
+                <td class="reasons"><span v-for="(v, k) in h.reasons" :key="k" :class="['chip', reasonTone(String(k))]">{{ k }} ×{{ v }}</span></td>
                 <td class="n">{{ h.median.turns }}</td>
                 <td class="n">{{ mmss(h.median.ms) }}</td>
                 <td v-if="hasCost" class="n">{{ medCost(h) }}</td>

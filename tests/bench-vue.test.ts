@@ -175,7 +175,7 @@ const names = (m: Awaited<ReturnType<typeof mount>>) => heads(m).map(n => textOf
 test('the bench table shows the deciding columns first; the wide ones come with More columns', async () => {
   const m = await mounted(duo())
   expect(names(m)).not.toContain('turns/ok')
-  expect(names(m)[3]).toBe('how runs ended')
+  expect(names(m)[4]).toBe('how runs ended')
   await m.click('More columns')
   // the columns with a number in them are there, by name; $/ok has none in this bench
   for (const w of ['turns/ok', 'tok/ok', 'model s/ok', 'p PASS', 'p turns', 'p tok']) expect(names(m), w).toContain(w)
@@ -188,6 +188,27 @@ test('the bench table shows the deciding columns first; the wide ones come with 
   expect(m.button('Fewer columns')).toBeUndefined()
   await m.click('More columns')
   expect(names(m)).not.toContain('turns/ok')
+})
+
+/** Harnesses on one model, each with this many PASS of 5 runs. */
+const fives = (...passes: number[]) => ({ ...result, n: 5, harnesses: passes.map((pass, hi) => ({ name: `h${hi}`, config, pass, reasons: { final: 5 }, median: { turns: 2, toolCalls: 1, ms: 100 },
+  runs: [0, 1, 2, 3, 4].map(i => ({ round: i + 1, verdict: i < pass ? 'PASS' : 'FAIL', reason: 'final', turns: 2, toolCalls: 1, parseErrors: 0, ms: 100, workdir: '/tmp/wd', trace: `t${hi}${i}` })) })) })
+const cells = (m: Awaited<ReturnType<typeof mount>>) => all(table(m)).filter(n => n.tag === 'tr').slice(1).map(tr => all(tr).filter(n => n.tag === 'td').map(textOf))
+
+test('the default table has a vs base column', async () => {
+  const m = await mounted(fives(5, 4, 0))
+  const at = names(m).indexOf('vs base')
+  expect(at).toBe(names(m).indexOf('rate · 95% interval') + 1)
+  expect(heads(m)[at].props.title).toBe(t('h.vsBase'))
+  expect(cells(m).map(c => c[at])).toEqual(['base', 'not told apart', 'lower · p 0.008'])
+  // a harness alone on its model has no base: no column of dashes
+  expect(names(await mounted(fives(5)))).not.toContain('vs base')
+})
+
+test('the rate cell prints its interval', async () => {
+  const m = await mounted(fives(5, 0))
+  const at = names(m).indexOf('rate · 95% interval')
+  expect(cells(m).map(c => c[at])).toEqual(['0.57–1.00', '0.00–0.43'])
 })
 
 test('More columns leaves out an all-"-" column and adds the plain table\'s columns', async () => {

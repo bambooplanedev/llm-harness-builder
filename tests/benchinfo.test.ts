@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { benchState } from '../web/src/benchInfo'
+import { benchState, vsBase } from '../web/src/benchInfo'
+import { pPass, type BenchHarness } from '../src/core/bench'
 
 const r = { complete: false, timeoutS: 60 }
 const now = 1_000_000_000
@@ -28,5 +29,32 @@ describe('benchState', () => {
   })
   it('nothing alive and nothing finished is idle', () => {
     expect(benchState(r, { ownIsThis: false, now })).toBe('idle')
+  })
+})
+
+/** `pass` of `n` runs, one task, on `model`. */
+const hb = (name: string, pass: number, n: number, model = 'm') => ({ name, config: { backend: { model } }, pass, reasons: {}, median: { turns: 1, toolCalls: 1, ms: 1 },
+  runs: Array.from({ length: n }, (_, i) => ({ round: i + 1, verdict: i < pass ? 'PASS' : 'FAIL', reason: 'final', turns: 1, toolCalls: 1, parseErrors: 0, ms: 1, workdir: '/w' })) }) as BenchHarness
+
+describe('vsBase', () => {
+  it('the first harness on the model is the base; overlapping intervals are not told apart', () => {
+    expect(vsBase([hb('a', 3, 5), hb('b', 2, 5)], ['-', '1.000 (252)'])).toEqual([{ k: 'bench.vs.base' }, { k: 'bench.vs.same' }])
+  })
+  it('5/5 against 0/5 is told apart: lower, with the p up to its first space; the other way, higher', () => {
+    // Wilson 0.57–1.00 against 0.00–0.43
+    expect(vsBase([hb('a', 5, 5), hb('b', 0, 5)], ['-', '0.008 (252)'])).toEqual([{ k: 'bench.vs.base' }, { k: 'bench.vs.lower', p: { p: '0.008' } }])
+    expect(vsBase([hb('a', 0, 5), hb('b', 5, 5)], ['-', '0.008 (252)'])[1]).toEqual({ k: 'bench.vs.higher', p: { p: '0.008' } })
+    expect(vsBase([hb('a', 0, 5), hb('b', 5, 5)], ['-', '-'])[1]).toEqual({ k: 'bench.vs.higher', p: { p: '-' } })
+  })
+  it('null alone on the model, and when the harness or its base has no runs', () => {
+    expect(vsBase([hb('a', 5, 5, 'A'), hb('b', 0, 5, 'B'), hb('c', 0, 5, 'A')], ['-', '-', '0.008 (252)'])).toEqual([{ k: 'bench.vs.base' }, null, { k: 'bench.vs.lower', p: { p: '0.008' } }])
+    expect(vsBase([hb('a', 0, 0), hb('b', 5, 5)], ['-', '-'])).toEqual([null, null])
+    expect(vsBase([hb('a', 5, 5), hb('b', 0, 0)], ['-', '-'])).toEqual([{ k: 'bench.vs.base' }, null])
+  })
+  it('overlapping intervals read not told apart though p < 0.05, as the hint says: 8/8 against 3/8', () => {
+    // Wilson 0.68–1.00 and 0.14–0.69 overlap; the permutation test, exact at 12870 labellings, says 0.026
+    const hs = [hb('a', 8, 8), hb('b', 3, 8)]
+    expect(pPass(hs)).toEqual(['-', '0.026 (12870)'])
+    expect(vsBase(hs, pPass(hs))[1]).toEqual({ k: 'bench.vs.same' })
   })
 })
