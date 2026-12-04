@@ -248,5 +248,14 @@ export function formatTable(harnesses: BenchHarness[], opts: { wide?: boolean } 
 /** How many runs a bench makes: n per harness, per task of a tasks bench. */
 export const benchTotal = (r: Pick<BenchResult, 'n' | 'harnesses' | 'taskCount'>): number => r.n * r.harnesses.length * (r.taskCount ?? 1)
 
+/** A bench's name on the page: its taskName, else the first line of its task, cut to 40 code points (… included) so no
+ *  surrogate pair is split. The JSON is untrusted: a task that is not a string, or is blank, reads 'bench'. */
+export const taskLabel = (r: Pick<BenchResult, 'taskName' | 'task'>): string => {
+  if (typeof r.taskName === 'string' && r.taskName) return r.taskName
+  const line = typeof r.task === 'string' ? r.task.trim().split('\n')[0].trim() : ''
+  const cp = [...line]
+  return !cp.length ? 'bench' : cp.length > 40 ? cp.slice(0, 39).join('') + '…' : line
+}
+
 /** A run's heading on the Bench page: its round, and its task in a tasks bench. */
 export const runTitle = (r: Pick<BenchRun, 'round' | 'task'>): string => `#${r.round}${r.task ? ` ${r.task}` : ''}`

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { benchState, vsBase } from '../web/src/benchInfo'
+import { benchState, vsBase, cardCells } from '../web/src/benchInfo'
 import { pPass, type BenchHarness } from '../src/core/bench'
+import { analysisCells, EDIT_KINDS, type TraceAnalysis } from '../src/core/analyze'
 
 const r = { complete: false, timeoutS: 60 }
 const now = 1_000_000_000
@@ -56,5 +57,33 @@ describe('vsBase', () => {
     const hs = [hb('a', 8, 8), hb('b', 3, 8)]
     expect(pPass(hs)).toEqual(['-', '0.026 (12870)'])
     expect(vsBase(hs, pPass(hs))[1]).toEqual({ k: 'bench.vs.same' })
+  })
+})
+
+describe('cardCells', () => {
+  const none = { stub: '—', ate: '—', edit: '—', loop: '—', reread: '—' }
+  it('every cell —: nothing to say', () => expect(cardCells(none)).toBe(''))
+  it('each cell in the trace summary\'s words, joined with ·', () => {
+    expect(cardCells({ stub: 't3', ate: 'read_file src/a.js', edit: 't4', loop: 'src/a.js ×3 (zero 2, notRead 1)', reread: 't6 src/a.js +1' }))
+      .toBe('first stub t3 (ate: read_file src/a.js) · first edit t4 · loop on src/a.js ×3 (old text not found ×2, file not read first ×1) · reread t6 src/a.js +1')
+  })
+  it('only the cells that say something', () => {
+    expect(cardCells({ ...none, edit: 't4' })).toBe('first edit t4')
+    expect(cardCells({ ...none, stub: 't2', ate: '120 chars, unmatched', reread: 't5 a.js' })).toBe('first stub t2 (ate: 120 chars, unmatched) · reread t5 a.js')
+  })
+  it('? reads stubs unknown', () => {
+    expect(cardCells({ ...none, stub: '?' })).toBe('stubs unknown')
+    expect(cardCells({ ...none, stub: '?', edit: 't1' })).toBe('stubs unknown · first edit t1')
+  })
+  it('every kind code loop() emits is spelled out; a path with its own parentheses keeps them', () => {
+    expect(EDIT_KINDS).toHaveLength(5)
+    const byKind = { identical: 1, zero: 5, many: 4, notRead: 3, other: 2 }
+    const a = (loopFile: string): TraceAnalysis => ({ stubs: [], edits: { [loopFile]: { calls: 15, failed: 15, byKind } }, loopFile, rereads: [] })
+    const c = analysisCells(a('src/a.js'))
+    expect(c.loop).toBe('src/a.js ×15 (zero 5, many 4, notRead 3, other 2, identical 1)')
+    const words = '(old text not found ×5, old text found more than once ×4, file not read first ×3, other error ×2, old and new identical ×1)'
+    expect(cardCells(c)).toBe(`loop on src/a.js ×15 ${words}`)
+    for (const k of EDIT_KINDS) expect(cardCells(c)).not.toMatch(new RegExp(`\\b${k} \\d`))
+    expect(cardCells(analysisCells(a('b (zero 2).js')))).toBe(`loop on b (zero 2).js ×15 ${words}`)
   })
 })

@@ -55,7 +55,7 @@ const hasEvents = computed(() => props.a.events.length > 0 && props.b.events.len
       <span></span>
       <div v-for="x in sides" :key="x.tag">
         <div class="who"><span :class="['chip', 'solid', x.s.run.verdict === 'PASS' ? 'ok' : 'err']">{{ x.s.run.verdict }}</span><b>{{ x.tag }} · {{ x.s.name }} #{{ x.s.run.round }}</b></div>
-        <div class="muted mono">{{ x.s.run.reason }} · {{ x.s.run.turns }} turns · {{ x.s.run.toolCalls }} tool calls · {{ mmss(x.s.run.ms) }}</div>
+        <div class="muted mono">{{ x.s.run.reason }} · {{ tn('count.turns', x.s.run.turns) }} · {{ tn('count.calls', x.s.run.toolCalls) }} · {{ mmss(x.s.run.ms) }}</div>
       </div>
       <button @click="$emit('close')" :title="t('diff.closeTitle')">×</button>
     </div>

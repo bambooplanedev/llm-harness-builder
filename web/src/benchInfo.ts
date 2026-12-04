@@ -1,6 +1,22 @@
-import type { BenchHarness, BenchResult } from './api'
+import type { AnalysisCells, BenchHarness, BenchResult } from './api'
 import { wilson } from '../../src/core/bench'
+import type { EditKind } from '../../src/core/analyze'
 import type { Key } from './i18n'
+
+/** The loop cell's kind codes (analyze's `loop()`: `code n`) in words. */
+const KIND_WORDS: Record<EditKind, string> = {
+  identical: 'old and new identical', zero: 'old text not found', many: 'old text found more than once', notRead: 'file not read first', other: 'other error' }
+/** `path ×calls (zero 2, notRead 1)`: the codes in the last parentheses spelled out; the path is the model's and stays as it is. */
+const loopWords = (loop: string) => loop.replace(/ \(([^()]*)\)$/, (_, kinds: string) => ` (${kinds.split(', ').map(k => {
+  const [, code, n] = /^(\w+) (\d+)$/.exec(k) ?? []
+  return code && Object.hasOwn(KIND_WORDS, code) ? `${KIND_WORDS[code as EditKind]} ×${n}` : k
+}).join(', ')})`)
+
+/** A run card's analysis: only the cells that say something, in summaryLine's words, English as the trace summary; '' when every cell is —. */
+export function cardCells(c: AnalysisCells): string {
+  return [c.stub === '?' ? 'stubs unknown' : c.stub === '—' ? '' : `first stub ${c.stub} (ate: ${c.ate})`, c.edit === '—' ? '' : `first edit ${c.edit}`,
+    c.loop === '—' ? '' : `loop on ${loopWords(c.loop)}`, c.reread === '—' ? '' : `reread ${c.reread}`].filter(Boolean).join(' · ')
+}
 
 /**
  * Whether a bench is alive. The server names its .part trace with no liveness check, and a killed

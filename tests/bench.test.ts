@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest'
-import { median, formatTable, extraCols, pCells, pPass, mmss, wilson, benchTotal, runTitle, defaultSize, unaskedLines, backendLines, benchConsent, autoApproves, type BenchHarness, type BenchRun } from '../src/core/bench'
+import { median, formatTable, extraCols, pCells, pPass, mmss, wilson, benchTotal, runTitle, taskLabel, defaultSize, unaskedLines, backendLines, benchConsent, autoApproves, type BenchHarness, type BenchRun } from '../src/core/bench'
 import type { HarnessConfig } from '../src/core/config'
 import { NEW_HARNESS } from '../web/src/advanced'
 
@@ -112,6 +112,20 @@ test('benchTotal counts the tasks of a tasks bench; runTitle names the task', ()
   expect(benchTotal({ ...r, taskCount: undefined })).toBe(6)
   expect(runTitle({ round: 2, task: 'limit' } as any)).toBe('#2 limit')
   expect(runTitle({ round: 2 } as any)).toBe('#2')
+})
+
+test('taskLabel: the task name; else the first line of the task, cut at 40 code points; a task that is not a string reads bench', () => {
+  expect(taskLabel({ taskName: 'slug', task: 'Write slugify' })).toBe('slug')
+  expect(taskLabel({ task: 'Fix the bug\nin src/a.js' })).toBe('Fix the bug')
+  expect(taskLabel({ task: '\n  Fix it \r\nthen test' })).toBe('Fix it')
+  expect(taskLabel({ task: 'x'.repeat(40) })).toBe('x'.repeat(40))
+  // 38 x, an emoji (two UTF-16 units), then more: cut by code points the emoji stays whole
+  const cut = taskLabel({ task: 'x'.repeat(38) + '\u{1F600}' + 'yyy' })
+  expect(cut).toBe('x'.repeat(38) + '\u{1F600}…')
+  expect([...cut]).toHaveLength(40)
+  for (const task of [42, undefined, null, { a: 1 }, '', ' \n ']) expect(taskLabel({ task } as any), String(task)).toBe('bench')
+  // a taskName that is not a string is no name
+  expect(taskLabel({ taskName: 7, task: 'Do it' } as any)).toBe('Do it')
 })
 
 test('formatTable: a tests column only when a run carries tests, with its footer and no interval', () => {

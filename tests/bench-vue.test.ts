@@ -8,9 +8,11 @@ import Bench from '../web/src/Bench.vue'
 import { setFilm } from '../web/src/film'
 import { harness } from './helpers.js'
 import type { HarnessEvent } from '../src/core/events'
-import { t, tn, lang } from '../web/src/i18n'
+import { t, tn, lang, type Key } from '../web/src/i18n'
 import { uk } from '../web/src/uk'
 import { FIELD_LABEL } from '../src/core/evolve-labels'
+import { mmss, taskLabel } from '../src/core/bench'
+import { KIND_LABEL } from '../web/src/runInfo'
 import { readFileSync } from 'node:fs'
 
 // Runs in the `dom` project (vitest.config.ts). The renderer is the DOM-less one of app-vue.test.ts.
@@ -283,7 +285,7 @@ test('the head and the files count are plural only when they should be', async (
   expect(textOf(m.root)).toContain('1 bench')
   expect(textOf(m.root)).not.toContain('1 benches')
   await m.open()
-  expect(textOf(m.root)).toContain('1 harness × 1 run')
+  expect(textOf(m.root)).toContain(`${tn('count.harnesses', 1)} × ${tn('count.runs', 1)}`)
   expect(textOf(m.root)).not.toContain('1 harnesses')
   expect(textOf(m.root)).toContain(t('bench.readRuns'))
 })
@@ -381,7 +383,7 @@ test('the live run row is a button a keyboard reaches; group and trace headings 
   expect(textOf(row)).toContain('tuned #2')
   expect(all(m.root).some(n => n.tag === 'h5')).toBe(false)
   const heads = all(m.root).filter(n => /^h\d$/.test(n.tag)).map(n => `${n.tag} ${textOf(n).trim()}`)
-  expect(heads).toEqual(['h2 Bench Examples', 'h3 tuned · runs', 'h2 bench · 1 harness × 1 run', 'h3 tuned #2 · live trace'])
+  expect(heads).toEqual(['h2 Bench Examples', 'h3 tuned · runs', 'h2 t · 1 harness × 1 run', 'h3 tuned #2 · live trace'])
   await m.click('New bench')
   expect(m.find(n => textOf(n).startsWith('Harnesses') && /^h\d$/.test(n.tag))!.tag).toBe('h3')
 })
@@ -516,7 +518,7 @@ test('the open run\'s heading carries why it ended', async () => {
 
 // An incomplete bench with no run finished: whether it is alive is the only thing the page can say about it.
 const noRuns = { ...result, complete: false, harnesses: [{ ...result.harnesses[0], pass: 0, reasons: {}, runs: [] }] }
-const counts = (m: { find: (f: (n: N) => boolean) => N | undefined }) => textOf(m.find(n => n.props.class === 'muted' && /^\d+\/\d+ runs/.test(textOf(n)))!)
+const counts = (m: { find: (f: (n: N) => boolean) => N | undefined }) => textOf(m.find(n => n.props.class === 'muted' && /^\d+\/\d+ /.test(textOf(n)))!)
 const classes = (n: N) => String(n.props.class).split(' ')
 
 test('no runs and nothing alive: the page says none is in progress', async () => {
@@ -524,7 +526,7 @@ test('no runs and nothing alive: the page says none is in progress', async () =>
   await m.open()
   expect(textOf(m.root)).toContain(t('bench.noRunIdle'))
   expect(textOf(m.root)).not.toContain(t('bench.round1'))
-  expect(counts(m)).toContain(`0/1 runs · ${t('bench.state.idle')} · `)
+  expect(counts(m)).toContain(`0/${tn('count.runs', 1)} · ${t('bench.state.idle')} · `)
 })
 
 test('a bench this server runs says round 1 is running', async () => {
@@ -532,7 +534,7 @@ test('a bench this server runs says round 1 is running', async () => {
   await m.open()
   expect(textOf(m.root)).toContain(t('bench.round1'))
   expect(textOf(m.root)).not.toContain(t('bench.noRunIdle'))
-  expect(counts(m)).toContain(`0/1 runs · ${t('bench.state.running')} · `)
+  expect(counts(m)).toContain(`0/${tn('count.runs', 1)} · ${t('bench.state.running')} · `)
 })
 
 test('another bench running here does not make this one alive', async () => {
@@ -781,4 +783,138 @@ test('the open run\'s heading is an h3 with its verdict, why it ended, To Workbe
   inHead(n => n.props['aria-label'] === 'Close run').props.onClick(); await settle()
   expect(runHead(m)).toBeUndefined()
   expect(all(m.root).some(isOn)).toBe(false)
+})
+
+/** `result` with its one run changed by `run`. */
+const oneRun = (run: Record<string, unknown>, more: Record<string, unknown> = {}) => ({ ...result, ...more, harnesses: [{ ...result.harnesses[0], runs: [{ ...result.harnesses[0].runs[0], ...run }] }] })
+const runCard = (m: { find: (f: (n: N) => boolean) => N | undefined }, trace: string) => m.find(n => n.props.class === 'open' && textOf(n).includes(trace))!
+const benchHead = (m: { find: (f: (n: N) => boolean) => N | undefined }) => m.find(n => n.props.class === 'bench-head')!
+const headTitle = (m: { find: (f: (n: N) => boolean) => N | undefined }) => textOf(all(benchHead(m)).find(n => n.tag === 'h2')!)
+
+test('1 turn · 1 tool call on a card and in the Diff sides', async () => {
+  const m = await mounted(oneRun({ turns: 1, toolCalls: 1 }))
+  const card = textOf(runCard(m, 'aabbccdd'))
+  expect(card).toContain(`${tn('count.turns', 1)} · ${tn('count.calls', 1)} · `)
+  expect(card).toContain('1 turn · 1 tool call · ')
+  expect(card).not.toMatch(/1 turns|1 tool calls/)
+  // more than one stays plural
+  expect(textOf(runCard(await mounted(oneRun({ turns: 2, toolCalls: 0 })), 'aabbccdd'))).toContain('2 turns · 0 tool calls · ')
+  // dRun has 1 turn and 1 tool call
+  expect(await diffHtml(config)).toContain(`final · ${tn('count.turns', 1)} · ${tn('count.calls', 1)} · 0s`)
+  expect(await diffHtml(config)).toContain('final · 1 turn · 1 tool call · 0s')
+})
+
+test('the head title counts harnesses and runs with plurals and names the task', async () => {
+  expect(headTitle(await mounted(duo()))).toBe(`t · ${tn('count.harnesses', 2)} × ${tn('count.runs', 2)}`)
+  expect(headTitle(await mounted(duo()))).toBe('t · 2 harnesses × 2 runs')
+  expect(headTitle(await mounted({ ...result, taskName: 'slug', size: 3 }))).toBe('slug · size 3 · 1 harness × 1 run')
+  // an older JSON with no taskName: the task's first line, cut
+  const long = { ...result, task: 'Write a function that turns any title into a URL slug\nthen test it' }
+  expect(headTitle(await mounted(long))).toBe(`${taskLabel(long)} · 1 harness × 1 run`)
+  expect(taskLabel(long)).toBe('Write a function that turns any title i…')
+})
+
+test('film mode: the head title hides a model the task names', async () => {
+  setFilm(true)
+  expect(headTitle(await mounted({ ...result, task: 'ask secret-model to fix it' }))).toBe('ask model to fix it · 1 harness × 1 run')
+})
+
+test('the head says "took 18:00"', async () => {
+  const m = await mounted(oneRun({ ms: 18 * 60_000 }))
+  expect(counts(m)).toBe(`1/${tn('count.runs', 1)} · ${t('bench.took', { t: '18:00' })}`)
+  expect(counts(m)).toBe('1/1 run · took 18:00')
+  expect(counts(m)).not.toContain(' in')
+})
+
+test('the head\'s date is short with the full stamp in its title', async () => {
+  const m = await mounted(result)
+  const d = new Date(result.date)
+  const full = d.toLocaleString(lang.value), short = d.toLocaleString(lang.value, { dateStyle: 'short', timeStyle: 'short' })
+  expect(full).not.toBe(short)
+  const date = all(benchHead(m)).find(n => n.props.title === full)!
+  expect([date.tag, textOf(date)]).toEqual(['span', short])
+  expect(textOf(benchHead(m))).not.toContain(full)
+  // every · segment of the line is a span of its own, so a segment never wraps inside itself
+  const meta = date.parent!
+  expect(meta.children.filter(n => n.tag !== '#comment' && n.tag !== '#text').every(n => n.tag === 'span')).toBe(true)
+  expect(meta.children.filter(n => n.tag === '#text').every(n => textOf(n).trim() === '·' || textOf(n).trim() === '')).toBe(true)
+  expect(readFileSync('web/src/style.css', 'utf8')).toMatch(/\.bench-head \.meta > span \{[^}]*white-space: nowrap/)
+})
+
+test('the backend kind reads as in the form', async () => {
+  const m = await mounted(result)
+  const meta = textOf(all(benchHead(m)).find(n => classes(n).includes('meta'))!)
+  expect(meta).toContain(`${KIND_LABEL.openai} http://10.1.2.3:8080/v1`)
+  expect(meta).not.toMatch(/openai(?!-compatible)/)
+  await m.click('New bench')
+  const model = textOf(m.find(n => n.tag === 'div' && classes(n).includes('row') && textOf(n).startsWith('Model'))!)
+  expect(model).toContain(`${KIND_LABEL.openai} http://10.1.2.3:8080/v1`)
+  expect(model).not.toMatch(/openai(?!-compatible)/)
+})
+
+test('a failed final run says the check failed', async () => {
+  const m = await mounted(oneRun({ verdict: 'FAIL', reason: 'final' }, { complete: true }))
+  expect(t('bench.redTests')).toBe('answered, but the check failed')
+  expect(textOf(runCard(m, 'aabbccdd'))).toContain(t('bench.redTests'))
+  expect(textOf(m.root)).not.toContain('tests are red')
+  // not on a run that ended any other way
+  expect(textOf(runCard(await mounted(oneRun({ verdict: 'FAIL', reason: 'max_turns' })), 'aabbccdd'))).not.toContain(t('bench.redTests'))
+})
+
+test('a run card is named short and described by its details', async () => {
+  const m = await mounted(duo())
+  const card = runCard(m, 'tr12')
+  expect(card.props['aria-label']).toBe(`a #1, PASS, ${tn('count.turns', 2)}, ${mmss(100)}`)
+  expect(card.props['aria-label']).toBe('a #1, PASS, 2 turns, 0s')
+  const id = card.props['aria-describedby']
+  expect(id).toMatch(/^[\w-]+$/)
+  const details = all(card).filter(n => n.props.id === id)
+  expect(details).toHaveLength(1)
+  expect(details[0].tag).toBe('span')
+  for (const s of ['final', '2 turns · 1 tool call', 'tr12', 'wd']) expect(textOf(details[0]), s).toContain(s)
+  // one id per card
+  const ids = all(m.root).filter(n => n.props['aria-describedby']).map(n => n.props['aria-describedby'])
+  expect(ids).toHaveLength(4)
+  expect(new Set(ids).size).toBe(4)
+  // the analysis line, spelled out, is part of the details; a card with nothing to say has none
+  const cells = { stub: '—', ate: '—', edit: 't4', loop: '—', reread: '—' }
+  const inner = globalThis.fetch
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const r = await inner(url, init)
+    return url.includes('file=') ? new Response(JSON.stringify({ ...await r.json(), analysis: { tr12: cells, tr14: { ...cells, edit: '—' } } })) : r
+  }) as typeof fetch
+  await m.open()
+  const analysis = (trace: string) => all(runCard(m, trace)).find(n => classes(n).includes('analysis'))
+  expect(textOf(analysis('tr12')!)).toBe('first edit t4')
+  expect(analysis('tr12')!.props.title).toBe(t('h.analysis'))
+  expect(analysis('tr14')).toBeUndefined()
+})
+
+test('under uk, a card\'s counts and the head\'s state read in Ukrainian', async () => {
+  lang.value = 'uk'
+  try {
+    const form = (base: string, f: string, n: number) => uk[`${base}.${f}` as Key].replace('{n}', String(n))
+    for (const [c, f] of [[1, 'one'], [2, 'few'], [5, 'many'], [21, 'one']] as const) {
+      const hs = Array.from({ length: c }, (_, i) => ({ ...result.harnesses[0], name: `h${i}`, runs: [{ ...result.harnesses[0].runs[0], turns: c, toolCalls: c, trace: `tr${i}` }] }))
+      const m = await mounted({ ...result, n: c, complete: false, harnesses: hs })
+      expect(textOf(runCard(m, 'tr0')), `${c}`).toContain(`${form('count.turns', f, c)} · ${form('count.calls', f, c)} · `)
+      expect(headTitle(m), `${c}`).toBe(`t · ${form('count.harnesses', f, c)} × ${form('count.runs', f, c)}`)
+      expect(counts(m), `${c}`).toBe(`${c}/${tn('count.runs', c * c)} · ${uk['bench.state.idle']} · ${uk['bench.took'].replace('{t}', mmss(c * 100))}`)
+    }
+    for (const base of ['count.turns', 'count.calls', 'count.harnesses', 'count.runs'])
+      expect(new Set(['one', 'few', 'many', 'other'].map(f => uk[`${base}.${f}` as Key])).size, base).toBe(4)
+  } finally { lang.value = 'en' }
+})
+
+test('under uk, the live row says how far into the timeout in Ukrainian', async () => {
+  lang.value = 'uk'
+  try {
+    const started = Date.now()
+    const live = { id: 'live1', harness: 'tuned', round: 2, started, events: [{ seq: 0, turn: 1, ts: started, type: 'llm_request', payload: { messages: [] } }] }
+    const m = await mount({}, false, files, config.backend, { result: noRuns, active: live })
+    await m.open()
+    const row = textOf(m.find(n => classes(n).includes('live'))!)
+    expect(row).toContain(uk['bench.ofTimeout'].replace('{t}', '').replace('{total}', '60s'))
+    expect(row).not.toContain(' of ')
+  } finally { lang.value = 'en' }
 })
