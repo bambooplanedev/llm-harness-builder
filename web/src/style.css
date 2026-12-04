@@ -3,7 +3,7 @@
   --bg: #F5F5F2; --surface: #FFFFFF; --sunk: #EEEEEA; --line: #DADBD5; --text: #1B1D21; --muted: #575D66;
   --accent: #1F4FB8; --accent-bg: #E7EEFB; --warn: #7A4E00; --warn-bg: #FCF0D2; --err: #A3221A; --err-bg: #FBE7E4;
   --l-system: var(--muted); --l-tools: var(--accent); --l-history: var(--ok); --l-results: var(--warn);
-  --ok: #17663A; --ok-bg: #E2F2E7; --stub: #6B6F76;
+  --ok: #17663A; --ok-bg: #E2F2E7; --stub: #6B6F76; --faint: #6B6F76;
   --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   font: 14px/1.45 var(--sans); color: var(--text); background: var(--bg);
 }
@@ -11,7 +11,7 @@
   :root {
     --bg: #0F1114; --surface: #161A1F; --sunk: #1D2229; --line: #2B3139; --text: #E5E8EC; --muted: #9EA6B0;
     --accent: #8AB0FF; --accent-bg: #17243D; --warn: #F0BC5A; --warn-bg: #2A2010; --err: #FF9A90; --err-bg: #2F1614;
-    --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099;
+    --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099; --faint: #8A9099;
   }
 }
 body { margin: 0; }
@@ -47,6 +47,7 @@ select {
   background-position: right 14px center, right 9px center; background-size: 5px 5px; background-repeat: no-repeat;
 }
 input:disabled, select:disabled, textarea:disabled { background: var(--sunk); color: var(--muted); }
+::placeholder { color: var(--faint); opacity: 1; }
 textarea { min-height: 90px; line-height: 1.5; }
 button { font: 500 13px var(--sans); min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
 button:hover:not(:disabled) { background: var(--sunk); }
@@ -92,6 +93,9 @@ label[title], .label[title], .label > span[title], th[title], summary[title] { t
 .turn summary { cursor: pointer; color: var(--muted); font: 12px var(--mono); padding: 4px 0; }
 .bar { height: 10px; background: var(--sunk); border-radius: 5px; overflow: hidden; margin: 4px 0; }
 .bar > div { height: 100%; background: var(--accent); }
+/* ContextBar: the line under its bar. */
+.bar + small { font-size: 12px; }
+.bar + small .warn { font-size: 13px; }
 .runs { font: 12px var(--mono); }
 /* One card per run: a full-width button (what it is, how it went, the task) and, on its own row, the A/B marks. */
 .runs .card { margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow-wrap: anywhere; }
@@ -150,7 +154,7 @@ table.bench td .chip + .chip { margin-left: 4px; }
 h5.group { margin: 16px 0 4px; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .runs div.on { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
 /* A bench run card: where it ran, then its buttons in a strip of their own below a line. */
-.runs small.where { display: block; margin-top: 4px; color: var(--muted); }
+.runs small.where { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
 .runs .actions { display: flex; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 /* Side B of an open comparison: the same accent, dashed. */
 .runs div.b { border: 1px dashed var(--accent); }
