@@ -239,10 +239,10 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .reqdiff .rd-del { color: var(--err); }
 .reqdiff .rd-neutral { color: var(--muted); }
 .sources { margin: 6px 0; font: 12px/1.5 var(--mono, monospace); }
-.sources .src-row { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 1px 0; font: inherit; color: inherit; cursor: pointer; }
+.sources .src-row { display: block; width: 100%; min-height: 0; text-align: left; background: none; border: 0; padding: 1px 0; font: inherit; color: inherit; cursor: pointer; }
 .sources .src-row:disabled { cursor: default; }
 .preview { margin: 8px 0; }
-.preview pre { max-height: 320px; overflow: auto; margin: 6px 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.preview pre { max-height: 320px; overflow: auto; margin: 6px 0; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; font: 12px var(--mono); }
 .run-head > :last-child { margin-left: auto; }
 .turn-head { margin: 12px 0 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font: 12px var(--mono); }

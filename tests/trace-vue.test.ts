@@ -417,6 +417,17 @@ test('sources: closed inspectors show no block', async () => {
   expect(all(root).find(n => n.props.class === 'sources')).toBeUndefined()
 })
 
+test('sources: a row with a label under its kind reads `kind · label`', async () => {
+  const tools = { model: 'm1', messages: [
+    { role: 'user', content: 'go' },
+    { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'bash', arguments: '{"command":"ls"}' } }] },
+    { role: 'tool', tool_call_id: 'c1', content: 'out' },
+  ] }
+  const v = await opened([reqEv(0, 1, tools)])
+  expect(textOf(v.row('result of bash'))).toContain('history · result of bash')
+  expect(textOf(v.sources()!)).not.toMatch(/history\s+history/) // a label equal to its kind is still said once
+})
+
 test('sources: a row opens to its text; a long one is cut and counted', async () => {
   const v = await opened([reqEv(0, 1, { model: 'm1', messages: [{ role: 'user', content: 'y'.repeat(30000) }] })])
   expect(textOf(v.sources()!)).not.toContain('yyy')
