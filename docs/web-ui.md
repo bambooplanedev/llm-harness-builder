@@ -10,7 +10,7 @@ Running the package with no command does the same. The page has two tabs:
   `<think>` and the answer appear as they are generated, with a rough `~N tok` counter. The trace
   keeps one `llm_response` per turn; the live text is not saved. An open run's header names its harness, its model and
   why it ended, with PASS or FAIL after Check or on an example; the bar under it shows the run's own context window,
-  **Load … into the form** puts its harness back in the form, and × or Esc closes a finished run. `⇄` on another
+  **Load … into the form** puts its harness back in the form, and × or Esc closes a finished run. The reason `final` is neutral grey: green is for PASS only, and `final` says the model stopped, not that the work is right. The header says why a run ended (for example, aborted while waiting for the model at turn 3), and on a card in the Runs list the chip of `max_turns`, `repeat_loop`, `parse_failed` or `proxy_stopped` explains itself on hover; for an abort or an error, read the trace. While a run is open, Workdir and Task fold into one bar with **Edit next run**; **Hide form** folds the form column to a narrow strip, so the trace gets the room. The Run row stays in view while a run can be aborted. **Save as** asks before it overwrites a harness of the same name, ignoring case. `⇄` on another
   run's card in the Runs list sets each request of the open run against the same-numbered request of that run. A step
   that needs your yes (bash under "ask before running bash", an MCP server, a prompt hook, `loop.untilBash`) waits in
   the trace with **Allow** and **Deny**. ⌘↵ or Ctrl+↵ in Task runs, as Run does. Names on the form carry hover hints, in English or
