@@ -94,10 +94,12 @@ label[title], .label[title], .label > span[title], th[title], summary[title] { t
 .ev.parse_error, .ev.approval { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding-right: 8px; }
 .ev.parse_error::before, .ev.approval::before, .ev.error::before, .ev.err::before { left: 8px; }
 .ev.error, .ev.err { background: var(--err-bg); color: var(--err); border-radius: 6px; padding-right: 8px; }
-.ev.approval.live { cursor: pointer; }
-/* Bench's live run row is a button that keeps the look of the trace line it was: full width, no button frame or hover. */
+/* Bench's live run row: a line of the trace in the accent, not a question (that is .ev.approval, in the warn colour). */
+.ev.live { background: var(--accent-bg); border-radius: 6px; padding-right: 8px; }
+.ev.live::before { content: 'live'; left: 8px; color: var(--accent); }
+/* It is a button that keeps the look of the trace line: full width, no button frame or hover. */
 button.ev.live { display: block; width: 100%; min-height: 0; border: 0; text-align: left; }
-button.ev.live:hover:not(:disabled) { background: var(--warn-bg); }
+button.ev.live:hover:not(:disabled) { background: var(--accent-bg); }
 .ev small { font-size: 12px; }
 .turn { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); }
 .turn summary { cursor: pointer; color: var(--muted); font: 12px var(--mono); padding: 4px 0; }

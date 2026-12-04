@@ -220,10 +220,15 @@ export class RunStore {
   }
 
   async benchList(): Promise<BenchFile[]> {
-    const files = (await this.benchFiles()).map(({ file, result }) => ({
-      file, date: result.date, complete: result.complete,
-      model: benchModels(result.harnesses),
-    }))
+    const files: BenchFile[] = []
+    // benchFiles checks only the first harness: a later one without a config throws in benchModels, and a
+    // date that is not a string would throw in the sort. Either skips that file, never the whole list.
+    for (const { file, result } of await this.benchFiles()) {
+      try {
+        if (typeof result.date !== 'string') continue
+        files.push({ file, date: result.date, complete: result.complete, model: benchModels(result.harnesses), ...result.stopped ? { stopped: true } : {} })
+      } catch { continue }
+    }
     return files.sort((a, b) => b.date.localeCompare(a.date))
   }
 

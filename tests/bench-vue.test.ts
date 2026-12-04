@@ -248,10 +248,13 @@ test('every list row is a button: bench files and run cards, with the actions be
 test('the live run row is a button a keyboard reaches; group and trace headings are h3 under the h2, no h5', async () => {
   const m = await mount({})
   const inner = globalThis.fetch
-  const live = { id: 'live1', harness: 'tuned', round: 2, started: 0, events: [{ seq: 0, turn: 1, ts: 0, type: 'llm_request', payload: { messages: [] } }] }
+  // A live row is a run of an unfinished bench whose .part is younger than the timeout.
+  const live = { id: 'live1', harness: 'tuned', round: 2, started: Date.now(), events: [{ seq: 0, turn: 1, ts: 0, type: 'llm_request', payload: { messages: [] } }] }
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const r = await inner(url, init)
-    return url.includes('file=') ? new Response(JSON.stringify({ ...await r.json(), active: live })) : r
+    if (!url.includes('file=')) return r
+    const b = await r.json()
+    return new Response(JSON.stringify({ ...b, result: { ...b.result, complete: false }, active: live }))
   }) as typeof fetch
   await m.open()
   const row = m.find(n => String(n.props.class).split(' ').includes('live'))!
@@ -323,4 +326,94 @@ test('the open run\'s heading carries why it ended', async () => {
   await m.open()
   m.find(n => n.props.class === 'open' && textOf(n).includes('aabbccdd'))!.props.onClick(); await settle()
   expect(textOf(m.root)).toContain(`trace · ${t('end.waitModel', { turn: 3 })}`)
+})
+
+// An incomplete bench with no run finished: whether it is alive is the only thing the page can say about it.
+const noRuns = { ...result, complete: false, harnesses: [{ ...result.harnesses[0], pass: 0, reasons: {}, runs: [] }] }
+const counts = (m: { find: (f: (n: N) => boolean) => N | undefined }) => textOf(m.find(n => n.props.class === 'muted' && /^\d+\/\d+ runs/.test(textOf(n)))!)
+const classes = (n: N) => String(n.props.class).split(' ')
+
+test('no runs and nothing alive: the page says none is in progress', async () => {
+  const m = await mount({}, false, files, config.backend, { result: noRuns })
+  await m.open()
+  expect(textOf(m.root)).toContain(t('bench.noRunIdle'))
+  expect(textOf(m.root)).not.toContain(t('bench.round1'))
+  expect(counts(m)).toContain(`0/1 runs · ${t('bench.state.idle')} · `)
+})
+
+test('a bench this server runs says round 1 is running', async () => {
+  const m = await mount({}, false, files, config.backend, { result: noRuns, own: 'b1.json' })
+  await m.open()
+  expect(textOf(m.root)).toContain(t('bench.round1'))
+  expect(textOf(m.root)).not.toContain(t('bench.noRunIdle'))
+  expect(counts(m)).toContain(`0/1 runs · ${t('bench.state.running')} · `)
+})
+
+test('another bench running here does not make this one alive', async () => {
+  const m = await mount({}, false, files, config.backend, { result: noRuns, own: 'other.json' })
+  await m.open()
+  expect(textOf(m.root)).toContain(t('bench.noRunIdle'))
+  expect(textOf(m.root)).not.toContain(t('bench.round1'))
+  expect(counts(m)).toContain(t('bench.state.idle'))
+})
+
+test('a .part older than the timeout is not live', async () => {
+  const started = Date.now() - (60 + 61) * 1000
+  const stale = { id: 'dead1', harness: 'tuned', round: 1, started, events: [{ seq: 0, turn: 1, ts: started, type: 'llm_request', payload: { messages: [] } }] }
+  const m = await mount({}, false, files, config.backend, { result: noRuns, active: stale })
+  await m.open()
+  expect(all(m.root).some(n => classes(n).includes('live'))).toBe(false)
+  expect(counts(m)).toContain(t('bench.state.idle'))
+  const head = all(m.root).find(n => n.tag === 'h3' && textOf(n).startsWith('tuned #1'))!
+  expect(textOf(head)).toContain(t('bench.staleTrace'))
+  expect(textOf(head)).not.toContain('live trace')
+})
+
+test('the files list shows a state chip outside the cut model name', async () => {
+  const listed = [{ ...files[0], file: 'run.json', complete: false }, { ...files[0], complete: false }, { ...files[0], file: 'halt.json', complete: false, stopped: true }, { ...files[0], file: 'done.json' }]
+  const m = await mount({}, false, files, config.backend, { files: listed, own: 'run.json' })
+  const card = (f: string) => m.find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes(f))!
+  const chip = (f: string) => all(card(f)).find(n => classes(n).includes('chip'))
+  expect(textOf(chip('run.json')!)).toBe(t('bench.state.running'))
+  expect(textOf(chip('b1.json')!)).toBe(t('bench.state.incomplete'))
+  expect(textOf(chip('halt.json')!)).toBe(t('bench.state.stopped'))
+  expect(chip('done.json')).toBeUndefined()
+  // The model name is cut with an ellipsis: a chip inside it would be cut away with it.
+  for (const f of ['run.json', 'b1.json', 'halt.json']) {
+    const cut = all(card(f)).find(n => n.props.title === 'secret-model')!
+    expect(all(cut).some(n => classes(n).includes('chip'))).toBe(false)
+    expect(textOf(cut)).not.toContain('incomplete')
+  }
+})
+
+test('Stop bench asks first; no keeps it running', async () => {
+  const m = await mount({ '/api/bench/stop': () => new Response(JSON.stringify({ ok: true })) }, false, files, config.backend, { own: 'b1.json' })
+  const asked: string[] = []
+  globalThis.confirm = (q?: string) => { asked.push(String(q)); return false }
+  await m.click('Stop bench')
+  expect(asked).toEqual([t('bench.stopConfirm')])
+  expect(m.calls).toEqual([])
+  expect(m.button('Stop bench')!.props.disabled).toBe(false)
+  globalThis.confirm = () => true
+  await m.click('Stop bench')
+  expect(m.calls).toEqual([{ url: '/api/bench/stop', body: undefined }])
+})
+
+test('Start says it needs a harness', async () => {
+  const m = await mount({})
+  await m.click('New bench')
+  expect(textOf(m.root)).toContain(t('bench.needHarness'))
+  await m.pick('a')
+  expect(textOf(m.root)).not.toContain(t('bench.needHarness'))
+})
+
+test('the live row is a live line, not a question', async () => {
+  const started = Date.now()
+  const live = { id: 'live1', harness: 'tuned', round: 2, started, events: [{ seq: 0, turn: 1, ts: started, type: 'llm_request', payload: { messages: [] } }] }
+  const m = await mount({}, false, files, config.backend, { result: noRuns, active: live })
+  await m.open()
+  const row = m.find(n => classes(n).includes('live'))!
+  expect(classes(row)).toEqual(['ev', 'live'])
+  expect(textOf(row)).toContain(t('bench.silent', { t: '0s' }))
+  expect(counts(m)).toContain(t('bench.state.running'))
 })

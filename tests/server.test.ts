@@ -341,6 +341,35 @@ test('GET /api/bench?file= on a version:1 file whose harness has no config is a 
   expect(r.status).toBe(404)
 })
 
+test('benchList marks a stopped bench', async () => {
+  const dir = await tmp('lhb-list-stopped-')
+  const s = await startServer({ port: 0, runsDir: dir, harnessesDir, backendFactory: () => fake([]) })
+  try {
+    await writeFile(join(dir, 'b4.json'), benchJson({ stopped: true }))
+    await writeFile(join(dir, 'b5.json'), benchJson({ date: '2026-09-13T09:00:00.000Z' }))
+    const { files } = await (await fetch(`http://127.0.0.1:${s.port}/api/bench`)).json()
+    expect(files).toEqual([
+      { file: 'b4.json', date: '2026-09-13T10:00:00.000Z', model: ['fake-model'], complete: false, stopped: true },
+      { file: 'b5.json', date: '2026-09-13T09:00:00.000Z', model: ['fake-model'], complete: false },
+    ])
+  } finally { await s.close() }
+})
+
+test('a bench whose second harness has no config is skipped; the list still answers', async () => {
+  const dir = await tmp('lhb-list-bad-')
+  const s = await startServer({ port: 0, runsDir: dir, harnessesDir, backendFactory: () => fake([]) })
+  try {
+    const b = JSON.parse(benchJson())
+    await writeFile(join(dir, 'second.json'), JSON.stringify({ ...b, harnesses: [...b.harnesses, {}] }))
+    // a date that is not a string would throw in the sort, after the mapping: skipped the same way
+    await writeFile(join(dir, 'numdate.json'), benchJson({ date: 5 }))
+    await writeFile(join(dir, 'good.json'), benchJson())
+    const r = await fetch(`http://127.0.0.1:${s.port}/api/bench`)
+    expect(r.status).toBe(200)
+    expect((await r.json()).files.map((f: any) => f.file)).toEqual(['good.json'])
+  } finally { await s.close() }
+})
+
 test('GET /api/bench on a runs dir that does not exist yet returns 200 with no files', async () => {
   const fresh = await startServer({ port: 0, runsDir: join(tmpdir(), 'nope-' + Date.now()), harnessesDir, backendFactory: () => fake([]) })
   expect(await (await fetch(`http://127.0.0.1:${fresh.port}/api/bench`)).json()).toEqual({ files: [] })

@@ -9,6 +9,7 @@ import Diff from './Diff.vue'
 import type { DiffSide } from '../../src/core/diff'
 import { shown, namesIn } from './film'
 import { reasonTone, nearBottom, endCause } from './runInfo'
+import { benchState } from './benchInfo'
 
 const emit = defineEmits<{ toWorkbench: [config: HarnessConfig, workdir: string]; example: [on: boolean] }>()
 /** The Workbench form's model: New bench always runs on it. `example`: the shipped recorded bench, read-only — its backend is not yours. */
@@ -116,6 +117,7 @@ async function start(call: Call, accept?: string, done?: () => void) {
   finally { starting.value = false }
 }
 async function stop() {
+  if (!confirm(t('bench.stopConfirm'))) return
   stopping.value = true; error.value = ''
   try { await api.benchStop() } catch (e) { error.value = (e as Error).message; stopping.value = false }
   restart()
@@ -219,6 +221,10 @@ watch(sel, s => {
     m => (error.value = killedHint(m, s.id)), undefined, props.example)
 })
 
+/** The server names the newest .part with no liveness check: a killed bench would read "running" for good. */
+const state = computed(() => result.value ? benchState(result.value, { activeStarted: active.value?.started, ownIsThis: own.value === file.value, now: now.value }) : undefined)
+/** The live row: a .part young enough to be a run in flight. Whoever runs the bench, an older one is what a killed run left. */
+const live = computed(() => !!result.value && !!active.value && benchState(result.value, { activeStarted: active.value.started, ownIsThis: false, now: now.value }) === 'running')
 const age = computed(() => active.value ? now.value - active.value.started : 0)
 const silence = computed(() => active.value ? now.value - (active.value.events.at(-1)?.ts ?? active.value.started) : 0)
 
@@ -258,17 +264,17 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <div v-for="f in shownFiles" :key="f.file" :class="{ card: 1, on: f.file === file }">
           <button class="open" @click="openFile(f.file)">
             <b>{{ f.file }}</b>
-            <span class="line split one muted"><span :title="shown(f.model.join(', '), names)">{{ shown(f.model.join(', '), names) || '?' }}<span v-if="!f.complete"> · incomplete</span></span><span>{{ new Date(f.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></span>
+            <span class="line split one muted"><span :title="shown(f.model.join(', '), names)">{{ shown(f.model.join(', '), names) || '?' }}</span><span><span v-if="!f.complete" class="chip">{{ t(own === f.file ? 'bench.state.running' : f.stopped ? 'bench.state.stopped' : 'bench.state.incomplete') }}</span> {{ new Date(f.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></span>
           </button>
         </div>
       </div>
       </details>
 
       <template v-if="result">
-        <button v-if="active" type="button" class="ev approval live" @click="sel = 'live'">
-          ● {{ active.harness }} #{{ active.round }} · {{ mmss(age) }} of {{ mmss(result.timeoutS * 1000) }} · silent {{ mmss(silence) }}
+        <button v-if="live && active" type="button" class="ev live" @click="sel = 'live'">
+          ● {{ active.harness }} #{{ active.round }} · {{ mmss(age) }} of {{ mmss(result.timeoutS * 1000) }} · {{ t('bench.silent', { t: mmss(silence) }) }}
         </button>
-        <div v-if="!runs.length" class="hint">{{ t('bench.round1') }}</div>
+        <div v-if="!runs.length && state !== 'done'" class="hint">{{ t(state === 'running' ? 'bench.round1' : 'bench.noRunIdle') }}</div>
         <div class="runs">
           <template v-for="(h, hi) in result.harnesses" :key="labels[hi]">
             <h3 class="group">{{ labels[hi] }} · runs</h3>
@@ -316,6 +322,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <div class="hint">{{ t('bench.autoApproves') }}</div>
         <button class="primary" :disabled="starting || !!pending || !picked.length || !props.backend.model" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
         <span v-if="!props.backend.model" class="muted">{{ t('bench.needModel') }}</span>
+        <span v-else-if="!picked.length" class="muted">{{ t('bench.needHarness') }}</span>
       </div>
       <p v-if="!pending && !newOpen && !result" class="hint"><T k="bench.pick"><template #examples><button class="link" @click="emit('example', true)">example bench</button></template></T></p>
       <template v-if="result">
@@ -323,7 +330,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           <div>
           <h2>{{ result.taskName ?? 'bench' }}<template v-if="result.size"> · size {{ result.size }}</template> · {{ result.harnesses.length }} harness{{ result.harnesses.length === 1 ? '' : 'es' }} × {{ perHarness }} run{{ perHarness === 1 ? '' : 's' }}</h2>
           <div class="muted">{{ shown(modelsLine, names) }} · {{ backend?.kind }} {{ shown(backend?.baseUrl ?? '', names) }}<template v-if="nCtx"> · window {{ nCtx.toLocaleString(lang) }}</template> · timeout {{ mmss(result.timeoutS * 1000) }} · {{ new Date(result.date).toLocaleString(lang) }}</div>
-          <div class="muted">{{ runs.length }}/{{ total }} runs<template v-if="!result.complete"> · {{ result.stopped ? 'stopped' : 'incomplete' }}</template> · {{ mmss(msDone) }} in</div>
+          <div class="muted">{{ runs.length }}/{{ total }} runs<template v-if="state && state !== 'done'"> · {{ t(`bench.state.${state}`) }}</template> · {{ mmss(msDone) }} in</div>
           </div>
           <button v-if="!example" @click="again" :disabled="starting || !!active" :title="active ? t('h.againBusy') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
         </div>
@@ -355,7 +362,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <p v-if="runs.length" class="hint">{{ t('bench.readRuns') }}</p>
         <details v-if="runs.length" class="inspector"><summary class="hint">Plain table (every column)</summary><pre>{{ plainTable }}</pre></details>
       </template>
-      <h3 v-if="result && events.length && !(sideA && sideB)" class="group">{{ sideA ? `${sideA.name} #${sideA.run.round} · ${sideA.run.verdict} · trace${endText ? ` · ${endText}` : ''}` : `${active?.harness ?? ''} #${active?.round ?? ''} · live trace` }}</h3>
+      <h3 v-if="result && events.length && !(sideA && sideB)" class="group">{{ sideA ? `${sideA.name} #${sideA.run.round} · ${sideA.run.verdict} · trace${endText ? ` · ${endText}` : ''}` : `${active?.harness ?? ''} #${active?.round ?? ''} · ${live ? 'live trace' : t('bench.staleTrace')}` }}</h3>
       <Diff v-if="sideA && sideB" :a="sideA" :b="sideB" @close="closeDiff" />
       <Trace v-else-if="result && events.length" :events="events" :task="result.task" :approvable="false" :names="names" />
     </div>
