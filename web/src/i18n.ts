@@ -59,6 +59,8 @@ export const en = {
   'trace.anatomyHow': 'Each column is one request: height = its prompt tokens, colours = its layers. Click a column to open that turn.',
   'trace.anatomyThinking': 'Thinking blocks in this request are not counted in any layer.',
   'trace.reqDiff': 'What this request changed against the previous one: system prompt, tools, history and parameters. Green = added, red = removed.',
+  'trace.vsSummary': 'vs {id}: {n} of {m} requests differ; the first at turn {turn}',
+  'trace.vsSame': 'vs {id}: every request the same',
   'trace.reqDiffVs': 'How this request differs from the same-numbered request of the other run. Green = only in this run, red = only in the other run.',
   'trace.sources': 'Where each part of this request came from: your words, a file (by name), a skill, a hook, the harness, or the conversation so far. Click a row to see its text.',
   'trace.askRun': 'run {cmd}?',
