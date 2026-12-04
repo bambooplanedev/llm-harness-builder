@@ -321,6 +321,8 @@ test('compare: no k-th request there is a muted line; an unreadable body gives n
   expect(inspector(html, 1)).toContain('vs abc request 1')
   const bad = await render({ approvable: false, compareId: 'abc', compareEvents: [reqEv(0, 1, { model: 'm' })], events: [reqEv(0, 1, body('a'))] })
   expect(bad).not.toContain('vs abc request')
+  expect(bad).not.toContain('every request the same')
+  expect(bad).not.toContain('requests differ')
   expect(bad).not.toContain('no request')
 })
 

@@ -151,7 +151,7 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
 <template>
   <div v-if="summary" class="analysis" :title="t('h.analysis')">{{ summary }}</div>
   <div v-for="k in knobsOff" :key="k" class="warn">{{ k }}</div>
-  <div v-if="compareEvents && requestCount" class="vs-summary muted">{{ differing.length ? t('trace.vsSummary', { id: compareId ?? '', n: differing.length, m: requestCount, turn: eventBySeq.get(differing[0])?.turn ?? 0 }) : t('trace.vsSame', { id: compareId ?? '' }) }}</div>
+  <div v-if="compareEvents && requestCount && (differing.length || versusBySeqM.size === requestCount)" class="vs-summary muted">{{ differing.length ? t('trace.vsSummary', { id: compareId ?? '', n: differing.length, m: requestCount, turn: eventBySeq.get(differing[0])?.turn ?? 0 }) : t('trace.vsSame', { id: compareId ?? '' }) }}</div>
   <Anatomy v-if="bars" :items="anat" @pick="pick" />
   <div v-if="task" class="ev user">{{ shown(task, names) }}</div>
   <div v-for="[turn, evs] in turns" :key="turn" class="turn" :ref="(el: any) => { el ? turnEls.set(turn, el) : turnEls.delete(turn) }">
