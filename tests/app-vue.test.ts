@@ -724,6 +724,27 @@ test('A/B groups: only main runs can be marked; compare opens one stream per mar
   } finally { globalThis.EventSource = savedES }
 })
 
+test('while Groups is open no card offers ⇄ or shows the dashed B; closing Groups brings the compare back', async () => {
+  const runs = [{ id: 'r1', task: 'first task', active: false }, { id: 'r2', task: 'second task', active: false }, { id: 'r3', task: 'third task', active: false }]
+  const app = await mount({ '/api/harnesses': [], '/api/runs': runs, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    const card = (task: string) => all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes(task))!
+    const swaps = () => all(app.root).filter(n => n.tag === 'button' && n.props.title === COMPARE_HINT)
+    const dashed = () => all(app.root).filter(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && /\bb\b/.test(String(n.props.class)))
+    all(card('first task')).find(n => n.tag === 'button' && n.props.class === 'open')!.props.onClick(); await settle()
+    all(card('second task')).find(n => n.props.title === COMPARE_HINT)!.props.onClick(); await settle()
+    expect(dashed().map(textOf).join()).toContain('second task')
+    for (const [task, g] of [['second task', 'A'], ['third task', 'B']] as const) { all(card(task)).find(n => n.tag === 'button' && textOf(n) === g)!.props.onClick({ stopPropagation() {} }); await settle() }
+    button(app.root, 'Compare groups')!.props.onClick(); await settle()
+    expect(swaps()).toEqual([])
+    expect(dashed()).toEqual([])
+    all(app.root).find(n => n.tag === 'button' && n.props.title === 'close the comparison')!.props.onClick(); await settle()
+    expect(swaps()).toHaveLength(2)
+    expect(dashed().map(textOf).join()).toContain('second task')
+  } finally { es.restore() }
+})
+
 test('runs rail: cards are buttons with a date, mark the open run, filter, and the A/B bar shows the counts', async () => {
   const run = (id: string, started: number, task: string, extra: object = {}) => ({ id, harness: 'hh', task, workdir: '', started, active: false, reason: 'final', ...extra })
   const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [run('r1', Date.UTC(2026, 0, 5, 12), 'first task'), run('r2', Date.UTC(2026, 0, 6, 12), 'second task')] })
