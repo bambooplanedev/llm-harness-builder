@@ -34,6 +34,7 @@ test('approvable=false (Bench/Diff replay) still renders the auto-approved text'
   const html = await render({ approvable: false })
   expect(html).toContain('auto-approved')
   expect(html).not.toContain('<button>Allow</button>')
+  expect(html).not.toContain('role="alert"') // nothing waits for anyone: a live bench would be announced on every poll
 })
 
 // Bench.vue and Diff.vue replay a trace and pass no :live at all. An absent object prop is `undefined`,
