@@ -78,6 +78,10 @@ function mark(id: string, g: 'A' | 'B') {
 const showGroups = (on: boolean) => { groupsOpen.value = on; syncGroups() }
 /** The task of the run on screen; the form's textarea is the next run's, not this one's. */
 const runTask = ref('')
+/** The composer (Workdir and Task) in full; an open run folds it to one bar, so the run gets the room. */
+const composing = ref(true)
+/** The form column folded to its Show form button. */
+const formFolded = ref(false)
 /** The run this page started. Run is about it, not about any run opened from the list (a live proxy session among them). */
 const ownRun = ref('')
 /** Whether the opened run's own RunSummary reported `active` when it was opened: a run this page
@@ -181,7 +185,7 @@ function close() {
   compareWith(''); unsub?.(); unsub = null; runId.value = ''; events.value = []; exampleOpen.value = false; exampleVerdict.value = ''; exampleHead.value = undefined
 }
 function open(id: string, runTaskText: string, active = false, example = false) {
-  compareWith(''); showGroups(false); exampleOpen.value = example; exampleVerdict.value = ''; exampleHead.value = undefined; unsub?.(); events.value = []; live.value = {}; verdict.value = ''; runId.value = id; runTask.value = runTaskText; openActive.value = active
+  compareWith(''); showGroups(false); exampleOpen.value = example; exampleVerdict.value = ''; exampleHead.value = undefined; unsub?.(); events.value = []; live.value = {}; verdict.value = ''; runId.value = id; runTask.value = runTaskText; openActive.value = active; composing.value = false; browse.value = null
   unsub = api.events(id,
     e => { events.value.push(e); if (e.type === 'done') refreshLists(); else if (e.type !== 'error') live.value = {} }, // keep partial text visible after an abort
     msg => (error.value = msg),
@@ -272,11 +276,13 @@ watch(() => config.value.backend.model, () => {
     <Bench v-if="tab === 'bench'" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" />
     <Evolve v-else-if="tab === 'evolve'" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @workbench="openAdvanced" @use="useVersion" />
     <Proxy v-else-if="tab === 'proxy'" @open="r => { tab = 'workbench'; open(r.id, r.task, r.active) }" />
-    <div class="layout wb" v-else>
+    <div class="layout wb" :class="{ folded: formFolded }" v-else>
       <div class="col left">
+        <button class="fold" :aria-expanded="!formFolded" @click="formFolded = !formFolded">{{ formFolded ? 'Show form' : 'Hide form' }}</button>
         <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError" :model-info="modelInfo" :harness-names="harnessNames" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
       </div>
       <div class="col stage" ref="stage">
+        <template v-if="!runId || composing">
         <label for="workdir" class="film-hide" :title="t('h.workdir')">Workdir</label>
         <div class="browse film-hide" @keydown.esc="browse = null">
         <div class="row">
@@ -296,8 +302,10 @@ watch(() => config.value.backend.model, () => {
         </div>
         <label for="task" :title="t('h.task')">Task</label>
         <textarea id="task" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
+        </template>
+        <div v-else class="row compose-bar"><button @click="composing = true; formFolded = false">Edit next run</button> <span class="task-line">{{ shown(task.split('\n')[0], names) }}</span></div>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }}</div>
-        <div class="row run-row">
+        <div class="row run-row" :class="{ stuck: canAbort() }">
           <button class="primary" @click="start" :disabled="!canRun()">Run</button>
           <button @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
@@ -311,7 +319,7 @@ watch(() => config.value.backend.model, () => {
         </div>
         <Groups v-if="groupsOpen" :a="groupA" :b="groupB" :names="names" :labels="runLabels" @close="showGroups(false)" />
         <div v-else-if="runId" class="run-view" style="display: contents" @keydown.esc="escClose">
-        <div class="run-head">
+        <div class="run-head" :class="{ stuck: !canAbort() }">
           <b>{{ runHarness }}</b>
           <span>{{ shown(runModelName, { ...names, models: [...names.models, runModelName] }) }}</span>
           <code>{{ runId }}</code>

@@ -18,6 +18,11 @@ body { margin: 0; }
 .app { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 .layout { display: grid; grid-template-columns: 440px 1fr; height: 100%; min-height: 0; }
 .layout.wb { grid-template-columns: 440px minmax(0, 1fr) 280px; }
+/* The folded form is a strip as wide as its Show form button, so at 1280 the trace column keeps 900px and the strip never scrolls sideways. */
+.layout.wb.folded { grid-template-columns: max-content minmax(0, 1fr) 280px }
+.layout.wb.folded .col.left { padding: 16px 8px }
+.layout.wb.folded .col.left > :not(.fold) { display: none }
+.layout.wb.folded .fold { padding: 0 6px }
 .layout.bench { grid-template-columns: 440px 1fr; }
 .tabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .tabs button { min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; }
@@ -249,9 +254,15 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .preview pre { max-height: 320px; overflow: auto; margin: 6px 0; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; font: 12px var(--mono); }
 .run-head > :last-child { margin-left: auto; }
-/* Run, Abort and what the run waits for stay in view while the trace scrolls under them: edge to edge over the stage's
- * 20px padding, on the stage's own background. The 8px it had as margin is padding now, so a stuck row is not cut at
- * its buttons; the -8px below gives the next block's margin back, so the gaps at rest are what they were. */
+/* While a run can be aborted, Run, Abort and what the run waits for stay in view while the trace scrolls under them;
+ * otherwise the run's header does. Edge to edge over the stage's 20px padding, on the stage's own background. The 8px
+ * the row had as margin is padding now, so a stuck row is not cut at its buttons; the -8px below gives the next
+ * block's margin back, so the gaps at rest are what they were. */
 /* top: -16px is .col's padding-top: a sticky box is inset by its scroller's padding, so 0 would leave a 16px gap above it. */
-.run-row { position: sticky; top: -16px; z-index: 1; margin: 0 -20px -8px; padding: 8px 20px; background: var(--bg); }
+.run-row { margin: 0 -20px -8px; padding: 8px 20px; background: var(--bg); }
+.run-row.stuck { position: sticky; top: -16px; z-index: 1 }
+.run-head.stuck { position: sticky; top: -16px; z-index: 1; background: var(--bg); margin: 0 -20px; padding: 8px 20px }
+/* A jump to a turn or its inspector lands below a stuck head, even one wrapped to three lines. */
+.turn, details.inspector { scroll-margin-top: 120px }
+.compose-bar .task-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 12px var(--mono) }
 .turn-head { margin: 12px 0 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font: 12px var(--mono); }

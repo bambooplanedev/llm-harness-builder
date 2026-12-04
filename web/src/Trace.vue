@@ -86,7 +86,7 @@ function pick(turn: number) {
   const el = turnEls.get(turn)
   const d = el?.querySelector('details.inspector') as HTMLDetailsElement | null
   if (d) d.open = true
-  el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  ;(d ?? el)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 /** Computed from the events as recorded (cached per event), then filmed: the result is small, the bodies are not. */
 const filmed = new WeakMap<object, { key: string; out: unknown }>()
