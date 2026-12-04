@@ -15,8 +15,8 @@ import Proxy from './Proxy.vue'
 import Groups from './Groups.vue'
 import Preview from './Preview.vue'
 import { t, T, lang, LANGS, langName, setLang } from './i18n'
-import { shown } from './film'
-import { runModel, runWindow, reasonTone, nearBottom } from './runInfo'
+import { shown, namesIn } from './film'
+import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause } from './runInfo'
 
 const tab = ref<'workbench' | 'bench' | 'evolve' | 'proxy'>('workbench')
 /** The Bench tab shows the recorded bench shipped with the package instead of ./runs: read-only, no model. */
@@ -170,6 +170,11 @@ const head = computed(() => runs.value.find(r => r.id === runId.value) ?? exampl
 const runHarness = computed(() => head.value?.harness ?? config.value.name)
 const doneReason = computed(() => { const d = events.value.filter(e => e.type === 'done').pop(); return d?.type === 'done' ? d.reason : undefined })
 const runModelName = computed(() => runModel(events.value) ?? '')
+/** Why the run ended, masked in film mode: its message may quote any model the trace names. */
+const endText = computed(() => {
+  const c = endCause(events.value)
+  return c ? shown(t(c.k, c.p), { ...names.value, models: [...names.value.models, runModelName.value, ...namesIn(events.value).models] }) : ''
+})
 function close() {
   compareWith(''); unsub?.(); unsub = null; runId.value = ''; events.value = []; exampleOpen.value = false; exampleVerdict.value = ''; exampleHead.value = undefined
 }
@@ -310,6 +315,7 @@ watch(() => config.value.backend.model, () => {
           <code>{{ runId }}</code>
           <span v-if="head" class="muted">{{ new Date(head.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span>
           <span :class="['chip', reasonTone(doneReason ?? 'running')]">{{ doneReason ?? 'running' }}</span>
+          <span v-if="endText" class="muted">{{ endText }}</span>
           <span v-if="exampleVerdict || verdict" :class="['chip', 'solid', (exampleVerdict || verdict) === 'PASS' ? 'ok' : 'err']">{{ exampleVerdict || verdict }}</span>
           <button v-if="!exampleOpen && harnessNames.includes(runHarness)" :title="t('run.loadHint')" @click="load(runHarness, true)">Load {{ runHarness }} into the form</button>
           <template v-if="compareId"><span>· vs <b>{{ runs.find(r => r.id === compareId)?.harness }}</b> <code>{{ compareId }}</code></span><button aria-label="Stop comparing" @click="compareWith('')">×</button></template>
@@ -339,7 +345,7 @@ watch(() => config.value.backend.model, () => {
         <div class="runs">
           <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId, b: r.id === compareId && !groupsOpen }">
             <button class="open" @click="open(r.id, r.task, r.active)">
-              <span class="line"><span><b>{{ r.harness }}</b><template v-if="head"> · session {{ head.session.slice(0, 4) }}…</template><template v-if="sub"> · ↳ subagent {{ r.agentType ?? r.agent }}</template><template v-else-if="head"> · main</template> <span :class="['chip', reasonTone(r.reason ?? 'running')]">{{ r.reason ?? 'running' }}</span></span></span>
+              <span class="line"><span><b>{{ r.harness }}</b><template v-if="head"> · session {{ head.session.slice(0, 4) }}…</template><template v-if="sub"> · ↳ subagent {{ r.agentType ?? r.agent }}</template><template v-else-if="head"> · main</template> <span :class="['chip', reasonTone(r.reason ?? 'running')]" :title="summaryCause(r.reason, r.turns) && t(summaryCause(r.reason, r.turns)!.k, summaryCause(r.reason, r.turns)!.p)">{{ r.reason ?? 'running' }}</span></span></span>
               <span class="line muted"><template v-if="head?.subagents">{{ head.subagents }} subagent{{ head.subagents === 1 ? '' : 's' }} · </template>{{ new Date(r.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }} · {{ r.turns ?? '-' }} turns · {{ r.toolCallCount ?? '-' }} tool calls</span>
               <span class="line muted">{{ shown(r.task, names).slice(0, 60) }}</span>
             </button>

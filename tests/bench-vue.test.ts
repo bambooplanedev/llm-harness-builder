@@ -316,3 +316,11 @@ test('mount() serves a given result and a run\'s events over the stream stub', a
   expect(b.calls).toEqual(['focus', 'scrollIntoView'])
   expect((g.document as { activeElement: unknown }).activeElement).toBe(b)
 })
+
+test('the open run\'s heading carries why it ended', async () => {
+  const evs = [{ type: 'llm_request', turn: 3, payload: { model: 'zed-7b' } }, { type: 'done', reason: 'aborted' }] as unknown as HarnessEvent[]
+  const m = await mount({}, false, files, config.backend, { result, events: { aabbccdd: evs } })
+  await m.open()
+  m.find(n => n.props.class === 'open' && textOf(n).includes('aabbccdd'))!.props.onClick(); await settle()
+  expect(textOf(m.root)).toContain(`trace · ${t('end.waitModel', { turn: 3 })}`)
+})

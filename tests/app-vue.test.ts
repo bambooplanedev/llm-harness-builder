@@ -2,7 +2,7 @@ import { test, expect, afterEach } from 'vitest'
 import { createRenderer, nextTick, type App as VueApp } from 'vue'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
 import App from '../web/src/App.vue'
-import { lang } from '../web/src/i18n'
+import { lang, t } from '../web/src/i18n'
 import { en } from '../web/src/i18n'
 import { setFilm } from '../web/src/film'
 import { uk } from '../web/src/uk'
@@ -978,6 +978,52 @@ test('an opened run has a header: harness, model, id, why it ended; × closes th
     expect(headOf(app.root)).toBeUndefined()
     expect(textOf(app.root)).not.toContain('zed-7b')
   } finally { es.restore() }
+})
+
+const openFirst = async (app: { root: N }) => { all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle() }
+const chipOf = (n: N, text: string) => all(n).find(c => c.tag === 'span' && /\bchip\b/.test(String(c.props.class)) && textOf(c) === text)!
+
+test('the run header says why an aborted run ended, next to its reason', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }], '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await openFirst(app)
+    es.streams[0].onmessage!({ data: JSON.stringify({ seq: 0, turn: 3, ts: 0, type: 'llm_request', payload: { model: 'm' } }) })
+    es.streams[0].onmessage!(ev(1, { type: 'done', reason: 'aborted' })); await settle()
+    const h = textOf(headOf(app.root)!)
+    expect(h).toContain('aborted'); expect(h).toContain(t('end.waitModel', { turn: 3 }))
+  } finally { es.restore() }
+})
+
+test('film mode: the header\'s cause masks the run\'s model', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }], '/api/models': ['form-model'] })
+  const es = streamsOf()
+  try {
+    setFilm(true)
+    await openFirst(app)
+    es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'other-m' } }))
+    es.streams[0].onmessage!(ev(1, { type: 'error', message: 'zed-7b is down' }))
+    es.streams[0].onmessage!(ev(2, { type: 'llm_request', payload: { model: 'zed-7b' } }))
+    es.streams[0].onmessage!(ev(3, { type: 'done', reason: 'backend_error' })); await settle()
+    const h = textOf(headOf(app.root)!)
+    expect(h).toContain('is down'); expect(h).not.toContain('zed-7b'); expect(h).not.toContain('other-m')
+  } finally { es.restore() }
+})
+
+test('a final run\'s chip is neutral', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }], '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await openFirst(app)
+    es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle()
+    expect(String(chipOf(headOf(app.root)!, 'final').props.class)).not.toMatch(/\b(ok|err|warn)\b/)
+  } finally { es.restore() }
+})
+
+test('a rail card explains max_turns on hover', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false, reason: 'max_turns', turns: 8 }, { id: 'r2', harness: 'bare', task: 'second', started: 1, active: false, reason: 'final', turns: 2 }], '/api/models': [] })
+  expect(chipOf(app.root, 'max_turns').props.title).toBe(t('end.maxTurns', { turns: 8 }))
+  expect(chipOf(app.root, 'final').props.title).toBeUndefined()
 })
 
 test('film mode: the header does not name the run\'s model', async () => {
