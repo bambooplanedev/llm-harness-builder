@@ -85,7 +85,9 @@ test('each item is a card with its lines, tail and its own sessions; Stop calls 
   expect(c1).toContain('run-late'); expect(c1).toContain('run-edge'); expect(c1).not.toContain('run-early'); expect(c1).not.toContain('run-othr')
   expect(c2).not.toContain('run-late'); expect(c2).toContain('run-othr')
   // clicking a session opens it
-  all(cards[0]).find(n => n.props.class === 'session')!.props.onClick(); expect(m.opened.map(r => r.id)).toEqual(['run-late'])
+  const row = all(cards[0]).find(n => n.tag === 'button' && n.props.class === 'open')!
+  expect(row.parent!.props.class).toBe('card session'); expect(all(row).some(n => n.tag === 'button' && n !== row)).toBe(false)
+  row.props.onClick(); expect(m.opened.map(r => r.id)).toEqual(['run-late'])
   const stop = all(cards[0]).find(n => n.tag === 'button' && /^Stop|stopping/.test(textOf(n)))!
   stop.props.onClick(); await settle()
   expect(textOf(stop)).toBe('stopping…'); expect(stop.props.disabled).toBe(true)

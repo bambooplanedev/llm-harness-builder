@@ -1,5 +1,8 @@
 import { test, expect, afterEach } from 'vitest'
-import { createRenderer, nextTick, type App as VueApp } from 'vue'
+import { createRenderer, createSSRApp, nextTick, type App as VueApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+// @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
+import Diff from '../web/src/Diff.vue'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
 import Bench from '../web/src/Bench.vue'
 import { setFilm } from '../web/src/film'
@@ -174,7 +177,7 @@ test('the head and the files count are plural only when they should be', async (
 
 test('in example mode a run card has no empty actions strip; the workdir shows its last segment', async () => {
   const m = await mount({}, true)
-  const card = m.find(n => n.props.onClick && textOf(n).includes('aabbccdd'))!
+  const card = m.find(n => n.tag === 'button' && textOf(n).includes('aabbccdd'))!
   expect(all(card).some(n => n.props.class === 'actions')).toBe(false)
   const where = all(card).find(n => n.tag === 'small')!
   expect(textOf(where)).toContain('wd')
@@ -206,4 +209,38 @@ test('the files filter leaves the files whose name or model matches', async () =
   expect(shownFiles()).toEqual(['other.json'])
   await type('secret')
   expect(shownFiles()).toEqual(['b1.json'])
+})
+
+test('every list row is a button: bench files and run cards, with the actions beside the run button, never inside', async () => {
+  const m = await mount({}); await m.open()
+  const row = (text: string) => m.find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes(text))!
+  expect(row('b1.json')).toBeTruthy()
+  const run = row('aabbccdd')
+  expect(run).toBeTruthy()
+  expect(all(run).filter(n => n.tag === 'button')).toHaveLength(1) // no button inside the button
+  const card = run.parent!
+  expect(card.tag).toBe('div')
+  const actions = card.children.find(n => n.props.class === 'actions')!
+  expect(actions.children.map(textOf)).toContain('to Workbench')
+  expect(all(run).includes(actions)).toBe(false)
+})
+
+test('a run without a trace is not a button', async () => {
+  const noTrace = { ...result, harnesses: [{ ...result.harnesses[0], runs: [{ ...result.harnesses[0].runs[0], trace: undefined }] }] }
+  const saved2 = result.harnesses; (result as any).harnesses = noTrace.harnesses
+  try {
+    const m = await mount({}); await m.open()
+    const row = m.find(n => n.props.class === 'open' && textOf(n).includes('PASS'))!
+    expect(row.tag).toBe('div')
+  } finally { (result as any).harnesses = saved2 }
+})
+
+test('Diff: each turn row is a button that says whether it is open', async () => {
+  const run = { round: 1, verdict: 'PASS', reason: 'final', turns: 1, toolCalls: 1, parseErrors: 0, ms: 1, workdir: 'w' }
+  const events = [{ seq: 0, turn: 1, ts: 0, type: 'tool_call', call: { callId: 'c', name: 'bash', args: { command: 'ls' } } }]
+  const side = { name: 'h', run, events, config: config }
+  const html = await renderToString(createSSRApp(Diff, { a: side, b: side }))
+  expect(html).toMatch(/<button class="turnrow[^"]*" aria-expanded="false">/)
+  expect(html).not.toContain('<div class="turnrow')
+  expect(html).toContain('<span class="cell"')
 })

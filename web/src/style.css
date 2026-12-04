@@ -98,17 +98,13 @@ label[title], .label > span[title], .row > span[title], th[title], summary[title
 .runs .card.sub { margin-left: 18px; }
 .runs .card.on { border-color: var(--accent); background: var(--accent-bg); }
 .runs button.open { display: block; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 4px; white-space: normal; overflow-wrap: anywhere; min-height: 0; }
-.runs button.open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* Bench and Proxy lists still use plain div cards (until they become buttons too). */
-.runs > div:not(.card) { cursor: pointer; margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow-wrap: anywhere; }
-.runs > div:not(.card):hover { border-color: var(--muted); }
-.runs > div.session { border-left: 3px solid var(--accent); }
-.runs > div.sub { margin-left: 18px; }
-.runs div.line { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
-.runs div.line > :last-child { margin-left: auto; color: var(--muted); white-space: nowrap; }
-.runs div.line.one { flex-wrap: nowrap; }
-.runs div.line.one > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.runs span.line { display: block; }
+.runs .open > :not(.split) { display: block; }
+button.open:focus-visible, button.turnrow:focus-visible, button.dir:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.runs .split { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
+.runs .split > :last-child { margin-left: auto; color: var(--muted); white-space: nowrap; }
+.runs .split.one { flex-wrap: nowrap; }
+.runs .split.one > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runs span.line:not(.split) { display: block; }
 .runs .actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
 .runs .actions button { min-width: 24px; min-height: 24px; padding: 0 6px; font-size: 11px; }
 .runs .actions button.on { background: var(--accent-bg); color: var(--accent); }
@@ -120,7 +116,9 @@ label[title], .label > span[title], .row > span[title], th[title], summary[title
 .picker { position: absolute; top: 100%; left: 0; right: 0; z-index: 10; margin-top: -2px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font: 12px var(--mono); }
 .picker .row code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .picker .dirs { max-height: 280px; overflow: auto; }
-.picker .dirs > div { padding: 3px 6px; border-radius: 4px; cursor: pointer; } .picker .dirs > div:hover { background: var(--sunk); }
+.picker .dirs > div { padding: 3px 6px; }
+.picker .dirs button.dir { display: block; width: 100%; min-height: 0; padding: 3px 6px; border: 0; border-radius: 4px; background: none; font: inherit; color: inherit; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.picker .dirs button.dir:hover { background: var(--sunk); }
 pre { font-family: var(--mono); }
 /* The text a yes is given to: all of it in view, no line under a scroll. */
 pre.consent, .evolve pre.consent { max-height: none; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; }
@@ -154,7 +152,7 @@ h5.group { margin: 16px 0 4px; font: 600 11px var(--sans); letter-spacing: .06em
 .runs .actions { display: flex; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 /* Side B of an open comparison: the same accent, dashed. */
 .runs div.b { border: 1px dashed var(--accent); }
-.runs div.notrace { cursor: default; } .runs div.notrace:hover { border-color: var(--line); }
+.runs .card.notrace { cursor: default; } .runs .card.notrace:hover { border-color: var(--line); }
 .clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--warn); }
 
 /* Diff: A and B in two columns, the turn number in a gutter; the turns both runs took alike are muted, the split is amber. */
@@ -169,7 +167,7 @@ h5.group { margin: 16px 0 4px; font: 600 11px var(--sans); letter-spacing: .06em
 .diff table.cfg tr:first-child td { border-top: 0; }
 .diff .onlyA { color: var(--err); } .diff .onlyB { color: var(--ok); }
 .diff pre { white-space: pre-wrap; background: var(--sunk); padding: 8px 10px; border-radius: 6px; }
-.diff .turnrow { display: grid; grid-template-columns: var(--cols); column-gap: 16px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+.diff .turnrow { display: grid; grid-template-columns: var(--cols); column-gap: 16px; align-items: center; width: 100%; min-height: 0; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; font: inherit; color: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .diff .path > :first-child { border-top: 0; }
 .diff .turnrow:hover, .diff .turnrow.on { background: var(--sunk); }
 .diff .turnrow.same { color: var(--muted); }

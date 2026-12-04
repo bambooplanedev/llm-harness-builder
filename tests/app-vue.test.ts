@@ -1003,3 +1003,12 @@ test('one shell: a product name h1, a lede under Start here, a model label, a re
   expect(textOf(all_.find(n => n.tag === 'h2' && textOf(n).startsWith('Runs'))!)).toContain('Example bench →')
   expect(all_.some(n => String(n.props.class ?? '').split(' ').includes('warn') && textOf(n).startsWith('cannot list models'))).toBe(true)
 })
+
+test('folder picker rows are buttons; the empty line is not', async () => {
+  const dirs = (path: string, parent: string | null, names: string[]) => ({ path, parent, dirs: names.map(n => ({ name: n, path: `${path}/${n}` })) })
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/dirs?path=': dirs('/w', '/', ['a', 'b']) })
+  all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Browse…')!.props.onClick(); await settle()
+  const list = all(app.root).find(n => n.props.class === 'dirs')!
+  expect(list.children.filter(n => n.tag === 'button').map(textOf)).toEqual(['..', 'a/', 'b/'])
+  expect(list.children.filter(n => n.tag === 'button').every(n => n.props.class === 'dir' && n.props.onClick)).toBe(true)
+})

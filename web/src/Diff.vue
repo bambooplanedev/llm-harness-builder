@@ -75,16 +75,16 @@ const hasEvents = computed(() => props.a.events.length > 0 && props.b.events.len
         <div v-if="diverged === -1" class="split-label">{{ t('diff.samePath') }}</div>
         <template v-for="(_, i) in rowsN" :key="i">
           <div v-if="i === diverged" class="split-label"><T k="diff.split"><template #at><b>{{ t('diff.splitAt', { n: i + 1 }) }}</b></template></T></div>
-          <div class="turnrow" :class="{ same: diverged === -1 || i < diverged, split: i === diverged, on: open === i }" @click="open = open === i ? -1 : i">
+          <button class="turnrow" :class="{ same: diverged === -1 || i < diverged, split: i === diverged, on: open === i }" :aria-expanded="open === i" @click="open = open === i ? -1 : i">
             <span class="tn">t{{ i + 1 }}</span>
-            <div v-for="(side, k) in [sa[i], sb[i]]" :key="k" class="cell">
+            <span v-for="(side, k) in [sa[i], sb[i]]" :key="k" class="cell">
               <template v-if="side">
                 <span v-for="(c, j) in side.chips" :key="j" :class="['chip', { err: c.bad }]">{{ c.label }}{{ c.detail ? ` ${shown(c.detail, names)}` : '' }}{{ c.truncated ? ' ↯' : '' }}</span>
                 <small class="muted">{{ mmss(side.ms) }} · {{ side.tokens }} tok ctx</small>
               </template>
               <span v-else class="muted">— ended</span>
-            </div>
-          </div>
+            </span>
+          </button>
           <div v-if="open === i" class="pair">
             <div><Trace v-if="groups[0][i]" :events="groups[0][i]" :approvable="false" :bars="false" :names="names" /></div>
             <div><Trace v-if="groups[1][i]" :events="groups[1][i]" :approvable="false" :bars="false" :names="names" /></div>

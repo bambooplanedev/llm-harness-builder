@@ -262,8 +262,8 @@ watch(() => config.value.backend.model, () => {
         <div v-if="browse" class="picker">
           <div class="row"><code>{{ browse.path }}</code><button @click="workdir = browse.path; browse = null">Use this folder</button></div>
           <div class="dirs">
-            <div v-if="browse.parent" @click="browseTo(browse.parent)">..</div>
-            <div v-for="d in browse.dirs" :key="d.path" @click="browseTo(d.path)">{{ d.name }}/</div>
+            <button v-if="browse.parent" class="dir" @click="browseTo(browse.parent)">..</button>
+            <button v-for="d in browse.dirs" :key="d.path" class="dir" @click="browseTo(d.path)">{{ d.name }}/</button>
             <div v-if="!browse.dirs.length" class="muted">{{ t('app.noFolders') }}</div>
           </div>
         </div>

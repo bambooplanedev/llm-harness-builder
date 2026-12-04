@@ -78,9 +78,11 @@ onUnmounted(() => clearInterval(timer))
           <button :disabled="stopping.has(p.id)" @click="stop(p.id)">{{ p.exit ? (stopping.has(p.id) ? 'removing…' : 'Remove') : (stopping.has(p.id) ? 'stopping…' : 'Stop') }}</button></div>
         <pre v-if="p.lines.length" class="muted">{{ p.lines.join('\n') }}</pre>
         <div class="runs">
-          <div v-for="r in sessions(p)" :key="r.id" class="session" @click="emit('open', r)">
-            <div class="line"><span>{{ r.id.slice(0, 8) }} · {{ r.reason ?? 'running' }}</span><span>{{ r.turns ?? '-' }} turns · {{ new Date(r.started).toLocaleTimeString() }}</span></div>
-            <div class="muted">{{ r.task.slice(0, 60) }}</div>
+          <div v-for="r in sessions(p)" :key="r.id" class="card session">
+            <button class="open" @click="emit('open', r)">
+              <span class="line split"><span>{{ r.id.slice(0, 8) }} · {{ r.reason ?? 'running' }}</span><span>{{ r.turns ?? '-' }} turns · {{ new Date(r.started).toLocaleTimeString() }}</span></span>
+              <span class="muted">{{ r.task.slice(0, 60) }}</span>
+            </button>
           </div>
         </div>
         <div v-if="stopError[p.id]" class="err">{{ stopError[p.id] }}</div>
