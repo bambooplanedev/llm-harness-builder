@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { configDiff, lineDiff, skeleton, text, turnsOf, type DiffSide } from '../../src/core/diff'
 import { mmss } from '../../src/core/bench'
+import { FIELD_LABEL } from '../../src/core/evolve-labels'
 import Trace from './Trace.vue'
 import { t, tn, T } from './i18n'
 import { namesIn, shown } from './film'
@@ -51,7 +52,10 @@ const hasEvents = computed(() => props.a.events.length > 0 && props.b.events.len
     <div v-if="rows.length" class="table-wrap">
     <table class="cfg">
       <tr v-for="r in rows" :key="r.path">
-        <td><code>{{ r.path }}</code></td>
+        <td>
+          <template v-if="FIELD_LABEL[r.path]">{{ FIELD_LABEL[r.path] }}<br><small class="muted"><code>{{ r.path }}</code></small></template>
+          <code v-else>{{ r.path }}</code>
+        </td>
         <template v-if="lines(r)">
           <td colspan="2">
             <div v-for="l in onlyIn(r).onlyA" :key="'a' + l" class="onlyA">− {{ shown(l, names) }}</div>
@@ -72,7 +76,7 @@ const hasEvents = computed(() => props.a.events.length > 0 && props.b.events.len
 
     <template v-if="hasEvents">
       <div class="path table-wrap">
-        <div v-if="diverged === -1" class="split-label">{{ t('diff.samePath') }}</div>
+        <div v-if="diverged === -1" class="split-label same">{{ t('diff.samePath') }}</div>
         <template v-for="(_, i) in rowsN" :key="i">
           <div v-if="i === diverged" class="split-label"><T k="diff.split"><template #at><b>{{ t('diff.splitAt', { n: i + 1 }) }}</b></template></T></div>
           <button class="turnrow" :class="{ same: diverged === -1 || i < diverged, split: i === diverged, on: open === i }" :aria-expanded="open === i" @click="open = open === i ? -1 : i">
