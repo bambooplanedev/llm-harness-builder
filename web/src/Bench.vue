@@ -279,7 +279,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                 </small>
               </component>
               <div v-if="!example || canCompare(r)" class="actions">
-                <button v-if="!example" @click="emit('toWorkbench', h.config, r.workdir)">to Workbench</button>
+                <button v-if="!example" @click="emit('toWorkbench', h.config, r.workdir)">To Workbench</button>
                 <button v-if="canCompare(r)" :title="t('bench.compareTitle')" @click="compare(labels[hi], r, h.config)">⇄</button>
               </div>
             </div>
@@ -348,7 +348,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </div>
         <p v-if="runs.length" class="hint">{{ t('bench.wilsonNote') }}</p>
         <p v-if="runs.length" class="hint">{{ t('bench.readRuns') }}</p>
-        <details v-if="runs.length" class="inspector"><summary class="hint">plain table (every column)</summary><pre>{{ plainTable }}</pre></details>
+        <details v-if="runs.length" class="inspector"><summary class="hint">Plain table (every column)</summary><pre>{{ plainTable }}</pre></details>
       </template>
       <h5 v-if="result && events.length && !(sideA && sideB)" class="group">{{ sideA ? `${sideA.name} #${sideA.run.round} · ${sideA.run.verdict} · trace` : `${active?.harness ?? ''} #${active?.round ?? ''} · live trace` }}</h5>
       <Diff v-if="sideA && sideB" :a="sideA" :b="sideB" @close="closeDiff" />

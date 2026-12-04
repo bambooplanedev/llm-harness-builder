@@ -15,6 +15,7 @@ export const en = {
   'app.pickWorkdir': 'pick a workdir, or Create demo project',
   'app.noFolders': 'no folders here',
   'app.checkNote': 'runs node --test on the code the model wrote',
+  'app.runKeys': '⌘↵ or Ctrl+↵ runs',
   'start.title': 'Start here',
   'start.lede': 'See what your agent harness really sends to the model, and why a run fails.',
   'start.example': 'Open an example run: {pass} and {fail} — no model needed.',

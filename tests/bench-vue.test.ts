@@ -221,7 +221,7 @@ test('every list row is a button: bench files and run cards, with the actions be
   const card = run.parent!
   expect(card.tag).toBe('div')
   const actions = card.children.find(n => n.props.class === 'actions')!
-  expect(actions.children.map(textOf)).toContain('to Workbench')
+  expect(actions.children.map(textOf)).toContain('To Workbench')
   expect(all(run).includes(actions)).toBe(false)
 })
 

@@ -1012,3 +1012,35 @@ test('folder picker rows are buttons; the empty line is not', async () => {
   expect(list.children.filter(n => n.tag === 'button').map(textOf)).toEqual(['..', 'a/', 'b/'])
   expect(list.children.filter(n => n.tag === 'button').every(n => n.props.class === 'dir' && n.props.onClick)).toBe(true)
 })
+
+test('⌘↵ / Ctrl+↵ in Task runs only when Run is enabled; Esc closes a finished run, never a live one', async () => {
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': ['m'], '/api/demo': { workdir: '/tmp/lhb-demo-x' } }
+  const app = await mount(answers)
+  let es: { onmessage?: (m: { data: string }) => void } = {}
+  const savedES = globalThis.EventSource
+  globalThis.EventSource = class { static CLOSED = 2; constructor() { es = this } addEventListener() {} close() {} } as unknown as typeof EventSource
+  try {
+    const task = () => all(app.root).find(n => n.tag === 'textarea' && n.props.id === 'task')!
+    const label = all(app.root).find(n => n.tag === 'label' && n.props.for === 'task')
+    expect(label).toBeDefined()
+    const key = (n: N, e: object) => [n.props.onKeydown].flat().forEach(f => f({ preventDefault() {}, ...e }))
+    const runs = () => app.calls.filter(c => c.url === '/api/runs' && c.body)
+    key(task(), { key: 'Enter', metaKey: true }); await settle()
+    expect(runs()).toHaveLength(0) // no workdir yet: Run is disabled
+    all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Create demo project')!.props.onClick(); await settle()
+    answers['/api/runs'] = { runId: 'r1' }
+    key(task(), { key: 'Enter', metaKey: true }); await settle()
+    answers['/api/runs'] = []
+    expect(runs()).toHaveLength(1)
+    key(task(), { key: 'Enter', ctrlKey: true }); await settle()
+    expect(runs()).toHaveLength(1) // running: no second start
+    const stage = () => all(app.root).find(n => String(n.props.class).includes('stage'))!
+    const open = () => all(app.root).some(n => n.props.class === 'run-head')
+    key(stage(), { key: 'Escape' }); await settle()
+    expect(open()).toBe(true) // a live run is not closed, nor aborted
+    es.onmessage!({ data: JSON.stringify({ seq: 0, turn: 0, ts: 0, type: 'done', reason: 'final' }) }); await settle()
+    key(stage(), { key: 'Escape' }); await settle()
+    expect(open()).toBe(false)
+    expect(app.calls.some(c => c.url.endsWith('/abort'))).toBe(false)
+  } finally { globalThis.EventSource = savedES }
+})

@@ -174,6 +174,11 @@ const openExample = (id: string, v: 'PASS' | 'FAIL') => api.runs(true).then(rs =
   const r = rs.find(r => r.id === id)
   open(id, r?.task ?? '', false, true); exampleHead.value = r; exampleVerdict.value = v
 }).catch(e => (error.value = e.message))
+/** Run's one enabled condition: the button and ⌘↵ / Ctrl+↵ in Task share it. */
+const canRun = () => !running() && !mcpError.value && !runBlock.value
+const runKey = () => { if (canRun()) start() }
+/** Esc on the stage closes a finished run. It never aborts: an abort is not undone. */
+const escClose = () => { if (runId.value && !running()) close() }
 async function start() {
   error.value = ''
   try { const { runId: id } = await api.startRun(outbound(config.value), task.value, workdir.value); ownRun.value = id; open(id, task.value, true) }
@@ -250,7 +255,7 @@ watch(() => config.value.backend.model, () => {
       <div class="col left">
         <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError" :model-info="modelInfo" :harness-names="harnessNames" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
       </div>
-      <div class="col stage" ref="stage">
+      <div class="col stage" ref="stage" @keydown.esc="escClose">
         <label class="film-hide" :title="t('h.workdir')">Workdir</label>
         <div class="browse film-hide" @keydown.esc="browse = null">
         <div class="row">
@@ -268,13 +273,14 @@ watch(() => config.value.backend.model, () => {
           </div>
         </div>
         </div>
-        <label :title="t('h.task')">Task</label>
-        <textarea v-model="task" class="task"></textarea>
+        <label for="task" :title="t('h.task')">Task</label>
+        <textarea id="task" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }}</div>
         <div class="row" style="margin:8px 0">
-          <button class="primary" @click="start" :disabled="!!running() || !!mcpError || !!runBlock">Run</button>
+          <button class="primary" @click="start" :disabled="!canRun()">Run</button>
           <button @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
+          <span class="muted">{{ t('app.runKeys') }}</span>
           <span v-if="runBlock" class="muted">{{ runBlock }}</span>
           <span class="err" role="alert">{{ shown(error, names) }}</span>
         </div>
