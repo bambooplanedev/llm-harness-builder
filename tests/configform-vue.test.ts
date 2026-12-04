@@ -240,3 +240,17 @@ test('the label + field grid is the harness form\'s alone: every such rule sits 
   expect(await render(base)).toMatch(/^<div class="cfg">/)
   expect(readFileSync('web/src/Evolve.vue', 'utf8')).not.toContain('cfg')
 })
+
+test('section headings carry .section; Advanced is a .adv group with its own Loop heading before max repeats, after budget tokens', async () => {
+  const html = await render(base)
+  for (const name of ['Harness', 'Backend', 'Model', 'System prompt', 'Model family', 'Tools', 'Tool calls', 'Loop'])
+    expect(html, name).toMatch(new RegExp(`<(label|div)[^>]*class="[^"]*\\bsection\\b[^"]*"[^>]*>(<span[^>]*>)?${name}[< ]`))
+  const adv = html.indexOf('class="adv"')
+  const loop = html.indexOf('>Loop</div>', adv)
+  const budget = html.indexOf('budget tokens')
+  expect(adv).toBeGreaterThan(-1)
+  expect(budget).toBeGreaterThan(adv)
+  expect(loop).toBeGreaterThan(budget)
+  expect(html.indexOf('max repeats')).toBeGreaterThan(loop)
+  expect(html.indexOf('</details>', html.indexOf('until bash'))).toBeGreaterThan(html.indexOf('until bash'))
+})
