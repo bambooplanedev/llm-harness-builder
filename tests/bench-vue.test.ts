@@ -381,7 +381,7 @@ test('a bench card says its task and each harness\'s result', async () => {
 
 test('film mode: a bench card masks a model its task or a row name carries', async () => {
   setFilm(true)
-  const f = await mount({}, false, [{ ...files[0], task: 'ask secret-model', rows: [{ name: 'tuned · secret-model', pass: 1, runs: 1 }] }])
+  const f = await mount({}, false, [{ ...files[0], task: 'ask secret-model', rows: [{ name: 'tuned', model: 'secret-model', pass: 1, runs: 1 }] }])
   const line = textOf(f.find(n => n.tag === 'button' && n.props.class === 'open')!)
   expect(line).toContain('ask model · tuned · model 1/1')
   expect(line).not.toContain('secret-model')
@@ -1155,4 +1155,20 @@ test('film mode: the Diff sides mask a model a row name carries; the Diff root i
   expect(html).toContain('B · bare · model #1')
   expect(html).not.toContain('secret-model')
   expect(html).toMatch(/<div class="diff"[^>]* role="region"[^>]* aria-label="Comparison"/)
+})
+
+/** Under --models: one harness on a model longer than the 64 code points a row name is cut to, and on another. */
+const longModel = 'org/' + 'm'.repeat(70)
+const onModels = [{ ...files[0], model: [longModel, 'other-model'], rows: [{ name: 'tuned', model: longModel, pass: 1, runs: 1 }, { name: 'tuned', model: 'other-model', pass: 0, runs: 1 }] }]
+const fileLine = async () => textOf((await mount({}, false, onModels)).find(n => n.tag === 'button' && n.props.class === 'open')!)
+
+test('a card row under --models joins the harness name and its model', async () => {
+  expect(await fileLine()).toContain(`t · tuned · ${longModel} 1/1, tuned · other-model 0/1`)
+})
+
+test('film mode: a card row masks a long model whole', async () => {
+  setFilm(true)
+  const line = await fileLine()
+  expect(line).toContain('t · tuned · model 1/1, tuned · model 0/1')
+  expect(line).not.toContain('mmm')
 })

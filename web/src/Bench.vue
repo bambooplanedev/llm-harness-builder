@@ -211,9 +211,10 @@ const shownFiles = computed(() => {
 })
 /** Each run card's analysis line by trace id, showable: its paths are the model's. The id is the bench JSON's: only an own key of `analysis` is a run's, never `constructor`. */
 const analysisLine = computed(() => new Map(runs.value.flatMap(r => r.trace && Object.hasOwn(analysis.value, r.trace) ? [[r.trace, showable(cardCells(analysis.value[r.trace]))] as const] : [])))
-/** A file card's line: its task, then each harness's PASS count ("tuned 5/5, guard-only 0/5, +3"). The server made both showable. */
+/** A file card's line: its task, then each harness's PASS count ("tuned 5/5, guard-only 0/5, +3"); under --models each name with its model,
+ *  sent whole so film mode masks all of it. The server made them showable. */
 const cardLine = (f: BenchFile) => {
-  const rows = [...(f.rows ?? []).map(r => `${r.name} ${r.pass}/${r.runs}`), ...f.more ? [`+${f.more}`] : []].join(', ')
+  const rows = [...(f.rows ?? []).map(r => `${r.model ? `${r.name} · ${r.model}` : r.name} ${r.pass}/${r.runs}`), ...f.more ? [`+${f.more}`] : []].join(', ')
   return shown([f.task, rows].filter(Boolean).join(' · '), names.value)
 }
 /** The grid (head + a row per harness) stays in a pre; the notes under it wrap. */

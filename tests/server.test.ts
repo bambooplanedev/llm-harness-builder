@@ -364,6 +364,19 @@ test('benchList gives each file its task and per-harness pass counts, cut and ma
   } finally { await s.close() }
 })
 
+test('benchList: under --models a row sends its harness name and its whole model apart, so film mode can mask the model', async () => {
+  const dir = await tmp('lhb-list-models-')
+  const s = await startServer({ port: 0, runsDir: dir, harnessesDir, backendFactory: () => fake([]) })
+  try {
+    const b = JSON.parse(benchJson()), h = b.harnesses[0]
+    const on = (model: string) => ({ ...h, config: { ...h.config, backend: { ...h.config.backend, model } } })
+    await writeFile(join(dir, 'models.json'), JSON.stringify({ ...b, harnesses: [on('fake-model'), on('org/' + 'm'.repeat(80) + '\u202e')] }))
+    const { files } = await (await fetch(`http://127.0.0.1:${s.port}/api/bench`)).json()
+    // the name is cut as before; the model is showable and whole
+    expect(files[0].rows).toEqual([{ name: 'tuned', model: 'fake-model', pass: 1, runs: 1 }, { name: 'tuned', model: 'org/' + 'm'.repeat(80) + '\\u202e', pass: 1, runs: 1 }])
+  } finally { await s.close() }
+})
+
 test('GET /api/bench?file= on a version:1 file whose harness has no config is a 404, not a listed file', async () => {
   const r = await fetch(`${bbase}/api/bench?file=emptyharness.json`)
   expect(r.status).toBe(404)

@@ -58,9 +58,10 @@ export type BenchResult = { version: 1; date: string; task: string; taskName?: s
   stopped?: boolean; harnesses: BenchHarness[] }
 
 /** One row of the Bench tab's file list. `model` (every model of the file) and the file name tell two bench files apart.
- *  `task` is taskLabel, showable; `rows` the first 8 harnesses' PASS counts by row name (showable, 64 code points at most), `more` the harnesses left out. */
+ *  `task` is taskLabel, showable; `rows` the first 8 harnesses' PASS counts by harness name (showable, 64 code points at most)
+ *  and, when the file holds more than one model, the row's model (showable, whole, so film mode can mask it); `more` the harnesses left out. */
 export type BenchFile = { file: string; date: string; model: string[]; complete: boolean; stopped?: boolean
-  task: string; rows: { name: string; pass: number; runs: number }[]; more?: number }
+  task: string; rows: { name: string; model?: string; pass: number; runs: number }[]; more?: number }
 /** The run a `bench` process is executing right now, read from its still-unrenamed runs/<id>.jsonl.part. */
 export type ActiveTrace = { id: string; harness: string; round: number; started: number; events: HarnessEvent[] }
 
