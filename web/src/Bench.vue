@@ -260,13 +260,13 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
       </details>
 
       <template v-if="result">
-        <div v-if="active" class="ev approval live" @click="sel = 'live'">
+        <button v-if="active" type="button" class="ev approval live" @click="sel = 'live'">
           ● {{ active.harness }} #{{ active.round }} · {{ mmss(age) }} of {{ mmss(result.timeoutS * 1000) }} · silent {{ mmss(silence) }}
-        </div>
+        </button>
         <div v-if="!runs.length" class="hint">{{ t('bench.round1') }}</div>
         <div class="runs">
           <template v-for="(h, hi) in result.harnesses" :key="labels[hi]">
-            <h5 class="group">{{ labels[hi] }} · runs</h5>
+            <h3 class="group">{{ labels[hi] }} · runs</h3>
             <div v-for="(r, i) in h.runs" :key="labels[hi] + '#' + i" :class="{ card: 1, notrace: !r.trace, on: !!r.trace && sideA?.run.trace === r.trace, b: !!r.trace && diff?.run.trace === r.trace }">
               <component :is="r.trace ? 'button' : 'div'" class="open" @click="r.trace && (sel = { id: r.trace })">
                 <span class="line split"><span><b>{{ runTitle(r) }}</b> <span :class="['chip', 'solid', r.verdict === 'PASS' ? 'ok' : 'err']">{{ r.verdict }}</span> {{ r.reason }}</span><span>{{ r.turns }} turns · {{ r.toolCalls }} tool calls · {{ mmss(r.ms) }}</span></span>
@@ -297,7 +297,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <div class="row"><button class="primary" :disabled="!accepted || starting" @click="start(pending.call, pending.hash, pending.done)">Start</button> <button @click="pending = undefined">Cancel</button></div>
       </div>
       <div v-if="newOpen" class="table-wrap new-bench">
-        <h5 class="group">Harnesses <span class="muted">· {{ t('bench.fromHarnesses') }}</span> <button @click="picked = list.map(h => h.name)">All</button> <button @click="picked = []">None</button></h5>
+        <h3 class="group">Harnesses <span class="muted">· {{ t('bench.fromHarnesses') }}</span> <button @click="picked = list.map(h => h.name)">All</button> <button @click="picked = []">None</button></h3>
         <div v-for="h in list" :key="h.name">
           <label><input type="checkbox" :value="h.name" v-model="picked"> <b>{{ h.name }}</b></label> <span v-if="h.description" class="muted film-hide">{{ shown(h.description, names) }}</span>
         </div>
@@ -350,7 +350,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <p v-if="runs.length" class="hint">{{ t('bench.readRuns') }}</p>
         <details v-if="runs.length" class="inspector"><summary class="hint">Plain table (every column)</summary><pre>{{ plainTable }}</pre></details>
       </template>
-      <h5 v-if="result && events.length && !(sideA && sideB)" class="group">{{ sideA ? `${sideA.name} #${sideA.run.round} · ${sideA.run.verdict} · trace` : `${active?.harness ?? ''} #${active?.round ?? ''} · live trace` }}</h5>
+      <h3 v-if="result && events.length && !(sideA && sideB)" class="group">{{ sideA ? `${sideA.name} #${sideA.run.round} · ${sideA.run.verdict} · trace` : `${active?.harness ?? ''} #${active?.round ?? ''} · live trace` }}</h3>
       <Diff v-if="sideA && sideB" :a="sideA" :b="sideB" @close="closeDiff" />
       <Trace v-else-if="result && events.length" :events="events" :task="result.task" :approvable="false" :names="names" />
     </div>

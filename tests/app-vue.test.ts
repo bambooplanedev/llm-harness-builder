@@ -1024,6 +1024,16 @@ test('one shell: a product name h1, a lede under Start here, a model label, a re
   expect(all_.some(n => String(n.props.class ?? '').split(' ').includes('warn') && textOf(n).startsWith('cannot list models'))).toBe(true)
 })
 
+test('Start here is an h2 under the page h1, not an h5; the Workdir label names its box', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
+  const all_ = all(app.root)
+  expect(all_.some(n => n.tag === 'h5')).toBe(false)
+  expect(all_.find(n => textOf(n) === en['start.title'] && /^h\d$/.test(n.tag))!.tag).toBe('h2')
+  const label = all_.find(n => n.tag === 'label' && textOf(n) === 'Workdir')!
+  expect(label.props.for).toBeTruthy()
+  expect(all_.find(n => n.tag === 'input' && n.props.id === label.props.for)!.props.placeholder).toBe('/path/to/project')
+})
+
 test('folder picker rows are buttons; the empty line is not', async () => {
   const dirs = (path: string, parent: string | null, names: string[]) => ({ path, parent, dirs: names.map(n => ({ name: n, path: `${path}/${n}` })) })
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/dirs?path=': dirs('/w', '/', ['a', 'b']) })

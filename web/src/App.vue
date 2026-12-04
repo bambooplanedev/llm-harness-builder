@@ -267,10 +267,10 @@ watch(() => config.value.backend.model, () => {
         <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError" :model-info="modelInfo" :harness-names="harnessNames" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
       </div>
       <div class="col stage" ref="stage">
-        <label class="film-hide" :title="t('h.workdir')">Workdir</label>
+        <label for="workdir" class="film-hide" :title="t('h.workdir')">Workdir</label>
         <div class="browse film-hide" @keydown.esc="browse = null">
         <div class="row">
-          <input type="text" v-model="workdir" placeholder="/path/to/project">
+          <input id="workdir" type="text" v-model="workdir" placeholder="/path/to/project">
           <button @click="browse ? (browse = null) : browseTo(workdir)">{{ browse ? 'Close' : 'Browse…' }}</button>
           <button @click="createDemo">Create demo project</button>
         </div>
@@ -318,7 +318,7 @@ watch(() => config.value.backend.model, () => {
         </div>
         <template v-else>
         <div v-if="!runs.length" class="start">
-          <h5 class="group">{{ t('start.title') }}</h5>
+          <h2 class="group">{{ t('start.title') }}</h2>
           <p class="muted">{{ t('start.lede') }}</p>
           <ol>
             <li><T k="start.example"><template #pass><button class="link" @click="openExample('059867d3', 'PASS')">PASS</button></template><template #fail><button class="link" @click="openExample('d63e9548', 'FAIL')">FAIL</button></template></T></li>
