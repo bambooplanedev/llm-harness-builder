@@ -341,7 +341,7 @@ function openFile(f: string) {
   // in film mode no file name goes to the URL: it can name a model
   if (!props.example) patchUrl({ bench: film.value ? undefined : f })
   closeDiff(); drop(); pickerOpen.value = false; if (film.value) listFolded.value = true
-  file.value = f; sel.value = 'live'; result.value = null; analysis.value = {}; active.value = null; events.value = []
+  file.value = f; more.value = false; sel.value = 'live'; result.value = null; analysis.value = {}; active.value = null; events.value = []
   unsub?.(); unsub = null
   restart()
   void nextTick(() => pickerRef.value?.focus())

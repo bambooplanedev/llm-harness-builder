@@ -312,6 +312,16 @@ test('More columns is a pressed toggle: the same caption, aria-pressed follows',
   expect(m.button('More columns')!.parent!.props.class).toBe('table-tools')
 })
 
+test('opening another bench turns More columns off', async () => {
+  const two = [...files, { ...files[0], file: 'b2.json' }]
+  const m = await mount({}, false, two, config.backend, { result: duo() })
+  await m.open()
+  await m.click('More columns')
+  expect(m.button('More columns')!.props['aria-pressed']).toBe(true)
+  m.find(n => n.props.onClick && textOf(n).includes('b2.json'))!.props.onClick(); await settle()
+  expect(m.button('More columns')!.props['aria-pressed']).toBe(false)
+})
+
 test('What the columns mean lists every visible header with its hint, keyboard-reachable, and holds the Wilson note', async () => {
   const m = await mounted(duo({ editMiss: 2 }))
   const meaning = () => m.find(n => n.tag === 'details' && all(n).some(c => c.tag === 'summary' && textOf(c) === 'What the columns mean'))!

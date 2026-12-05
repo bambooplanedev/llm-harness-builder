@@ -2,8 +2,8 @@
   color-scheme: light dark;
   --bg: #F5F5F2; --surface: #FFFFFF; --sunk: #EEEEEA; --line: #DADBD5; --text: #1B1D21; --muted: #575D66;
   --accent: #1F4FB8; --accent-bg: #E7EEFB; --warn: #7A4E00; --warn-bg: #FCF0D2; --err: #A3221A; --err-bg: #FBE7E4;
-  --l-system: var(--muted); --l-tools: var(--accent); --l-history: var(--ok); --l-results: var(--warn);
-  --ok: #17663A; --ok-bg: #E2F2E7; --stub: #666A71; --faint: #6B6F76; --ci: #8A9099;
+  --l-system: #292D32; --l-tools: #4A5059; --l-history: #676F79; --l-results: #808893;
+  --ok: #17663A; --ok-bg: #E2F2E7; --stub: #666A71; --faint: #6B6F76; --ci: #767C85;
   --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   font: 14px/1.45 var(--sans); color: var(--text); background: var(--bg);
 }
@@ -11,7 +11,8 @@
   :root {
     --bg: #0F1114; --surface: #161A1F; --sunk: #1D2229; --line: #2B3139; --text: #E5E8EC; --muted: #9EA6B0;
     --accent: #8AB0FF; --accent-bg: #17243D; --warn: #F0BC5A; --warn-bg: #2A2010; --err: #FF9A90; --err-bg: #2F1614;
-    --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099; --faint: #8A9099; --ci: #636A74;
+    --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099; --faint: #8A9099; --ci: #7A818C;
+    --l-system: #DDE0E3; --l-tools: #B7BCC3; --l-history: #969DA6; --l-results: #78808C;
   }
 }
 body { margin: 0; }
@@ -66,6 +67,7 @@ input:disabled, select:disabled, textarea:disabled { background: var(--sunk); co
 textarea { min-height: 90px; line-height: 1.5; }
 button { font: 500 13px var(--sans); min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
 button:hover:not(:disabled) { background: var(--sunk); }
+button[aria-pressed=true] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
 button:disabled { color: var(--muted); cursor: default; opacity: .6; }
@@ -186,14 +188,17 @@ table.bench .n { text-align: right; }
 table.bench th.more { text-transform: none; }
 table.bench td:first-child, table.bench th:first-child { position: sticky; left: 0; background: var(--surface); }
 table.bench tr.on td, table.bench tr.on td:first-child { background: var(--accent-bg); }
-table.bench tr.b td { outline: 1px dashed var(--accent); outline-offset: -1px }
+/* Side B's row: a frame round the whole row, bars at its two ends. */
+table.bench tr.b td { box-shadow: inset 0 1px var(--accent), inset 0 -1px var(--accent) }
+table.bench tr.b td:first-child { box-shadow: inset 0 1px var(--accent), inset 0 -1px var(--accent), inset 3px 0 var(--accent) }
+table.bench tr.b td:last-child { box-shadow: inset 0 1px var(--accent), inset 0 -1px var(--accent), inset -3px 0 var(--accent) }
 /* How runs ended wraps between its chips, never inside one, and a wrapped chip starts flush: with vs base the default table fits at 1280. */
 table.bench td.reasons { white-space: normal; } table.bench td.reasons .chip { margin-right: 4px; }
 /* The PASS rate as a point on 0..1, its 95% interval as the band around it, ticks at 0, 1/2 and 1; the interval's numbers under it. */
 .ci { position: relative; width: 140px; height: 14px; }
 .ci .axis { position: absolute; left: 0; right: 0; top: 7px; height: 1px; background: var(--muted); }
 .ci .range { position: absolute; top: 3px; height: 8px; border-radius: 4px; background: var(--ci); }
-.ci .base-lo, .ci .base-hi { position: absolute; top: 3px; width: 1px; height: 8px; background: var(--muted); }
+.ci .base-lo, .ci .base-hi { position: absolute; top: 0; width: 1px; height: 14px; background: var(--muted); }
 .ci .tick { position: absolute; left: 0; top: 4px; width: 1px; height: 6px; background: var(--muted); }
 .ci .tick.mid { left: 50%; } .ci .tick.end { left: auto; right: 0; }
 .ci .pt { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 5px; background: var(--text); }
@@ -215,7 +220,7 @@ table.bench td.vs small.vs-need { display: block; }
 .runs > details > summary > .group { display: inline; margin: 0; }
 /* A harness name in the table goes to its runs: a link in the table's own type. */
 table.bench button.link { font: inherit; }
-.runs div.on { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+.runs div.on { border-color: var(--accent); }
 /* A bench run card: where it ran, then its buttons in a strip of their own below a line. */
 .runs small.where { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
 .bench .runs .card { display: grid; grid-template-columns: 1fr 28px; column-gap: 6px; }
@@ -276,7 +281,7 @@ button.link:hover:not(:disabled) { background: none; }
 .alegend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; margin-bottom: 6px; }
 .alegend .sw { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; }
 .acols { display: flex; align-items: flex-end; gap: 2px; height: 72px; overflow-x: auto; }
-.acol { flex: 1 0 6px; max-width: 28px; min-height: 2px; padding: 0; border: 0; border-radius: 0; background: none; display: flex; flex-direction: column-reverse; cursor: pointer; }
+.acol { flex: 1 0 6px; max-width: 28px; min-height: 2px; padding: 0; border: 0; border-radius: 0; background: none; display: flex; flex-direction: column-reverse; gap: 1px; cursor: pointer; }
 .acol.est { outline: 1px dashed var(--muted); }
 .acol:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .acol:hover:not(:disabled) { background: none; opacity: .8; }
