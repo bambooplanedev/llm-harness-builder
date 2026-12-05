@@ -14,12 +14,14 @@ const loadPicked = (el: HTMLSelectElement) => { const name = el.value; el.value 
 
 const saveName = ref(config.value.name)
 watch(() => config.value.name, n => (saveName.value = n))
-/** Text a knob cannot take: the value stays, the box goes back to it, and the form says so (a silent drop looks like it worked). */
-const invalid = ref('')
+/** Text a knob cannot take: the value stays, the box goes back to it, and the form says so (a silent drop looks like it worked).
+ *  One message at a time, said where the box is: under the top knobs, or at the end of Advanced. */
+const invalid = ref(''); const invalidAdv = ref(false)
 function reject(el: HTMLInputElement, knob: string, kept: unknown) {
   const text = el.value
   el.value = kept === undefined ? '' : String(kept)
   invalid.value = t('form.invalid', { knob, text, kept: kept === undefined ? 'empty' : String(kept) })
+  invalidAdv.value = !!el.closest?.('.adv')
 }
 /** Empty is "default/absent" and always accepted; a number box holding unparseable text reports '' with badInput, which is text, not empty. */
 function take<V>(el: HTMLInputElement, knob: string, kept: unknown, parse: (text: string) => V | undefined, set: (v: V | undefined) => void) {
@@ -121,8 +123,8 @@ const mcpText = ref(fmtMcp(config.value.mcpServers))
 /** Lifted to App: it disables Run as well as Save as, so the two never disagree. */
 const mcpErr = defineModel<string>('mcpError', { default: '' })
 const mcpCount = () => Object.keys(config.value.mcpServers ?? {}).length
-// Not deep: fires when App replaces the whole config (load, a family button), never while typing here.
-watch(config, c => { mcpText.value = fmtMcp(c.mcpServers); mcpErr.value = ''; if (c !== swap.value?.after) swap.value = undefined })
+// Not deep: fires when App replaces the whole config (load, a family button), never while typing here. A rejection was about the old one.
+watch(config, c => { mcpText.value = fmtMcp(c.mcpServers); mcpErr.value = ''; invalid.value = ''; if (c !== swap.value?.after) swap.value = undefined })
 // Deep: Undo only reverts the button's own change, so it leaves on the first edit after it (same object = an in-place edit).
 watch(config, (c, old) => { if (c === old || c !== swap.value?.after) swap.value = undefined }, { deep: true })
 /** Empty box means no servers at all, so a harness without MCP saves byte-for-byte as before. */
@@ -141,7 +143,7 @@ function editMcp(text: string) {
 
 <template>
   <div class="cfg">
-    <label for="f-harness-load" :title="t('h.harness')">Harness</label>
+    <label class="section" for="f-harness-load" :title="t('h.harness')">Harness</label>
     <div class="row">
       <select id="f-harness-load" :title="t('h.harness')" @change="loadPicked($event.target as HTMLSelectElement)">
         <option value="">— load —</option><option v-for="n in harnessNames" :key="n" :value="n">{{ n }}</option>
@@ -151,7 +153,7 @@ function editMcp(text: string) {
     </div>
     <div v-if="config.description" class="hint film-hide">{{ config.description }}</div>
 
-    <label class="film-hide" for="f-backend-kind" :title="t('h.backend')">Backend</label>
+    <label class="section film-hide" for="f-backend-kind" :title="t('h.backend')">Backend</label>
     <div class="row film-hide">
       <select id="f-backend-kind" :title="t('h.backend')" v-model="config.backend.kind"><option value="openai">openai-compatible</option><option value="ollama">ollama (native)</option><option value="anthropic">anthropic (native)</option></select>
       <input type="text" aria-label="Server address" v-model.lazy="config.backend.baseUrl">
@@ -163,7 +165,7 @@ function editMcp(text: string) {
     </div>
     <div v-if="keyLine()" class="hint film-hide">{{ keyLine() }}</div>
     <div v-if="keyLine() && !models.length" class="hint film-hide">{{ t('form.refreshKey') }}</div>
-    <label for="model-pick" :title="t('h.model')">Model</label>
+    <label class="section" for="model-pick" :title="t('h.model')">Model</label>
     <div class="row film-hide">
       <select id="model-pick" :title="t('h.model')" v-model="config.backend.model"><option v-for="m in models" :key="m" :value="m">{{ m }}</option></select>
       <input type="text" aria-label="Model id" v-model.lazy="config.backend.model" placeholder="or type a model id">
@@ -177,30 +179,31 @@ function editMcp(text: string) {
       <label for="f-think" :title="t('h.think')">think</label><select id="f-think" :title="t('h.think')" :value="config.backend.think === undefined ? '' : config.backend.think ? 'on' : 'off'" :disabled="off('think')" @change="setThink(($event.target as HTMLSelectElement).value)"><option value="">—</option><option>on</option><option>off</option></select>
       <label for="f-reasoning" :title="t('h.reasoning')">reasoning</label><select id="f-reasoning" :title="t('h.reasoning')" :value="config.backend.reasoningEffort ?? ''" :disabled="off('reasoningEffort') || (config.backend.kind !== 'openai' && !config.backend.reasoningEffort)" @change="setReasoning(($event.target as HTMLSelectElement).value)"><option value="">—</option><option v-for="e in REASONING_EFFORTS" :key="e">{{ e }}</option></select>
     </div>
-    <div v-if="invalid" class="warn" role="alert">{{ invalid }}</div>
+    <div v-if="invalid && !invalidAdv" class="warn" role="alert">{{ invalid }}</div>
     <div v-if="locked()" class="hint">{{ t('form.locked', { knobs: locked() }) }}<span v-if="modelInfo?.takesFrom"> ({{ modelInfo.takesFrom }})</span></div>
 
-    <div class="label"><span :title="t('h.systemPrompt')">System prompt</span> <span v-for="(_, k) in PRESETS" :key="k"><button @click="applyPreset(k)">{{ k }}</button> </span></div>
+    <div class="label section"><span :title="t('h.systemPrompt')">System prompt</span> <span v-for="(_, k) in PRESETS" :key="k"><button @click="applyPreset(k)">{{ k }}</button> </span></div>
     <textarea aria-label="System prompt" :title="t('h.systemPrompt')" v-model="config.systemPrompt"></textarea>
-    <div class="label"><span :title="t('h.family')">Model family</span> <span v-for="(f, k) in FAMILIES" :key="k"><button :title="t(`h.family.${k}`)" @click="family(k)">{{ k }}</button> </span></div>
+    <div class="label section"><span :title="t('h.family')">Model family</span> <span v-for="(f, k) in FAMILIES" :key="k"><button :title="t(`h.family.${k}`)" @click="family(k)">{{ k }}</button> </span></div>
     <div v-if="swap?.changes" class="hint">{{ swap.what }}: {{ swap.changes.length ? swap.changes.map(c => t(c.k, c.p)).join('; ') : t('form.familyNone') }} <button class="link" @click="undo">Undo</button></div>
     <div v-else-if="swap" class="hint">{{ t('form.presetReplaced', { k: swap.what }) }} <button class="link" @click="undo">Undo</button></div>
 
-    <div class="label" :title="t('h.tools')">Tools</div>
+    <div class="label section" :title="t('h.tools')">Tools</div>
     <div class="row" style="flex-wrap:wrap">
       <label v-for="n in TOOL_NAMES" :key="n" class="check"><input type="checkbox" :title="t('h.tools')" :checked="config.tools.enabled.includes(n)" @change="toggleTool(n)"> {{ n }}</label>
     </div>
     <label class="check" :title="t('h.approveBash')"><input type="checkbox" :title="t('h.approveBash')" v-model="config.tools.approveBash"> ask before running bash</label>
     <div v-if="config.tools.bashEnv?.length" class="hint">{{ t('form.bashEnv', { list: config.tools.bashEnv.join(', ') }) }}</div>
-    <label for="f-toolcalls-mode" :title="t('h.toolCalls')">Tool calls</label>
+    <label class="section" for="f-toolcalls-mode" :title="t('h.toolCalls')">Tool calls</label>
     <div class="row">
       <select id="f-toolcalls-mode" :title="t('h.toolCalls')" v-model="config.toolCalls.mode"><option value="native">native (tools[] in API)</option><option value="prompted">prompted (in text)</option></select>
       <select v-if="config.toolCalls.mode === 'prompted'" aria-label="Tool call format" :title="t('h.format')" :value="config.toolCalls.format ?? 'json'" @change="config.toolCalls.format = ($event.target as HTMLSelectElement).value as 'json' | 'hermes'"><option value="json">json {calls, final}</option><option value="hermes">hermes &lt;tool_call&gt;</option></select>
       <label v-if="config.toolCalls.mode === 'prompted' && !hermes()" class="check" :title="t('h.enforceSchema')"><input type="checkbox" :title="t('h.enforceSchema')" v-model="config.toolCalls.enforceSchema"> enforce schema</label>
     </div>
-    <div class="label">Loop</div>
+    <div class="label section">Loop</div>
     <div class="row"><label for="f-maxTurns" :title="t('h.maxTurns')">max turns</label><input id="f-maxTurns" :title="t('h.maxTurns')" type="number" v-model.number="config.loop.maxTurns"></div>
     <details :open="advOpen" @toggle="saveAdv(($event.target as HTMLDetailsElement).open)"><summary :title="t('h.advanced')">Advanced{{ advN ? ` · ${advN} set` : '' }}</summary>
+    <div class="adv">
     <label class="check" :title="t('h.guard')"><input type="checkbox" :title="t('h.guard')" :checked="!!config.tools.requireReadBeforeEdit" @change="toggleGuard(($event.target as HTMLInputElement).checked)"> refuse to edit a file that has not been read</label>
     <div class="row"><label for="f-editMissEscalation" :title="t('h.escalation')">edit misses before a re-read note</label><input id="f-editMissEscalation" :title="t('h.escalation')" type="number" min="1" :value="config.tools.editMissEscalation ?? ''" @change="setEscalation($event.target as HTMLInputElement)"></div>
     <div class="row"><label for="f-readMaxBytes" :title="t('h.readMax')">read_file max bytes</label><input id="f-readMaxBytes" :title="t('h.readMax')" type="number" min="1" placeholder="4194304 (default)" :value="config.tools.readMaxBytes ?? ''" @change="setToolLimit('readMaxBytes', $event.target as HTMLInputElement)"></div>
@@ -224,6 +227,7 @@ function editMcp(text: string) {
       <label for="f-maxToolOutputChars" :title="t('h.maxToolOutput')">max tool output chars</label><input id="f-maxToolOutputChars" :title="t('h.maxToolOutput')" type="number" min="1" :value="config.context?.maxToolOutputChars ?? ''" @change="setContext('maxToolOutputChars', $event.target as HTMLInputElement)">
       <label for="f-budgetTokens" :title="t('h.budget')">budget tokens</label><input id="f-budgetTokens" :title="t('h.budget')" type="number" min="0" :value="config.context?.budgetTokens ?? ''" @change="setContext('budgetTokens', $event.target as HTMLInputElement)">
     </div>
+    <div class="label">Loop</div>
     <div class="row">
       <label for="f-maxRepeats" :title="t('h.maxRepeats')">max repeats</label><input id="f-maxRepeats" :title="t('h.maxRepeats')" type="number" min="0" :value="config.loop.maxRepeats ?? ''" @change="setLoop('maxRepeats', $event.target as HTMLInputElement)">
       <label for="f-freshContext" :title="t('h.freshContext')">fresh context</label><input id="f-freshContext" :title="t('h.freshContext')" type="number" min="1" :value="config.loop.freshContext ?? ''" @change="setLoop('freshContext', $event.target as HTMLInputElement)">
@@ -234,6 +238,8 @@ function editMcp(text: string) {
     </div>
     <div class="row"><label for="f-untilBash" :title="t('h.untilBash')">until bash</label><input id="f-untilBash" :title="t('h.untilBash')" type="text" :value="config.loop.untilBash ?? ''" @change="setUntilBash(($event.target as HTMLInputElement).value)"></div>
       <div v-if="lockedRepeat()" class="hint">{{ t('form.locked', { knobs: locked() }) }}<span v-if="modelInfo?.takesFrom"> ({{ modelInfo.takesFrom }})</span></div>
+      <div v-if="invalid && invalidAdv" class="warn" role="alert">{{ invalid }}</div>
+    </div>
     </details>
   </div>
 </template>

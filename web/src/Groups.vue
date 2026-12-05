@@ -43,7 +43,7 @@ const sides = computed(() => [{ tag: 'A', runs: props.a }, { tag: 'B', runs: pro
     </div>
     <div class="cols">
       <div v-for="s in sides" :key="s.tag">
-        <h5>{{ s.tag }}</h5>
+        <h2>{{ s.tag }}</h2>
         <div v-for="r in s.runs" :key="r.id" class="grun">
           {{ labels?.[r.id] ?? '' }} <code>{{ r.id }}</code>
           <div v-if="r.v.empty" class="muted">nothing recorded yet</div>

@@ -45,8 +45,8 @@ const runs = ref<RunSummary[]>([]); const runId = ref(''); const events = ref<Ha
 const mcpError = ref('')
 const live = ref<Delta>({}) // the current turn's streamed text; live-only, never in the trace
 let unsub: (() => void) | null = null
-/** The run picked in "compare with…": its own stream, closed whenever the pick changes, another run opens, or the page goes. Never stored in the browser. */
 const exampleOpen = ref(false) // an example trace on screen: no own run to compare it with
+/** The run picked with ⇄ on its card: its own stream, closed whenever the pick changes, another run opens, or the page goes. Never stored in the browser. */
 const compareId = ref(''); const compareEvents = ref<HarnessEvent[]>([]); const compareError = ref('')
 let compareUnsub: (() => void) | null = null
 function compareWith(id: string) {
@@ -58,8 +58,8 @@ const marks = ref<Record<string, 'A' | 'B'>>({})
 const groupsOpen = ref(false); const groupEvents = ref<Record<string, HarnessEvent[]>>({})
 const groupUnsubs = new Map<string, () => void>()
 const marked = (g: 'A' | 'B') => Object.keys(marks.value).filter(id => marks.value[id] === g).map(id => ({ id, events: groupEvents.value[id] ?? [] }))
-/** Computed, so the comparison is worked out again only when a mark or a marked run's events change, not on every render of the page. */
 const runLabels = computed(() => Object.fromEntries(runs.value.map(r => [r.id, `${r.harness} · ${r.reason ?? 'running'}`])))
+/** Computed, so the comparison is worked out again only when a mark or a marked run's events change, not on every render of the page. */
 const groupA = computed(() => marked('A')), groupB = computed(() => marked('B'))
 /** One stream per marked run while the comparison is open; none otherwise. */
 function syncGroups() {
@@ -99,8 +99,11 @@ async function refreshModels() {
   try {
     models.value = await api.models(b.kind, b.baseUrl, b.apiKeyEnv)
     // A list from elsewhere is hundreds of models at every price, and a hosted one is public, so it arrives before the key is typed:
-    // the form picks by itself only from a keyless list on this machine.
-    if (!b.model && !b.apiKeyEnv && isLoopbackUrl(b.baseUrl) && models.value[0]) b.model = models.value[0]
+    // the form picks by itself only from a keyless list on this machine. The page's own pick is no edit: a base without a model takes it too.
+    if (!b.model && !b.apiKeyEnv && isLoopbackUrl(b.baseUrl) && models.value[0]) {
+      b.model = models.value[0]
+      if (!baseConfig.value.backend.model) baseConfig.value.backend.model = b.model
+    }
   }
   catch (e) { models.value = []; modelsError.value = `cannot list models: ${(e as Error).message}` }
   if (b.model === picked) await refreshInfo() // a model picked from the list above is asked for by the model watch
@@ -147,15 +150,18 @@ const listed = computed(() => {
 async function refreshLists() { harnessNames.value = (await api.harnesses()).map(h => h.name); runs.value = await api.runs() }
 /** A harness describes how the agent thinks; the backend is what it runs on. Switching the first
  *  leaves the second alone — unless no model is picked yet (models never listed), when the
- *  harness's own backend is the only usable one. */
+ *  harness's own backend is the only usable one. True when the form was replaced, false on a refused discard. */
 async function load(name: string, keepBackend = false) {
-  if (!name) return
+  if (!name) return false
   const keeps = keepBackend || !!config.value.backend.model
-  if (!discard(keeps)) return
+  if (!discard(keeps)) return false
   const c = await api.harness(name)
   config.value = { ...c, backend: keeps ? config.value.backend : c.backend }
   rebase()
+  return true
 }
+/** Evolve's Load vN: the tab changes only once the form holds the version, so a refused discard keeps the review. */
+const useVersion = async (name: string, keep: boolean) => { if (await load(name, keep)) tab.value = 'workbench' }
 async function saveAs(name: string) { error.value = ''; try { config.value.name = name; const saved = JSON.stringify(config.value); await api.saveHarness(name, outbound(config.value)); baseConfig.value = JSON.parse(saved); await refreshLists() } catch (e) { error.value = (e as Error).message } }
 /** The recorded run on screen from Start here: its summary and PASS/FAIL, since `runs` lists only the page's own. */
 const exampleHead = ref<RunSummary>(); const exampleVerdict = ref<'' | 'PASS' | 'FAIL'>('')
@@ -257,17 +263,17 @@ watch(() => config.value.backend.model, () => {
       <button class="settings" @click="settings?.showModal()">⚙ {{ t('settings.title') }}</button>
     </div>
     <Bench v-if="tab === 'bench'" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" />
-    <Evolve v-else-if="tab === 'evolve'" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @workbench="openAdvanced" @use="(n, keep) => { tab = 'workbench'; void load(n, keep) }" />
+    <Evolve v-else-if="tab === 'evolve'" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @workbench="openAdvanced" @use="useVersion" />
     <Proxy v-else-if="tab === 'proxy'" @open="r => { tab = 'workbench'; open(r.id, r.task, r.active) }" />
     <div class="layout wb" v-else>
       <div class="col left">
         <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError" :model-info="modelInfo" :harness-names="harnessNames" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
       </div>
       <div class="col stage" ref="stage">
-        <label class="film-hide" :title="t('h.workdir')">Workdir</label>
+        <label for="workdir" class="film-hide" :title="t('h.workdir')">Workdir</label>
         <div class="browse film-hide" @keydown.esc="browse = null">
         <div class="row">
-          <input type="text" v-model="workdir" placeholder="/path/to/project">
+          <input id="workdir" type="text" v-model="workdir" placeholder="/path/to/project">
           <button @click="browse ? (browse = null) : browseTo(workdir)">{{ browse ? 'Close' : 'Browse…' }}</button>
           <button @click="createDemo">Create demo project</button>
         </div>
@@ -284,7 +290,7 @@ watch(() => config.value.backend.model, () => {
         <label for="task" :title="t('h.task')">Task</label>
         <textarea id="task" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }}</div>
-        <div class="row" style="margin:8px 0">
+        <div class="row run-row">
           <button class="primary" @click="start" :disabled="!canRun()">Run</button>
           <button @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
@@ -315,7 +321,7 @@ watch(() => config.value.backend.model, () => {
         </div>
         <template v-else>
         <div v-if="!runs.length" class="start">
-          <h5 class="group">{{ t('start.title') }}</h5>
+          <h2 class="group">{{ t('start.title') }}</h2>
           <p class="muted">{{ t('start.lede') }}</p>
           <ol>
             <li><T k="start.example"><template #pass><button class="link" @click="openExample('059867d3', 'PASS')">PASS</button></template><template #fail><button class="link" @click="openExample('d63e9548', 'FAIL')">FAIL</button></template></T></li>
@@ -331,14 +337,14 @@ watch(() => config.value.backend.model, () => {
         <input type="search" v-model="runFilter" aria-label="Filter runs" placeholder="harness, task, reason, id">
         <div v-if="groupA.length || groupB.length" class="abbar"><span>A: {{ groupA.length }} · B: {{ groupB.length }}</span><button v-if="!groupsOpen && groupA.length && groupB.length" :title="t('runs.compareGroups')" @click="showGroups(true)">Compare groups</button></div>
         <div class="runs">
-          <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId, b: r.id === compareId }">
+          <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId, b: r.id === compareId && !groupsOpen }">
             <button class="open" @click="open(r.id, r.task, r.active)">
               <span class="line"><span><b>{{ r.harness }}</b><template v-if="head"> · session {{ head.session.slice(0, 4) }}…</template><template v-if="sub"> · ↳ subagent {{ r.agentType ?? r.agent }}</template><template v-else-if="head"> · main</template> <span :class="['chip', reasonTone(r.reason ?? 'running')]">{{ r.reason ?? 'running' }}</span></span></span>
               <span class="line muted"><template v-if="head?.subagents">{{ head.subagents }} subagent{{ head.subagents === 1 ? '' : 's' }} · </template>{{ new Date(r.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }} · {{ r.turns ?? '-' }} turns · {{ r.toolCallCount ?? '-' }} tool calls</span>
               <span class="line muted">{{ shown(r.task, names).slice(0, 60) }}</span>
             </button>
-            <div v-if="(runId && !exampleOpen && r.id !== runId) || !r.agent || r.agent === 'main'" class="actions">
-              <button v-if="runId && !exampleOpen && r.id !== runId" :title="t('trace.compare')" :aria-pressed="compareId === r.id" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
+            <div v-if="(runId && !exampleOpen && r.id !== runId && !groupsOpen) || !r.agent || r.agent === 'main'" class="actions">
+              <button v-if="runId && !exampleOpen && r.id !== runId && !groupsOpen" :title="t('trace.compare')" :aria-pressed="compareId === r.id" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
               <template v-if="!r.agent || r.agent === 'main'"><button v-for="g in (['A', 'B'] as const)" :key="g" :class="{ on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :title="t(`runs.mark${g}`)" @click="mark(r.id, g)">{{ g }}</button></template>
             </div>
           </div>

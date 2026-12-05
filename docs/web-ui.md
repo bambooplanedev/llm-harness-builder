@@ -8,10 +8,15 @@ Running the package with no command does the same. The page has two tabs:
 
 - **Workbench** runs one harness on a folder and shows its trace. The current turn streams live:
   `<think>` and the answer appear as they are generated, with a rough `~N tok` counter. The trace
-  keeps one `llm_response` per turn; the live text is not saved. Names on the form carry hover hints, in English or
+  keeps one `llm_response` per turn; the live text is not saved. An open run's header names its harness, its model and
+  why it ended, with PASS or FAIL after Check or on an example; the bar under it shows the run's own context window,
+  **Load … into the form** puts its harness back in the form, and × or Esc closes a finished run. `⇄` on another
+  run's card in the Runs list sets each request of the open run against the same-numbered request of that run. A step
+  that needs your yes (bash under "ask before running bash", an MCP server, a prompt hook, `loop.untilBash`) waits in
+  the trace with **Allow** and **Deny**. ⌘↵ or Ctrl+↵ in Task runs, as Run does. Names on the form carry hover hints, in English or
   Ukrainian: **Settings**, at the right of the tabs, picks the page's language (the browser's by
   default). Names of fields stay English, as in the harness file and the CLI.
-  **Request preview**, under the form, shows the first request a run would send and what the form
+  **Request preview**, in the pane beside the form while no run is open, shows the first request a run would send and what the form
   changes in it against the harness as loaded or saved, before any run. The server builds it with
   the code a run uses and starts nothing for it. It only names what a run alone knows: the tools
   and instructions of MCP servers, the prompt hook's output, the folder's notes, and, until `↻`
@@ -41,9 +46,9 @@ larger, higher-contrast type, and model names, server addresses and paths under 
 /home, /var, /private replaced on display. The trace files are not changed. It is a convenience for showing a screen, **not a privacy guard**: text it does
 not recognise still shows, and an approval shows its command exactly as it will run.
 
-On a first open, with no runs yet, **Start here** in the Runs list walks through three steps: open a
-recorded PASS run and a FAIL one, open the example bench, then make a run of your own. **Examples**
-opens the recorded runs and bench that ship with the package: read-only, no model needed.
+On a first open, with no runs yet, **Start here**, above the request preview, walks through three steps: open a
+recorded PASS run and a FAIL one, open the example bench, then make a run of your own. **Example bench →** above
+the Runs list, and **Examples** on the Bench tab, open the bench that ships with the package: read-only, no model needed.
 
 - **Create demo project** makes a fresh copy of the demo task in a temp folder and points the
   workdir at it; after the run, **Check** runs `node --test` on the code the model wrote and shows

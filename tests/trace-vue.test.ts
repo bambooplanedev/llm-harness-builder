@@ -34,6 +34,7 @@ test('approvable=false (Bench/Diff replay) still renders the auto-approved text'
   const html = await render({ approvable: false })
   expect(html).toContain('auto-approved')
   expect(html).not.toContain('<button>Allow</button>')
+  expect(html).not.toContain('role="alert"') // nothing waits for anyone: a live bench would be announced on every poll
 })
 
 // Bench.vue and Diff.vue replay a trace and pass no :live at all. An absent object prop is `undefined`,
@@ -415,6 +416,16 @@ test('sources: an open inspector lists where each part of a readable request cam
 test('sources: closed inspectors show no block', async () => {
   const root = node('root'), app = createApp(Trace, { events: [reqEv(0, 1, cc)], task: 'x', approvable: false, bars: false }); apps.push(app); app.mount(root)
   expect(all(root).find(n => n.props.class === 'sources')).toBeUndefined()
+})
+
+test('sources: a row with a label under its kind reads `kind · label`', async () => {
+  const tools = { model: 'm1', messages: [
+    { role: 'user', content: 'go' },
+    { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'bash', arguments: '{"command":"ls"}' } }] },
+    { role: 'tool', tool_call_id: 'c1', content: 'out' },
+  ] }
+  const v = await opened([reqEv(0, 1, tools)])
+  expect(textOf(v.row('result of bash'))).toContain('history · result of bash')
 })
 
 test('sources: a row opens to its text; a long one is cut and counted', async () => {

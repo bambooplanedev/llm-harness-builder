@@ -178,7 +178,8 @@ test('the head and the files count are plural only when they should be', async (
 
 test('in example mode a run card has no empty actions strip; the workdir shows its last segment', async () => {
   const m = await mount({}, true)
-  const card = m.find(n => n.tag === 'button' && textOf(n).includes('aabbccdd'))!
+  const card = m.find(n => n.tag === 'button' && textOf(n).includes('aabbccdd'))!.parent!  // the strip is the run button's sibling
+  expect(String(card.props.class).split(' ')).toContain('card')
   expect(all(card).some(n => n.props.class === 'actions')).toBe(false)
   const where = all(card).find(n => n.tag === 'small')!
   expect(textOf(where)).toContain('wd')
@@ -224,6 +225,25 @@ test('every list row is a button: bench files and run cards, with the actions be
   const actions = card.children.find(n => n.props.class === 'actions')!
   expect(actions.children.map(textOf)).toContain('To Workbench')
   expect(all(run).includes(actions)).toBe(false)
+})
+
+test('the live run row is a button a keyboard reaches; group and trace headings are h3 under the h2, no h5', async () => {
+  const m = await mount({})
+  const inner = globalThis.fetch
+  const live = { id: 'live1', harness: 'tuned', round: 2, started: 0, events: [{ seq: 0, turn: 1, ts: 0, type: 'llm_request', payload: { messages: [] } }] }
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const r = await inner(url, init)
+    return url.includes('file=') ? new Response(JSON.stringify({ ...await r.json(), active: live })) : r
+  }) as typeof fetch
+  await m.open()
+  const row = m.find(n => String(n.props.class).split(' ').includes('live'))!
+  expect([row.tag, row.props.type]).toEqual(['button', 'button'])
+  expect(textOf(row)).toContain('tuned #2')
+  expect(all(m.root).some(n => n.tag === 'h5')).toBe(false)
+  const heads = all(m.root).filter(n => /^h\d$/.test(n.tag)).map(n => `${n.tag} ${textOf(n).trim()}`)
+  expect(heads).toEqual(['h2 Bench Examples', 'h3 tuned · runs', 'h2 bench · 1 harness × 1 run', 'h3 tuned #2 · live trace'])
+  await m.click('New bench')
+  expect(m.find(n => textOf(n).startsWith('Harnesses') && /^h\d$/.test(n.tag))!.tag).toBe('h3')
 })
 
 test('a run without a trace is not a button', async () => {

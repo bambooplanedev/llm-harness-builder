@@ -71,7 +71,7 @@ memory, skills) is labelled `harness` or `you`, not with a file name. Two things
   the next such header or to `</system-reminder>`. The label is the file name, or `.folder/name` when the file sits
   in a folder whose name starts with a dot.
 - **A harness you can't change:** find what a file contributes with the group comparison. Record a few runs
-  without the file (or with its old text) and mark them A, then a few with it and mark them B. "compare groups"
+  without the file (or with its old text) and mark them A, then a few with it and mark them B. "Compare groups"
   shows only the lines that every run of one side has and no run of the other, so the file's lines show up there,
   labelled with the chunk they sit in (for another harness usually `reminder` or `you`, not the file name). It
   compares whole lines: a one-word edit shows as the whole changed line, and a line the other side also has is

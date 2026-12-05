@@ -32,7 +32,7 @@ const { createApp } = createRenderer<N, N>({
 const saved = globalThis.fetch, savedConfirm = globalThis.confirm
 const apps: VueApp[] = []
 // Unmounted, so a poll App keeps while evolve runs never outlives its test.
-afterEach(() => { apps.splice(0).forEach(a => a.unmount()); globalThis.fetch = saved; globalThis.confirm = savedConfirm; lang.value = 'en'; setFilm(false) })
+afterEach(() => { apps.splice(0).forEach(a => a.unmount()); delete (globalThis as { document?: unknown }).document; globalThis.fetch = saved; globalThis.confirm = savedConfirm; lang.value = 'en'; setFilm(false) })
 const settle = async () => { for (let i = 0; i < 5; i++) { await new Promise(r => setTimeout(r, 0)); await nextTick() } }
 /** Mounts App against a fetch that answers by URL (a function answer gets the body and may return a Response); `infos` counts what the form asked of /api/model-info. */
 async function mount(answers: Record<string, unknown>) {
@@ -498,6 +498,25 @@ test('Load v1 into the form puts tuned.v1 in the form on the Workbench tab', asy
   expect(dialogOf(app.root)).toBeUndefined()
 })
 
+test('Load v1 over unsaved edits asks; a no keeps the Evolve tab and its review, a yes loads and goes to Workbench', async () => {
+  const app = await mount(evolved({}))
+  const b = all(app.root).find(n => n.props['aria-label'] === 'System prompt')!
+  b.value = 'MINE'; b.on.input?.forEach(f => f({ target: b })); await settle()
+  await openWindow(app)
+  let asked = 0, answer = false
+  globalThis.confirm = () => { asked++; return answer }
+  button(app.root, 'Use v1')!.props.onClick(); await settle()
+  button(app.root, 'Load v1 into the form')!.props.onClick(); await settle()
+  expect(asked).toBe(1)
+  expect(dialogOf(app.root)).toBeDefined()                          // still on Evolve
+  expect(button(app.root, 'Load v1 into the form')).toBeDefined()   // the review is still there
+  answer = true
+  button(app.root, 'Load v1 into the form')!.props.onClick(); await settle()
+  expect(asked).toBe(2)
+  expect(dialogOf(app.root)).toBeUndefined()
+  expect(nameBox(app.root).value).toBe('tuned.v1')
+})
+
 test('a change outside the allowed fields is flagged', async () => {
   const app = await mount(evolved({ backend: { kind: 'openai', baseUrl: 'http://evil/v1', model: 'fake-model', temperature: 0 } }))
   await openWindow(app)
@@ -724,23 +743,46 @@ test('A/B groups: only main runs can be marked; compare opens one stream per mar
   } finally { globalThis.EventSource = savedES }
 })
 
+test('while Groups is open no card offers ⇄ or shows the dashed B; closing Groups brings the compare back', async () => {
+  const runs = [{ id: 'r1', task: 'first task', active: false }, { id: 'r2', task: 'second task', active: false }, { id: 'r3', task: 'third task', active: false }]
+  const app = await mount({ '/api/harnesses': [], '/api/runs': runs, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    const card = (task: string) => all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes(task))!
+    const swaps = () => all(app.root).filter(n => n.tag === 'button' && n.props.title === COMPARE_HINT)
+    const dashed = () => all(app.root).filter(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && /\bb\b/.test(String(n.props.class)))
+    all(card('first task')).find(n => n.tag === 'button' && n.props.class === 'open')!.props.onClick(); await settle()
+    all(card('second task')).find(n => n.props.title === COMPARE_HINT)!.props.onClick(); await settle()
+    expect(dashed().map(textOf).join()).toContain('second task')
+    for (const [task, g] of [['second task', 'A'], ['third task', 'B']] as const) { all(card(task)).find(n => n.tag === 'button' && textOf(n) === g)!.props.onClick({ stopPropagation() {} }); await settle() }
+    button(app.root, 'Compare groups')!.props.onClick(); await settle()
+    expect(swaps()).toEqual([])
+    expect(dashed()).toEqual([])
+    all(app.root).find(n => n.tag === 'button' && n.props.title === 'close the comparison')!.props.onClick(); await settle()
+    expect(swaps()).toHaveLength(2)
+    expect(dashed().map(textOf).join()).toContain('second task')
+  } finally { es.restore() }
+})
+
 test('runs rail: cards are buttons with a date, mark the open run, filter, and the A/B bar shows the counts', async () => {
   const run = (id: string, started: number, task: string, extra: object = {}) => ({ id, harness: 'hh', task, workdir: '', started, active: false, reason: 'final', ...extra })
   const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [run('r1', Date.UTC(2026, 0, 5, 12), 'first task'), run('r2', Date.UTC(2026, 0, 6, 12), 'second task')] })
-  globalThis.EventSource = class { static CLOSED = 2; set onmessage(_: unknown) {} set onerror(_: unknown) {} addEventListener() {} close() {} } as unknown as typeof EventSource
-  const cards = () => all(app.root).filter(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)))
-  expect(cards()).toHaveLength(2)
-  for (const c of cards()) expect(c.children.filter(n => n.tag === 'button').map(n => n.props.class)).toContain('open')
-  expect(textOf(cards()[0])).toContain(new Date(Date.UTC(2026, 0, 5, 12)).toLocaleString('en', { dateStyle: 'short', timeStyle: 'short' }))
-  expect(cards().some(c => /\bon\b/.test(String(c.props.class)))).toBe(false)
-  expect(textOf(app.root)).not.toContain('A: ')
-  all(cards()[0]).find(n => n.tag === 'button' && n.props.class === 'open')!.props.onClick(); await settle()
-  expect(cards().filter(c => /\bon\b/.test(String(c.props.class))).map(c => textOf(c).includes('first task'))).toEqual([true])
-  const box = all(app.root).find(n => n.tag === 'input' && n.props.type === 'search' && n.props['aria-label'] === 'Filter runs')!
-  box.value = 'SECOND'; box.on.input?.forEach(f => f({ target: box })); await settle()
-  expect(cards().map(c => textOf(c))).toHaveLength(1); expect(textOf(cards()[0])).toContain('second task')
-  all(cards()[0]).find(n => n.tag === 'button' && textOf(n) === 'A')!.props.onClick({ stopPropagation() {} }); await settle()
-  expect(textOf(app.root)).toContain('A: 1 · B: 0')
+  const es = streamsOf()
+  try {
+    const cards = () => all(app.root).filter(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)))
+    expect(cards()).toHaveLength(2)
+    for (const c of cards()) expect(c.children.filter(n => n.tag === 'button').map(n => n.props.class)).toContain('open')
+    expect(textOf(cards()[0])).toContain(new Date(Date.UTC(2026, 0, 5, 12)).toLocaleString('en', { dateStyle: 'short', timeStyle: 'short' }))
+    expect(cards().some(c => /\bon\b/.test(String(c.props.class)))).toBe(false)
+    expect(textOf(app.root)).not.toContain('A: ')
+    all(cards()[0]).find(n => n.tag === 'button' && n.props.class === 'open')!.props.onClick(); await settle()
+    expect(cards().filter(c => /\bon\b/.test(String(c.props.class))).map(c => textOf(c).includes('first task'))).toEqual([true])
+    const box = all(app.root).find(n => n.tag === 'input' && n.props.type === 'search' && n.props['aria-label'] === 'Filter runs')!
+    box.value = 'SECOND'; box.on.input?.forEach(f => f({ target: box })); await settle()
+    expect(cards().map(c => textOf(c))).toHaveLength(1); expect(textOf(cards()[0])).toContain('second task')
+    all(cards()[0]).find(n => n.tag === 'button' && textOf(n) === 'A')!.props.onClick({ stopPropagation() {} }); await settle()
+    expect(textOf(app.root)).toContain('A: 1 · B: 0')
+  } finally { es.restore() }
 })
 
 test('runs rail: in film mode the filter matches the masked task, not the hidden name', async () => {
@@ -1024,6 +1066,16 @@ test('one shell: a product name h1, a lede under Start here, a model label, a re
   expect(all_.some(n => String(n.props.class ?? '').split(' ').includes('warn') && textOf(n).startsWith('cannot list models'))).toBe(true)
 })
 
+test('Start here is an h2 under the page h1, not an h5; the Workdir label names its box', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
+  const all_ = all(app.root)
+  expect(all_.some(n => n.tag === 'h5')).toBe(false)
+  expect(all_.find(n => textOf(n) === en['start.title'] && /^h\d$/.test(n.tag))!.tag).toBe('h2')
+  const label = all_.find(n => n.tag === 'label' && textOf(n) === 'Workdir')!
+  expect(label.props.for).toBeTruthy()
+  expect(all_.find(n => n.tag === 'input' && n.props.id === label.props.for)!.props.placeholder).toBe('/path/to/project')
+})
+
 test('folder picker rows are buttons; the empty line is not', async () => {
   const dirs = (path: string, parent: string | null, names: string[]) => ({ path, parent, dirs: names.map(n => ({ name: n, path: `${path}/${n}` })) })
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/dirs?path=': dirs('/w', '/', ['a', 'b']) })
@@ -1126,6 +1178,50 @@ test('loading over unsaved edits asks first; a clean form, or only a picked mode
   expect(asked).toBe(2)
 })
 
+// To Workbench from a bench run card. Bench reads `document` (visibility, title), which this renderer has none of:
+// a stub, removed by afterEach once the app (and the Bench a failed test leaves open) is unmounted.
+const benchDate = '2026-09-13T10:00:00.000Z'
+const benchAnswers = (config: ReturnType<typeof harness>) => {
+  const files = [{ file: 'b1.json', date: benchDate, model: ['bench-model'], complete: true }]
+  const result = { version: 1, date: benchDate, task: 't', n: 1, timeoutS: 60, complete: true, harnesses: [{ name: config.name, config, pass: 1, reasons: { final: 1 },
+    median: { turns: 1, toolCalls: 1, ms: 1 }, runs: [{ round: 1, verdict: 'PASS', reason: 'final', turns: 1, toolCalls: 1, parseErrors: 0, ms: 1, workdir: '/tmp/bench-wd', trace: 'aabbccdd' }] }] }
+  return { '/api/bench?': { files }, '/api/bench?file=b1.json': { files, result, analysis: {} } }
+}
+async function viaBench(root: N) {
+  (globalThis as { document?: unknown }).document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
+  button(root, 'Bench')!.props.onClick(); await settle()
+  all(root).find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes('b1.json'))!.props.onClick(); await settle()
+  button(root, 'To Workbench')!.props.onClick(); await settle()
+}
+
+test('To Workbench on a fresh page replaces the form without asking: the model the page picked by itself is not an edit', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': ['qwen3:8b'], ...benchAnswers(harness({ name: 'bench-h' })) })
+  expect(all(app.root).find(n => n.props['aria-label'] === 'Model id')!.value).toBe('qwen3:8b') // picked by the page
+  let asked = 0
+  globalThis.confirm = () => { asked++; return false }
+  await viaBench(app.root)
+  expect(asked).toBe(0)
+  expect(nameBox(app.root).value).toBe('bench-h')
+  expect(all(app.root).find(n => n.props.placeholder === '/path/to/project')!.value).toBe('/tmp/bench-wd')
+})
+
+test('To Workbench over a real edit asks; a no leaves the form, the workdir and the tab as they were', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': ['qwen3:8b'], ...benchAnswers(harness({ name: 'bench-h', systemPrompt: 'BENCH' })) })
+  const prompt = () => all(app.root).find(n => n.props['aria-label'] === 'System prompt')!
+  const b = prompt(); b.value = 'MINE'; b.on.input?.forEach(f => f({ target: b })); await settle()
+  const wd = all(app.root).find(n => n.props.placeholder === '/path/to/project')!
+  wd.value = '/tmp/mine'; wd.on.input?.forEach(f => f({ target: wd })); await settle()
+  let asked = 0
+  globalThis.confirm = () => { asked++; return false }
+  await viaBench(app.root)
+  expect(asked).toBe(1)
+  expect(button(app.root, 'To Workbench')).toBeDefined() // still on the Bench tab
+  workbench(app.root).props.onClick(); await settle()
+  expect(prompt().value).toBe('MINE')
+  expect(nameBox(app.root).value).not.toBe('bench-h')
+  expect(all(app.root).find(n => n.props.placeholder === '/path/to/project')!.value).toBe('/tmp/mine')
+})
+
 test('the load select goes back to "— load —" after every pick', async () => {
   const app = await mount({ ...base, '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': harness({ name: 'k' }) })
   const sel = all(app.root).find(n => n.tag === 'select')!
@@ -1148,6 +1244,30 @@ test('a value a knob cannot take is said, the box goes back to the kept value, a
   expect(alert()).toBeDefined()
   await put('max_tokens', { value: '' })
   expect(alert()).toBeUndefined()
+})
+
+test('a value an Advanced knob cannot take is said at the end of Advanced, a top knob\'s above it; a load or a preset clears the message', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'c' }], '/api/harnesses/c': harness({ backend: { kind: 'ollama', baseUrl: 'http://localhost:11434', model: 'm', temperature: 0.2 } }) })
+  await app.load('c')
+  const up = (n: N): N[] => n.parent ? [n.parent, ...up(n.parent)] : []
+  const has = (n: N, c: string) => String(n.props.class ?? '').split(' ').includes(c)
+  const box = (label: string) => { const l = all(app.root).find(n => n.tag === 'label' && textOf(n) === label)!; return l.parent!.children[l.parent!.children.indexOf(l) + 1] }
+  /** A target that answers closest() as the box in the page would: by its real ancestors. */
+  const put = async (label: string, value: string) => { const b = box(label); b.props.onChange({ target: { value, closest: (s: string) => up(b).find(p => has(p, s.slice(1))) ?? null } }); await settle() }
+  const alerts = () => all(app.root).filter(n => n.props.role === 'alert' && textOf(n) !== '')
+  const inAdv = (n: N) => up(n).some(p => has(p, 'adv'))
+  await put('read_file max bytes', '-5')
+  expect(alerts().map(textOf)).toEqual(['readMaxBytes: "-5" is not a valid value; kept empty'])
+  expect(inAdv(alerts()[0])).toBe(true)
+  await put('temp', 'hot')                 // still one message, at the top knob's own place
+  expect(alerts().map(textOf)).toEqual(['temp: "hot" is not a valid value; kept 0.2'])
+  expect(inAdv(alerts()[0])).toBe(false)
+  await app.load('c')
+  expect(alerts()).toEqual([])
+  await put('read_file max bytes', '-5')
+  expect(alerts()).toHaveLength(1)
+  button(app.root, 'minimal')!.props.onClick(); await settle()
+  expect(alerts()).toEqual([])
 })
 
 test('F1: mode options say what each mode is; a missing lhb-tasks.json says how; Open Workbench opens Advanced', async () => {

@@ -36,6 +36,8 @@ dialog::backdrop { background: rgb(0 0 0 / .4); }
 .col.rail { border-left: 1px solid var(--line); }
 /* .label: a heading with buttons in it. A <label> hands any click on it to its first button, so a click on the name would apply a preset. */
 label, .label { display: block; margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+label.section, .label.section { font-size: 13px; color: var(--text); margin-top: 20px; }
+.adv { margin-left: 4px; padding-left: 12px; border-left: 2px solid var(--line); }
 input[type=text], input[type=number], input[type=search], select, textarea {
   width: 100%; box-sizing: border-box; min-height: 34px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px;
   background: var(--surface); color: var(--text); font: 13px var(--mono);
@@ -88,6 +90,9 @@ label[title], .label[title], .label > span[title], th[title], summary[title] { t
 .ev.parse_error::before, .ev.approval::before, .ev.error::before, .ev.err::before { left: 8px; }
 .ev.error, .ev.err { background: var(--err-bg); color: var(--err); border-radius: 6px; padding-right: 8px; }
 .ev.approval.live { cursor: pointer; }
+/* Bench's live run row is a button that keeps the look of the trace line it was: full width, no button frame or hover. */
+button.ev.live { display: block; width: 100%; min-height: 0; border: 0; text-align: left; }
+button.ev.live:hover:not(:disabled) { background: var(--warn-bg); }
 .ev small { font-size: 12px; }
 .turn { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); }
 .turn summary { cursor: pointer; color: var(--muted); font: 12px var(--mono); padding: 4px 0; }
@@ -105,7 +110,7 @@ label[title], .label[title], .label > span[title], th[title], summary[title] { t
 .runs .card.on { border-color: var(--accent); background: var(--accent-bg); }
 .runs button.open { display: block; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 4px; white-space: normal; overflow-wrap: anywhere; min-height: 0; }
 .runs .open > :not(.split) { display: block; }
-button.open:focus-visible, button.turnrow:focus-visible, button.dir:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.open:focus-visible, button.turnrow:focus-visible, button.dir:focus-visible, button.live:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .runs .split { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
 .runs .split > :last-child { margin-left: auto; color: var(--muted); white-space: nowrap; }
 .runs .split.one { flex-wrap: nowrap; }
@@ -151,11 +156,11 @@ table.bench td .chip + .chip { margin-left: 4px; }
 .chip { display: inline-block; padding: 1px 7px; border-radius: 4px; font: 500 12px var(--mono); white-space: nowrap; background: var(--sunk); color: var(--text); }
 .chip.ok { background: var(--ok-bg); color: var(--ok); } .chip.err { background: var(--err-bg); color: var(--err); } .chip.warn { background: var(--warn-bg); color: var(--warn); }
 .chip.solid.ok { background: var(--ok); color: var(--bg); } .chip.solid.err { background: var(--err); color: var(--bg); }
-h5.group { margin: 16px 0 4px; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.group { margin: 16px 0 4px; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .runs div.on { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
 /* A bench run card: where it ran, then its buttons in a strip of their own below a line. */
 .runs small.where { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
-.runs .actions { display: flex; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.bench .runs .actions { gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 /* Side B of an open comparison: the same accent, dashed. */
 .runs div.b { border: 1px dashed var(--accent); }
 .runs .card.notrace { cursor: default; } .runs .card.notrace:hover { border-color: var(--line); }
@@ -190,6 +195,7 @@ h5.group { margin: 16px 0 4px; font: 600 11px var(--sans); letter-spacing: .06em
 .analysis { color: var(--muted); font: 12px var(--mono); margin: 0 0 8px; }
 .groups .row button { margin-left: auto; }
 .groups .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.groups .cols h2 { font-size: .83em; margin: 1.67em 0; } /* the h5 it was: the level follows the page's h1, the look stays */
 .groups .grun { border-top: 1px solid var(--line); padding: 6px 0; }
 .groups .chips { display: flex; flex-wrap: wrap; gap: 6px; } .groups .chip { white-space: normal; overflow-wrap: anywhere; }
 .groups .grun pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font: 12px var(--mono); }
@@ -237,10 +243,15 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .reqdiff .rd-del { color: var(--err); }
 .reqdiff .rd-neutral { color: var(--muted); }
 .sources { margin: 6px 0; font: 12px/1.5 var(--mono, monospace); }
-.sources .src-row { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 1px 0; font: inherit; color: inherit; cursor: pointer; }
+.sources .src-row { display: block; width: 100%; min-height: 0; text-align: left; background: none; border: 0; padding: 1px 0; font: inherit; color: inherit; cursor: pointer; }
 .sources .src-row:disabled { cursor: default; }
 .preview { margin: 8px 0; }
-.preview pre { max-height: 320px; overflow: auto; margin: 6px 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.preview pre { max-height: 320px; overflow: auto; margin: 6px 0; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; font: 12px var(--mono); }
 .run-head > :last-child { margin-left: auto; }
+/* Run, Abort and what the run waits for stay in view while the trace scrolls under them: edge to edge over the stage's
+ * 20px padding, on the stage's own background. The 8px it had as margin is padding now, so a stuck row is not cut at
+ * its buttons; the -8px below gives the next block's margin back, so the gaps at rest are what they were. */
+/* top: -16px is .col's padding-top: a sticky box is inset by its scroller's padding, so 0 would leave a 16px gap above it. */
+.run-row { position: sticky; top: -16px; z-index: 1; margin: 0 -20px -8px; padding: 8px 20px; background: var(--bg); }
 .turn-head { margin: 12px 0 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font: 12px var(--mono); }

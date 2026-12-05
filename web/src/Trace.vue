@@ -163,7 +163,7 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
       </div>
       <div v-else-if="e.type === 'parse_error'" class="ev parse_error">parse error: {{ e.message }}<span v-if="e.droppedChars"> · {{ tn('trace.dropped', e.droppedChars) }}</span></div>
       <div v-else-if="e.type === 'tool_call'" class="ev tool_call">{{ e.call.name }} {{ pretty(e.call.args) }}</div>
-      <div v-else-if="e.type === 'approval_required' && !answered.has(e.call.callId)" class="ev approval" role="alert">
+      <div v-else-if="e.type === 'approval_required' && !answered.has(e.call.callId)" class="ev approval" :role="props.approvable !== false ? 'alert' : undefined">
         <template v-if="props.approvable !== false">
           <T v-if="mcpApprovalServer(e.call.name)" k="trace.askMcp"><template #name><code>{{ mcpApprovalServer(e.call.name) }}</code></template><template #cmd><code>{{ command(e.seq) }}</code></template></T>
           <T v-else-if="e.call.name === PROMPT_HOOK" k="trace.askHook"><template #cmd><code>{{ command(e.seq) }}</code></template></T>
