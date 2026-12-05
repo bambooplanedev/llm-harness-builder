@@ -459,6 +459,8 @@ export async function startServer(opts: ServerOpts) {
         const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
         const file = path.join(opts.staticDir, path.normalize(rel))
         if (!file.startsWith(path.join(opts.staticDir, path.sep))) return json(res, 403, { error: 'forbidden' })
+        // no other site may frame the page: a click there would land on Run or Start here
+        res.setHeader('x-frame-options', 'DENY'); res.setHeader('content-security-policy', "frame-ancestors 'none'")
         try { const data = await readFile(file); res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream' }); return res.end(data) }
         catch { const index = await readFile(path.join(opts.staticDir, 'index.html')); res.writeHead(200, { 'content-type': 'text/html' }); return res.end(index) }
       }

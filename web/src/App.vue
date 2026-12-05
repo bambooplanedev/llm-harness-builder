@@ -8,6 +8,7 @@ import { stable } from '../../src/core/diff'
 import { showableText } from '../../src/core/events'
 import { NEW_HARNESS, outbound } from './advanced'
 import { readDraft, writeDraft, clearDraft } from './draft'
+import { readUrlState, patchUrl } from './urlState'
 import ConfigForm from './ConfigForm.vue'
 import ContextBar from './ContextBar.vue'
 import Trace from './Trace.vue'
@@ -22,7 +23,14 @@ import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, ki
 
 /** Read before any ref and any watch: the restored form is the first value, so restoring asks the server nothing more. */
 const draft = readDraft()
-const tab = ref<'workbench' | 'bench' | 'evolve' | 'proxy'>('workbench')
+/** The query at load: the tab is taken as it is; the run only once the server lists it (onMounted). */
+const fromUrl = readUrlState(globalThis.location?.search ?? '')
+{ // a malformed value is never used, and leaves the address bar before Bench reads it
+  const q = new URLSearchParams(globalThis.location?.search ?? ''), bad = (['tab', 'run', 'bench', 'trace'] as const).filter(k => q.has(k) && !fromUrl[k])
+  if (bad.length) patchUrl(Object.fromEntries(bad.map(k => [k, undefined])))
+}
+const tab = ref<'workbench' | 'bench' | 'evolve' | 'proxy'>(fromUrl.tab ?? 'workbench')
+watch(tab, v => patchUrl({ tab: v }))
 /** The Bench tab shows the recorded bench shipped with the package instead of ./runs: read-only, no model. */
 const benchExample = ref(false)
 const openExamples = () => { benchExample.value = true; tab.value = 'bench' }
@@ -249,13 +257,15 @@ const endText = computed(() => {
 /** Task and the bar's Edit next run: focus that sat on a control the page takes away goes to the one that takes its place. */
 const taskRef = shallowRef<HTMLElement | null>(null), editRef = shallowRef<HTMLElement | null>(null)
 const focusOn = (el: typeof taskRef) => void nextTick(() => el.value?.focus())
-/** The composer comes back in the run's place: focus goes into Task. */
+/** The composer comes back in the run's place: focus goes into Task. An example run was never in the URL. */
 function close() {
+  if (!exampleOpen.value) patchUrl({ run: undefined })
   compareWith(''); unsub?.(); unsub = null; runId.value = ''; events.value = []; exampleOpen.value = false; exampleVerdict.value = ''; exampleHead.value = undefined
   focusOn(taskRef)
 }
 function editNext() { composing.value = true; formFolded.value = false; focusOn(taskRef) }
 function open(id: string, runTaskText: string, active = false, example = false) {
+  if (!example) patchUrl({ run: id })
   compareWith(''); showGroups(false); exampleOpen.value = example; exampleVerdict.value = ''; exampleHead.value = undefined; unsub?.(); events.value = []; live.value = {}; verdict.value = ''; runId.value = id; runTask.value = runTaskText; openActive.value = active; composing.value = false; browse.value = null
   unsub = api.events(id,
     e => { events.value.push(e); if (e.type === 'done') refreshLists(); else if (e.type !== 'error') live.value = {} }, // keep partial text visible after an abort
@@ -351,6 +361,8 @@ onMounted(async () => {
   void pollEvolve()
   // a restored name is kept only if the server lists it as it is; failing to ask is not listing it
   try { await refreshLists() } finally { if (!harnessNames.value.includes(loaded.value)) loaded.value = '' }
+  // the URL's run opens as the server lists it; an unlisted one leaves the URL, and nothing is asked for it
+  if (fromUrl.run && !runId.value) { const r = runs.value.find(r => r.id === fromUrl.run); if (r) open(r.id, r.task, r.active); else patchUrl({ run: undefined }) }
   if (listsModelsByItself(config.value.backend)) await refreshModels()
 })
 // Three sources, not one getter returning an array: a new array never equals the last, so a family button, which swaps the

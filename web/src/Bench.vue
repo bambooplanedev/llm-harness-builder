@@ -6,7 +6,8 @@ import Trace from './Trace.vue'
 import { t, tn, T, lang } from './i18n'
 import Diff from './Diff.vue'
 import type { DiffSide } from '../../src/core/diff'
-import { shown, namesIn } from './film'
+import { shown, namesIn, film } from './film'
+import { readUrlState, patchUrl, type UrlState } from './urlState'
 import { showable } from '../../src/core/events'
 import { KEY_ENV } from '../../src/core/config'
 import { reasonTone, nearBottom, endCause, kindLabel } from './runInfo'
@@ -80,6 +81,9 @@ let stopped = false
 let paused = false
 /** Set by the tick's own catch; only the tick clears its own failure, never an SSE error it did not cause. */
 let fetchFailed = false
+/** The URL's bench and run, read once: the bench opens once the list has it, then the run once that bench's runs do.
+ *  An unlisted one leaves the URL, and nothing is asked for it. The example neither reads nor writes the URL. */
+let want: UrlState = props.example ? {} : readUrlState(globalThis.location?.search ?? '')
 
 const runs = computed(() => result.value?.harnesses.flatMap(h => h.runs) ?? [])
 /** A is the open run: its row in the JSON carries the verdict, its harness carries the config. */
@@ -256,6 +260,13 @@ async function tick() {
         else if (r.active) events.value = r.active.events
       }
     }
+    if (want.bench && !file.value) {
+      if (r.files.some(f => f.file === want.bench)) { openFile(want.bench); want = { trace: want.trace } }
+      else { want = {}; patchUrl({ bench: undefined, trace: undefined }) }
+    } else if (want.trace && file.value) {
+      if (runs.value.some(x => x.trace === want.trace)) pin(want.trace); else patchUrl({ trace: undefined })
+      want = {}
+    }
     if (fetchFailed) { fetchFailed = false; error.value = '' }
   } catch (e) {
     if (my === gen) { fetchFailed = true; error.value = (e as Error).message }
@@ -273,6 +284,8 @@ const pickerOpen = ref(true)
 /** Its summary takes the focus of whatever opened a bench: a card the pick folds away, a Start or an Open that goes. */
 const pickerRef = shallowRef<HTMLElement | null>(null)
 function openFile(f: string) {
+  // in film mode no file name goes to the URL: it can name a model
+  if (!props.example) patchUrl({ bench: film.value ? undefined : f })
   closeDiff(); drop(); pickerOpen.value = false
   file.value = f; sel.value = 'live'; result.value = null; analysis.value = {}; active.value = null; events.value = []
   unsub?.(); unsub = null
@@ -281,6 +294,7 @@ function openFile(f: string) {
 }
 
 watch(sel, s => {
+  if (!props.example) patchUrl({ trace: s === 'live' ? undefined : s.id })
   closeDiff()
   unsub?.(); unsub = null
   error.value = ''
@@ -332,12 +346,12 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <T k="bench.empty"><template #cmd><code>llm-harness-builder bench</code></template><template #examples><button class="link" @click="emit('example', true)">Examples</button></template></T><br>
         <T k="bench.emptyRuns"><template #runs><code>runs/*.json</code></template><template #out><code>--out</code></template></T>
       </div>
-      <details v-if="files.length" class="bench-picker" :open="pickerOpen" @toggle="pickerOpen = ($event.target as HTMLDetailsElement).open"><summary ref="pickerRef">{{ file ? `Change bench · ${file}` : tn('bench.pickSummary', files.length) }}</summary>
+      <details v-if="files.length" class="bench-picker" :open="pickerOpen" @toggle="pickerOpen = ($event.target as HTMLDetailsElement).open"><summary ref="pickerRef">{{ file ? `Change bench · ${shown(file, names)}` : tn('bench.pickSummary', files.length) }}</summary>
       <input type="search" v-model="fileFilter" aria-label="Filter benches" placeholder="file, model">
       <div class="runs">
         <div v-for="f in shownFiles" :key="f.file" :class="{ card: 1, on: f.file === file }">
           <button class="open" @click="openFile(f.file)">
-            <b>{{ f.file }}</b>
+            <b>{{ shown(f.file, names) }}</b>
             <span class="line split one muted"><span :title="shown(f.model.join(', '), names)">{{ shown(f.model.join(', '), names) || '?' }}</span><span><span v-if="!f.complete" class="chip">{{ t(own === f.file ? 'bench.state.running' : f.stopped ? 'bench.state.stopped' : 'bench.state.incomplete') }}</span> {{ new Date(f.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></span>
             <span class="line">{{ cardLine(f) }}</span>
           </button>
