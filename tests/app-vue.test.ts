@@ -2492,6 +2492,24 @@ test('Pick a model in Workbench lands on Workbench with the model field focused'
   expect(focused?.props['aria-label']).toBe('Model id')
 })
 
+test('Pick a model in Workbench unfolds the form a run had folded, and focuses the model field', async () => {
+  const noModel = { ...llama, backend: { ...llama.backend, model: '' } }
+  for (const models of [[], ['m1', 'm2']]) {
+    const app = await mount({ '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': noModel, '/api/runs': firstRun(), '/api/models': models, '/api/bench?': { files: [] } })
+    const es = streamsOf()
+    try {
+      await app.load('k')
+      ;(globalThis as { document?: unknown }).document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
+      await openFirst(app)
+      expect(hasClass(all(app.root).find(n => hasClass(n, 'layout'))!, 'folded')).toBe(true)
+      if (models.length) { const b = all(app.root).find(n => n.props['aria-label'] === 'Model id')!; b.value = ''; b.on.change?.forEach(f => f({ target: b })); b.on.input?.forEach(f => f({ target: b })); await settle() } // the page picked the first one
+      await press(app.root, 'Bench'); await press(app.root, 'New bench'); await press(app.root, 'Pick a model in Workbench')
+      expect(hasClass(all(app.root).find(n => hasClass(n, 'layout'))!, 'folded')).toBe(false)
+      expect(focused?.tag).toBe(models.length ? 'select' : 'input')
+    } finally { es.restore(); apps.splice(0).forEach(a => a.unmount()); focused = null }
+  }
+})
+
 const openRun1 = async () => {
   const runs = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }]
   const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': runs, '/api/models': [] })

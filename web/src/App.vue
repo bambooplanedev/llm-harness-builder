@@ -320,7 +320,7 @@ const check = () => { verdict.value = ''; api.demoCheck(workdir.value, outbound(
  *  the run's was a temp folder, gone after the run. A copy: the form never writes into the bench's result. */
 const formRef = ref<InstanceType<typeof ConfigForm> | null>(null)
 /** New bench has no model to run on: the Workbench opens with its model field focused. */
-async function toModel() { tab.value = 'workbench'; await nextTick(); formRef.value?.focusModel() }
+async function toModel() { tab.value = 'workbench'; formFolded.value = false; await nextTick(); formRef.value?.focusModel() }
 function toWorkbench(c: HarnessConfig, from: string) {
   if (!discard()) return
   const was = config.value.backend
@@ -352,7 +352,7 @@ onUnmounted(() => globalThis.removeEventListener?.('beforeunload', guard))
 const evolve = ref<EvolveStatus>({})
 let evolveAsk = 0, evolveTimer: ReturnType<typeof setTimeout> | undefined, gone = false
 /** The Notes switch is under Advanced; the form reads the key once, when the Workbench opens. */
-function openAdvanced() { try { localStorage.setItem('lhb.advanced', '1') } catch { /* not kept */ } tab.value = 'workbench' }
+function openAdvanced() { try { localStorage.setItem('lhb.advanced', '1') } catch { /* not kept */ } tab.value = 'workbench'; formFolded.value = false }
 /** On mount, on the window's ask, then every 2 s while one runs. An evolve that just ended may have written a vN: the
  *  harness list is read again, and the status once more, since the report's tail can still be arriving.
  *  `evolveAsk` drops an answer a later ask overtook, so two chains never run at once. */
