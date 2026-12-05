@@ -11,7 +11,7 @@ import type { HarnessEvent } from '../src/core/events'
 import { t, tn, lang, type Key } from '../web/src/i18n'
 import { uk } from '../web/src/uk'
 import { FIELD_LABEL } from '../src/core/evolve-labels'
-import { mmss, taskLabel, autoApproves } from '../src/core/bench'
+import { mmss, taskLabel, autoApproves, wilson } from '../src/core/bench'
 import { KIND_LABEL } from '../web/src/runInfo'
 import { readFileSync } from 'node:fs'
 
@@ -240,20 +240,20 @@ const names = (m: Awaited<ReturnType<typeof mount>>) => heads(m).map(n => textOf
 
 test('the bench table shows the deciding columns first; the wide ones come with More columns', async () => {
   const m = await mounted(duo())
-  expect(names(m)).not.toContain('turns/ok')
+  expect(names(m)).not.toContain('turns per PASS')
   expect(names(m)[4]).toBe('how runs ended')
   await m.click('More columns')
   // the columns with a number in them are there, by name; $/ok has none in this bench
-  for (const w of ['turns/ok', 'tok/ok', 'model s/ok', 'p PASS', 'p turns', 'p tok']) expect(names(m), w).toContain(w)
-  for (const w of ['$/ok', 'tools', 'out lines', 'p calls']) expect(names(m), w).not.toContain(w)
+  for (const w of ['turns per PASS', 'tokens per PASS', 'model time per PASS', 'p · PASS', 'p · turns', 'p · tokens']) expect(names(m), w).toContain(w)
+  for (const w of ['cost per PASS', 'tool calls', 'output lines', 'p · calls']) expect(names(m), w).not.toContain(w)
   const title = (w: string) => heads(m).find(n => textOf(n) === w)!.props.title
-  expect(title('turns/ok')).toBe(t('h.wide'))
-  expect(title('p turns')).toBe(t('h.p'))
+  expect(title('turns per PASS')).toBe(t('h.wide'))
+  expect(title('p · turns')).toBe(t('h.p'))
   // the caption stays; the state is aria-pressed
   expect(m.button('More columns')!.props['aria-pressed']).toBe(true)
   expect(m.button('Fewer columns')).toBeUndefined()
   await m.click('More columns')
-  expect(names(m)).not.toContain('turns/ok')
+  expect(names(m)).not.toContain('turns per PASS')
 })
 
 /** Harnesses on one model, each with this many PASS of 5 runs. */
@@ -289,15 +289,15 @@ test('the rate cell prints its interval', async () => {
 test('More columns leaves out an all-"-" column and adds the plain table\'s columns', async () => {
   const m = await mounted(duo({ editMiss: 2 }))
   await m.click('More columns')
-  expect(names(m)).toContain('editMiss')
-  expect(names(m)).not.toContain('$/ok')
-  expect(names(m)).not.toContain('guard')
+  expect(names(m)).toContain('edit misses')
+  expect(names(m)).not.toContain('cost per PASS')
+  expect(names(m)).not.toContain('guard blocks')
   const cell = (hi: number) => all(all(table(m)).filter(n => n.tag === 'tr')[1 + hi]).filter(n => n.tag === 'td').map(textOf)
-  expect(cell(0)[names(m).indexOf('editMiss')]).toBe('4')
+  expect(cell(0)[names(m).indexOf('edit misses')]).toBe('4')
   // costs: $/ok has a number again; med $ stays out, the default table has med cost
   const c = await mounted(duo({ costUsd: 0.01 }))
   await c.click('More columns')
-  expect(names(c)).toContain('$/ok')
+  expect(names(c)).toContain('cost per PASS')
   expect(names(c)).not.toContain('med $')
   expect(names(c).filter(n => n === 'med cost')).toHaveLength(1)
 })
@@ -318,7 +318,11 @@ test('What the columns mean lists every visible header with its hint, keyboard-r
   for (const more of [false, true]) {
     if (more) await m.click('More columns')
     const dts = all(meaning()).filter(n => n.tag === 'dt').map(textOf)
-    expect(dts).toEqual(names(m))
+    // one entry per hint: the wide heads together, the p heads together
+    const wide = ['turns per PASS', 'tokens per PASS', 'model time per PASS'], p = ['p · PASS', 'p · turns', 'p · time', 'p · tokens']
+    const shown = names(m).filter(n => !(more && (wide.includes(n) || p.includes(n))))
+    expect(dts.filter(d => !shown.includes(d))).toEqual(more ? [wide.join(', '), p.join(', ')] : [])
+    expect(dts.filter(d => shown.includes(d))).toEqual(shown)
     expect(all(meaning()).filter(n => n.tag === 'dd').every(d => textOf(d).length > 0)).toBe(true)
   }
   expect(textOf(meaning())).toContain(t('bench.wilsonNote'))
@@ -328,7 +332,7 @@ test('What the columns mean lists every visible header with its hint, keyboard-r
 
 test('the read-runs hint goes once a run or a Diff is open', async () => {
   const m = await mounted(duo())
-  expect(textOf(m.root)).toContain(t('bench.readRuns'))
+  expect(textOf(m.root)).toContain(`${t('bench.readRuns')} ${t('bench.readRunsCompare')}`)
   m.find(n => n.props.class === 'open' && textOf(n).includes('tr12'))!.props.onClick(); await settle()
   expect(textOf(m.root)).not.toContain(t('bench.readRuns'))
 })
@@ -341,6 +345,36 @@ test('the plain table keeps its grid in a pre and its notes in wrapping text', a
   expect(textOf(notes)).toContain('95% CI = Wilson interval')
   expect(textOf(notes)).toContain('p = two-sided permutation test')
   expect(textOf(pre)).not.toContain('95% CI =')
+  expect(m.find(n => n.tag === 'summary' && textOf(n) === 'CLI output (copy as text)')).toBeTruthy()
+})
+
+test('More columns heads are words, none with a slash or camelCase, not uppercase', async () => {
+  const m = await mounted(duo({ costUsd: 0.01, editMiss: 1, guardBlocks: 1, toolChars: 5, toolErrors: 1, outputLines: 3, reasoningTokens: 4 }))
+  const before = names(m).length
+  await m.click('More columns')
+  const added = heads(m).slice(before)
+  expect(added.length).toBeGreaterThan(8)
+  for (const h of added) {
+    expect(textOf(h), textOf(h)).not.toMatch(/[/]|[a-z][A-Z]/)
+    expect(h.props.class).toContain('more')
+  }
+  expect(readFileSync('web/src/style.css', 'utf8')).toMatch(/th\.more \{ text-transform: none/)
+})
+
+test('a 1-run bench gives no ⇄ clause', async () => {
+  const one = duo(); one.harnesses[0].runs.pop(); one.harnesses[1].runs = []
+  const m = await mounted(one)
+  expect(textOf(m.root)).toContain(t('bench.readRuns'))
+  expect(textOf(m.root)).not.toContain(t('bench.readRunsCompare'))
+})
+
+test('each non-base row has base ticks at the base\'s interval, as left %', async () => {
+  const m = await mounted(fives(5, 4, 0))
+  const rows = all(table(m)).filter(n => n.tag === 'tr').slice(1)
+  const ticks = (tr: typeof rows[0]) => all(tr).filter(n => n.tag === 'i' && ['base-lo', 'base-hi'].includes(String(n.props.class))).map(n => [n.props.class, n.props.style])
+  expect(ticks(rows[0])).toEqual([])
+  const [lo, hi] = wilson(5, 5)!
+  for (const r of [rows[1], rows[2]]) expect(ticks(r)).toEqual([['base-lo', { left: `${(lo * 100).toFixed(1)}%` }], ['base-hi', { left: `${(hi * 100).toFixed(1)}%` }]])
 })
 
 test('no bench open: one sentence on what Bench answers, the newest bench as the primary button, the example as a second', async () => {

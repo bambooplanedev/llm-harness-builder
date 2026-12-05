@@ -222,8 +222,12 @@ const moreCols = computed(() => {
   const cols = [...WIDE_HEAD.map((head, i) => ({ head, hint: t('h.wide'), cells: w.map(c => c[i]) })),
     ...P_HEAD.map((head, i) => ({ head, hint: t('h.p'), cells: pMemo.map(c => c[i]) })),
     ...x.head.flatMap((head, i) => head === 'med $' ? [] : [{ head, hint: t(EXTRA_HINT[head]), cells: x.rows.map(r => r[i]) }])]
-  return cols.filter(c => c.cells.some(v => v !== '-'))
+  return cols.filter(c => c.cells.some(v => v !== '-')).map(c => ({ ...c, label: COL_LABEL[c.head] ?? c.head }))
 })
+/** The code heads of More columns in words (web only: the CLI prints the code heads). */
+const COL_LABEL: Record<string, string> = { 'turns/ok': 'turns per PASS', 'tok/ok': 'tokens per PASS', 'model s/ok': 'model time per PASS', '$/ok': 'cost per PASS',
+  tools: 'tool calls', 'out lines': 'output lines', 'reason tok': 'reasoning tokens', 'p PASS': 'p · PASS', 'p turns': 'p · turns', 'p s': 'p · time', 'p tok': 'p · tokens',
+  'p calls': 'p · calls', 'p lines': 'p · lines', 'p reason': 'p · reasoning', toolChars: 'tool text chars', 'med errs': 'med tool errors', guard: 'guard blocks', editMiss: 'edit misses' }
 const EXTRA_HINT: Record<string, 'h.toolChars' | 'h.medErrs' | 'h.guardBlocks' | 'h.editMiss' | 'h.tests'> = { toolChars: 'h.toolChars', 'med errs': 'h.medErrs', guard: 'h.guardBlocks', editMiss: 'h.editMiss', tests: 'h.tests' }
 // The default table's PASS p, redone on the same key as pMemo: one test per harness, not seven.
 let passKey = '', passMemo: string[] = []
@@ -260,9 +264,21 @@ const heads = computed(() => [
   ...vs.value.some(Boolean) ? [{ head: 'vs base', cls: '', hint: t('h.vsBase') }] : [],
   { head: 'how runs ended', cls: '', hint: t('h.reasons') }, { head: 'med turns', cls: 'n', hint: t('h.medTurns') }, { head: 'med time', cls: 'n', hint: t('h.medTime') },
   ...hasCost.value ? [{ head: 'med cost', cls: 'n', hint: t('h.medCost') }] : [], ...hasPeak.value ? [{ head: 'peak tok', cls: 'n', hint: t('h.peak') }] : [],
-  ...more.value ? moreCols.value.map(c => ({ head: c.head, cls: 'n', hint: c.hint })) : []])
+  ...more.value ? moreCols.value.map(c => ({ head: c.label, cls: 'n more', hint: c.hint })) : []])
 /** A row's name: with --models the same harness name stands on several models, so the model is part of it (and of every key). */
 const labels = computed(() => result.value ? rowNames(result.value.harnesses) : [])
+/** Per row, the base harness's interval (null on the base itself and on a row without a base). */
+const baseIv = computed(() => (result.value?.harnesses ?? []).map((h, i) => {
+  const b = vs.value[i] && vs.value[i]!.k !== 'bench.vs.base' ? result.value!.harnesses.find(o => o.config.backend?.model === h.config.backend?.model) : undefined
+  return b && wilson(b.pass, b.runs.length)
+}))
+/** "What the columns mean": one entry per hint, the heads sharing it joined. */
+const legend = computed(() => {
+  const by = new Map<string, string[]>()
+  for (const c of heads.value) by.set(c.hint, [...by.get(c.hint) ?? [], c.head])
+  return [...by].map(([hint, hs]) => ({ head: hs.join(', '), hint }))
+})
+const tracedRuns = computed(() => runs.value.filter(r => r.trace).length)
 const medCost = (h: BenchHarness) => { const c = h.runs.flatMap(r => r.costUsd ?? []); return c.length ? `$${Number(median(c).toPrecision(3))}` : '-' }
 
 /**
@@ -486,6 +502,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                 <td class="n"><span :class="['chip', h.runs.length && h.pass === 0 ? 'err' : h.runs.length && h.pass === h.runs.length ? 'ok' : '']">{{ h.pass }} / {{ h.runs.length }}</span></td>
                 <td :title="h.runs.length ? undefined : 'no runs yet'">
                   <template v-if="h.runs.length"><div class="ci"><div class="axis"></div>
+                    <template v-if="baseIv[hi]"><i class="base-lo" :style="{ left: pct(baseIv[hi]![0]) }"></i><i class="base-hi" :style="{ left: pct(baseIv[hi]![1]) }"></i></template>
                     <div class="range" :style="{ left: pct(ci(h.pass, h.runs.length)[0]), width: pct(ci(h.pass, h.runs.length)[1] - ci(h.pass, h.runs.length)[0]) }"></div>
                     <i class="tick"></i><i class="tick mid"></i><i class="tick end"></i>
                     <div class="pt" :style="{ left: pct(h.pass / h.runs.length) }"></div></div>
@@ -503,12 +520,12 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
             </tbody>
           </table>
         </div>
-        <p v-if="runs.length && !sideA && !diff" class="hint">{{ t('bench.readRuns') }}</p>
+        <p v-if="runs.length && !sideA && !diff" class="hint">{{ [t('bench.readRuns'), ...tracedRuns > 1 ? [t('bench.readRunsCompare')] : []].join(' ') }}</p>
         <details v-if="runs.length" class="inspector"><summary class="hint">What the columns mean</summary>
-          <dl class="columns-mean"><template v-for="c in heads" :key="c.head"><dt>{{ c.head }}</dt><dd>{{ c.hint }}</dd></template></dl>
+          <dl class="columns-mean"><template v-for="c in legend" :key="c.head"><dt>{{ c.head }}</dt><dd>{{ c.hint }}</dd></template></dl>
           <p class="hint">{{ t('bench.wilsonNote') }}</p>
         </details>
-        <details v-if="runs.length" class="inspector"><summary class="hint">Plain table (every column)</summary><pre>{{ plainTable.grid }}</pre><div class="plain-notes">{{ plainTable.notes }}</div></details>
+        <details v-if="runs.length" class="inspector"><summary class="hint">CLI output (copy as text)</summary><pre>{{ shown(plainTable.grid, names) }}</pre><div class="plain-notes">{{ plainTable.notes }}</div></details>
       </template>
       <!-- an open run is headed before its events come, and when they never do: its harness can still go to Workbench -->
       <h3 v-if="sideA && !sideB" ref="headRef" class="run-head" tabindex="-1">

@@ -168,6 +168,7 @@ table.bench th { text-align: left; font: 600 11px var(--sans); letter-spacing: .
 table.bench td { padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
 table.bench tr:last-child td { border-bottom: 0; }
 table.bench .n { text-align: right; }
+table.bench th.more { text-transform: none; }
 table.bench td:first-child, table.bench th:first-child { position: sticky; left: 0; background: var(--surface); }
 table.bench tr.on td, table.bench tr.on td:first-child { background: var(--accent-bg); }
 table.bench tr.b td { outline: 1px dashed var(--accent); outline-offset: -1px }
@@ -177,6 +178,7 @@ table.bench td.reasons { white-space: normal; } table.bench td.reasons .chip { m
 .ci { position: relative; width: 140px; height: 14px; }
 .ci .axis { position: absolute; left: 0; right: 0; top: 7px; height: 1px; background: var(--muted); }
 .ci .range { position: absolute; top: 3px; height: 8px; border-radius: 4px; background: var(--ci); }
+.ci .base-lo, .ci .base-hi { position: absolute; top: 3px; width: 1px; height: 8px; background: var(--muted); }
 .ci .tick { position: absolute; left: 0; top: 4px; width: 1px; height: 6px; background: var(--muted); }
 .ci .tick.mid { left: 50%; } .ci .tick.end { left: auto; right: 0; }
 .ci .pt { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 5px; background: var(--text); }
