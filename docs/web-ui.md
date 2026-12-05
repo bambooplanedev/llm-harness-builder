@@ -34,17 +34,17 @@ Running the package with no command does the same. The page has two tabs:
     the button then reads **Show form**. The Run row stays in view while no run is open or a run can
     be aborted; otherwise the run's header does. **Save as** asks before it overwrites a harness of
     the same name, ignoring case.
-  - **Keeping your work.** The browser keeps the form as a draft for this tab, on disk, until the tab is
+  - **Keeping your work.** The browser keeps the form, with the Workdir and Task text, as a draft for this tab, on disk, until the tab is
     closed; a reload brings it back with a notice and **Discard**, which asks first. Keys, MCP tokens,
     MCP env and headers are never kept in a draft: enter them again before you save. While the form
     differs from the harness as loaded or saved, **unsaved changes** shows beside the Harness picker and
     closing the page asks first; after a save, **Saved harnesses/<name>.json** shows until your next edit.
     **Save as**, or ⌘S / Ctrl+S, writes `harnesses/<name>.json`. It asks before replacing a file in three
     cases: a name you did not load, ignoring case; the loaded name when the file changed on disk since you
-    loaded it; and the loaded name when that cannot be checked. It never says Saved when the write failed.
+    loaded it; and the loaded name when that cannot be checked. ⌘S does nothing while a save is running, on a held key, or while the MCP servers box holds invalid JSON. It never says Saved when the write failed.
   - **The address.** The tab, the open run, the open bench and a pinned trace live in the page's query
-    (`?tab=bench`, `run`, `bench`, `trace`), so a reload or a link comes back to them. Each is used only
-    when the server's own list has it, and a malformed value is removed from the address at load. The
+    (`?tab=bench`, `run`, `bench`, `trace`), so a reload or a link comes back to them. `run`, `bench` and `trace` are used only
+    when the server's own list has them, and `tab` only when it names one of the four tabs; a malformed value is removed from the address at load. The
     example run and example bench are never in the address, and `bench` is not written in film mode.
     Pages are sent with `x-frame-options: DENY`, so they cannot be framed.
 - **Bench** shows a `bench` run, whether it is still going in another terminal or finished long ago:
