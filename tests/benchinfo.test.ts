@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { benchState, vsBase, cardCells, apart, nApart, nSays, runsToTell } from '../web/src/benchInfo'
+import { benchState, vsBase, analysisWords, apart, nApart, nSays, runsToTell } from '../web/src/benchInfo'
 import { pPass, wilson, type BenchHarness } from '../src/core/bench'
+import { lang, t, tn } from '../web/src/i18n'
+import { uk } from '../web/src/uk'
 import { analysisCells, EDIT_KINDS, type TraceAnalysis } from '../src/core/analyze'
 
 const r = { complete: false, timeoutS: 60 }
@@ -93,20 +95,20 @@ describe('what n can tell apart', () => {
   })
 })
 
-describe('cardCells', () => {
+describe('analysisWords', () => {
   const none = { stub: '—', ate: '—', edit: '—', loop: '—', reread: '—' }
-  it('every cell —: nothing to say', () => expect(cardCells(none)).toBe(''))
+  it('every cell —: nothing to say', () => expect(analysisWords(none)).toBe(''))
   it('each cell in the trace summary\'s words, joined with ·', () => {
-    expect(cardCells({ stub: 't3', ate: 'read_file src/a.js', edit: 't4', loop: 'src/a.js ×3 (zero 2, notRead 1)', reread: 't6 src/a.js +1' }))
-      .toBe('first stub t3 (ate: read_file src/a.js) · first edit t4 · loop on src/a.js ×3 (old text not found ×2, file not read first ×1) · reread t6 src/a.js +1')
+    expect(analysisWords({ stub: 't3', ate: 'read_file src/a.js', edit: 't4', loop: 'src/a.js ×3 (zero 2, notRead 1)', reread: 't6 src/a.js +1' }))
+      .toBe('turn 3: first tool result stubbed (read_file src/a.js) · turn 4: first edit · loop on src/a.js: 3 edits (old text not found ×2, file not read first ×1) · turn 6: reread src/a.js +1')
   })
   it('only the cells that say something', () => {
-    expect(cardCells({ ...none, edit: 't4' })).toBe('first edit t4')
-    expect(cardCells({ ...none, stub: 't2', ate: '120 chars, unmatched', reread: 't5 a.js' })).toBe('first stub t2 (ate: 120 chars, unmatched) · reread t5 a.js')
+    expect(analysisWords({ ...none, edit: 't4' })).toBe('turn 4: first edit')
+    expect(analysisWords({ ...none, stub: 't2', ate: '120 chars, unmatched', reread: 't5 a.js' })).toBe('turn 2: first tool result stubbed (120 chars, unmatched) · turn 5: reread a.js')
   })
   it('? reads stubs unknown', () => {
-    expect(cardCells({ ...none, stub: '?' })).toBe('stubs unknown')
-    expect(cardCells({ ...none, stub: '?', edit: 't1' })).toBe('stubs unknown · first edit t1')
+    expect(analysisWords({ ...none, stub: '?' })).toBe('stubs unknown (no recorded request)')
+    expect(analysisWords({ ...none, stub: '?', edit: 't1' })).toBe('stubs unknown (no recorded request) · turn 1: first edit')
   })
   it('every kind code loop() emits is spelled out; a path with its own parentheses keeps them', () => {
     expect(EDIT_KINDS).toHaveLength(5)
@@ -115,8 +117,24 @@ describe('cardCells', () => {
     const c = analysisCells(a('src/a.js'))
     expect(c.loop).toBe('src/a.js ×15 (zero 5, many 4, notRead 3, other 2, identical 1)')
     const words = '(old text not found ×5, old text found more than once ×4, file not read first ×3, other error ×2, old and new identical ×1)'
-    expect(cardCells(c)).toBe(`loop on src/a.js ×15 ${words}`)
-    for (const k of EDIT_KINDS) expect(cardCells(c)).not.toMatch(new RegExp(`\\b${k} \\d`))
-    expect(cardCells(analysisCells(a('b (zero 2).js')))).toBe(`loop on b (zero 2).js ×15 ${words}`)
+    expect(analysisWords(c)).toBe(`loop on src/a.js: 15 edits ${words}`)
+    for (const k of EDIT_KINDS) expect(analysisWords(c)).not.toMatch(new RegExp(`\\b${k} \\d`))
+    expect(analysisWords(analysisCells(a('b (zero 2).js')))).toBe(`loop on b (zero 2).js: 15 edits ${words}`)
+  })
+  it('full says what did not happen and the unanswered seconds; a card does not', () => {
+    expect(analysisWords(none, { full: true })).toBe('no stub · no edit · no loop')
+    expect(analysisWords(none, { full: true, unanswered: 1710 })).toBe('no stub · no edit · no loop · last request unanswered for 1710 s')
+    expect(analysisWords(none, { unanswered: 5 })).toBe('last request unanswered for 5 s')
+  })
+  it('a loop code "constructor" stays as written; an unreadable loop cell is shown, escaped', () => {
+    expect(analysisWords({ ...none, loop: 'a.js ×2 (constructor 2, __proto__ 1)' })).toBe('loop on a.js: 2 edits (constructor 2, __proto__ 1)')
+    expect(analysisWords({ ...none, loop: 'odd\u202e' })).toBe('odd\\u202e')
+  })
+  it('under uk the words are Ukrainian, with the right plural of edits', () => {
+    lang.value = 'uk'
+    try {
+      expect(analysisWords({ ...none, edit: 't4', loop: 'a.js ×5 (zero 5)' }, { full: true })).toBe(`${uk['an.noStub']} · ${t('an.edit', { turn: 4 })} · ${tn('an.loop', 5, { path: 'a.js', kinds: `${uk['an.kind.zero']} ×5` })}`)
+      expect(analysisWords({ ...none, loop: 'a.js ×1 (zero 1)' })).toBe(uk['an.loop.one'].replace('{path}', 'a.js').replace('{n}', '1').replace('{kinds}', `${uk['an.kind.zero']} ×1`))
+    } finally { lang.value = 'en' }
   })
 })

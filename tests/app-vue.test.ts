@@ -2004,6 +2004,9 @@ test('under uk, a model-list error reads in Ukrainian', async () => {
   const warn = all(app.root).find(n => hasClass(n, 'warn') && textOf(n).startsWith(uk['app.modelsError'].split('{')[0]))!
   expect(warn).toBeTruthy()
   expect(textOf(warn)).not.toContain('cannot list models')
+  const code = all(warn).find(n => n.tag === 'code')!
+  expect(textOf(code)).toBeTruthy()
+  expect(textOf(warn)).toBe(uk['app.modelsError'].replace('{message}', textOf(code)))
 })
 
 test('an info error clears on the next good answer; a models-list error stays', async () => {

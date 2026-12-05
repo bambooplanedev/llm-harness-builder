@@ -11,7 +11,7 @@ import { readUrlState, patchUrl, type UrlState } from './urlState'
 import { showable } from '../../src/core/events'
 import { KEY_ENV } from '../../src/core/config'
 import { reasonTone, nearBottom, endCause, kindLabel, outcome } from './runInfo'
-import { benchState, vsBase, cardCells, nSays } from './benchInfo'
+import { benchState, vsBase, analysisWords, nSays } from './benchInfo'
 
 /** `toWorkbench`: the open run's harness and the bench file it came from; never the run's workdir, a temp folder gone after the run. */
 const emit = defineEmits<{ toWorkbench: [config: HarnessConfig, from: string]; example: [on: boolean]; toModel: [] }>()
@@ -42,7 +42,7 @@ const TITLE = 'llm-harness-builder'
 const killedHint = (msg: string, id: string) => (killed.value = { id, text: t('bench.killed', { msg, id }) }).text
 /** The killed run's id and the error text it came with; the `mv -n` command shows only while that text is the error. Cleared with it. */
 const killed = ref<{ id: string; text: string }>()
-const copy = () => void globalThis.navigator?.clipboard?.writeText(killedCmd.value)
+const copy = () => void globalThis.navigator?.clipboard?.writeText(killedCmd.value).catch(() => {})
 const SAFE_ID = (id: string) => /^[\w.-]{1,64}$/.test(id) && !id.startsWith('-') && !id.includes('..')
 const killedCmd = computed(() => {
   const k = killed.value
@@ -244,8 +244,8 @@ const shownFiles = computed(() => {
   const q = fileFilter.value.toLowerCase()
   return files.value.filter(f => !q || `${f.file} ${shown(f.model.join(', '), names.value)}`.toLowerCase().includes(q))
 })
-/** Each run card's analysis line by trace id, showable: its paths are the model's. The id is the bench JSON's: only an own key of `analysis` is a run's, never `constructor`. */
-const analysisLine = computed(() => new Map(runs.value.flatMap(r => r.trace && Object.hasOwn(analysis.value, r.trace) ? [[r.trace, showable(cardCells(analysis.value[r.trace]))] as const] : [])))
+/** Each run card's analysis line by trace id, in words (its paths are the model's and come out showable). The id is the bench JSON's: only an own key of `analysis` is a run's, never `constructor`. */
+const analysisLine = computed(() => new Map(runs.value.flatMap(r => r.trace && Object.hasOwn(analysis.value, r.trace) ? [[r.trace, analysisWords(analysis.value[r.trace])] as const] : [])))
 /** A file card's line: its task, then each harness's PASS count ("tuned 5/5, guard-only 0/5, +3"); under --models each name with its model,
  *  sent whole so film mode masks all of it. The server made them showable. */
 const cardLine = (f: BenchFile) => {

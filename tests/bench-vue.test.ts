@@ -1103,7 +1103,7 @@ test('a run card is named short and described by its details', async () => {
   }) as typeof fetch
   await m.open()
   const analysis = (trace: string) => all(runCard(m, trace)).find(n => classes(n).includes('analysis'))
-  expect(textOf(analysis('tr12')!)).toBe('first edit t4')
+  expect(textOf(analysis('tr12')!)).toBe('turn 4: first edit')
   expect(analysis('tr12')!.props.title).toBe(t('h.analysis'))
   expect(analysis('tr14')).toBeUndefined()
 })
@@ -1259,7 +1259,32 @@ test('a card\'s analysis line shows a path the model chose with its control char
   }) as typeof fetch
   await m.open()
   const line = textOf(all(runCard(m, 'tr12')).find(n => classes(n).includes('analysis'))!)
-  expect(line).toBe('loop on src/\\u202ea.js ×3 (old text not found ×3)')
+  expect(line).toBe('loop on src/\\u202ea.js: 3 edits (old text not found ×3)')
+})
+
+test('under uk a card line reads Ukrainian', async () => {
+  lang.value = 'uk'
+  try {
+    const m = await mounted(duo())
+    const inner = globalThis.fetch
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      const r = await inner(url, init)
+      return url.includes('file=') ? new Response(JSON.stringify({ ...await r.json(), analysis: { tr12: { stub: '—', ate: '—', edit: 't4', loop: 'a.js ×3 (zero 3)', reread: '—' } } })) : r
+    }) as typeof fetch
+    await m.open()
+    expect(textOf(all(runCard(m, 'tr12')).find(n => classes(n).includes('analysis'))!))
+      .toBe(`${uk['an.edit'].replace('{turn}', '4')} · ${tn('an.loop', 3, { path: 'a.js', kinds: `${uk['an.kind.zero']} ×3` })}`)
+  } finally { lang.value = 'en' }
+})
+
+test('film mode: the run button has no workdir title, and the file name after Open latest bench is masked', async () => {
+  setFilm(true)
+  const m = await mount({}, false, [{ ...files[0], file: 'secret-model-b1.json' }])
+  const open = all(m.root).find(n => n.tag === 'button' && textOf(n) === 'Open latest bench')!
+  expect(textOf(open.parent!)).toContain('model-b1.json')
+  expect(textOf(open.parent!)).not.toContain('secret-model')
+  await m.open()
+  expect(m.find(n => n.tag === 'button' && textOf(n).includes('aabbccdd'))!.props.title).toBeUndefined()
 })
 
 test('film mode: the Diff sides mask a model a row name carries; the Diff root is a named region', async () => {

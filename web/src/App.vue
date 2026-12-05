@@ -17,7 +17,7 @@ import Evolve from './Evolve.vue'
 import Proxy from './Proxy.vue'
 import Groups from './Groups.vue'
 import Preview from './Preview.vue'
-import { t, T, lang, LANGS, langName, setLang } from './i18n'
+import { t, T, lang, LANGS, langName, setLang, type Key } from './i18n'
 import { shown, namesIn } from './film'
 import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel, outcome } from './runInfo'
 
@@ -78,7 +78,7 @@ const fromBenchText = computed(() => {
     typeof b?.apiKeyEnv === 'string' && KEY_ENV.test(b.apiKeyEnv) && t('app.fromBenchKey', { env: b.apiKeyEnv })].filter(Boolean).join(' '), names.value)
 })
 const harnessNames = ref<string[]>([])
-const models = ref<string[]>([]); const modelsError = ref('')
+const models = ref<string[]>([]); const modelsError = ref<'' | { k: Key; message: string }>('')
 /** What the server says the picked model takes; undefined is unknown, and nothing is locked. */
 const modelInfo = ref<ServerInfo>()
 const workdir = ref(draft?.workdir ?? ''); const task = ref(draft?.task ?? DEMO_TASK)
@@ -153,10 +153,10 @@ async function refreshModels() {
       if (!baseConfig.value.backend.model) baseConfig.value.backend.model = b.model
     }
   }
-  catch (e) { models.value = []; modelsError.value = t('app.modelsError', { message: (e as Error).message }) }
+  catch (e) { models.value = []; modelsError.value = { k: 'app.modelsError', message: (e as Error).message } }
   if (b.model === picked) await refreshInfo() // a model picked from the list above is asked for by the model watch
 }
-const infoError = ref('')
+const infoError = ref<'' | { k: Key; message: string }>('')
 let infoAsk = 0
 /** Also drops an answer still on its way: it is about the backend or model before this change. */
 function forgetInfo() { infoAsk++; modelInfo.value = undefined; infoError.value = '' }
@@ -170,7 +170,7 @@ async function refreshInfo() {
     const info = await api.modelInfo(b.kind, b.baseUrl, b.model, b.apiKeyEnv)
     if (ask !== infoAsk) return // the backend or the model changed meanwhile: a later ask owns the answer
     modelInfo.value = info
-  } catch (e) { if (ask === infoAsk) infoError.value = t('app.infoError', { message: (e as Error).message }) }
+  } catch (e) { if (ask === infoAsk) infoError.value = { k: 'app.infoError', message: (e as Error).message } }
 }
 /** A structural knob the model does not take: the run would be refused, so the form says it before Run. */
 const refusal = computed(() => {
