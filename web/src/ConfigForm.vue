@@ -3,14 +3,17 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import type { HarnessConfig, ServerInfo } from './api'
 import { PRESETS, FAMILIES, applyFamily, DEFAULT_PROMPTED_TEMPLATE, DEFAULT_PARSE_ERROR_HINT } from '../../src/core/prompts'
 import { TOOL_NAMES, REASONING_EFFORTS, keyNote, type ReasoningEffort } from '../../src/core/config'
-import { t, type Key } from './i18n'
+import { t, T, type Key } from './i18n'
 import { advancedSet } from './advanced'
 import { KIND_LABEL } from './runInfo'
 
 const config = defineModel<HarnessConfig>({ required: true })
+const modelPick = ref<HTMLElement | null>(null), modelBox = ref<HTMLElement | null>(null)
 /** `saved`: the name the last Save as wrote, '' since a load; `saving`: a Save as is on its way. */
-const props = withDefaults(defineProps<{ models: string[]; modelsError: string; harnessNames: string[]; modelInfo?: ServerInfo; loaded?: string; dirty?: boolean; saved?: string; saving?: boolean }>(), { loaded: '', dirty: false, saved: '', saving: false })
+const props = withDefaults(defineProps<{ models: string[]; modelsError: '' | { k: Key; message: string }; harnessNames: string[]; modelInfo?: ServerInfo; loaded?: string; dirty?: boolean; saved?: string; saving?: boolean }>(), { loaded: '', dirty: false, saved: '', saving: false })
 const emit = defineEmits<{ refreshModels: []; load: [name: string]; saveAs: [name: string] }>()
+/** Focus goes to the model: the list when the server gave one, else the box to type an id in. */
+defineExpose({ focusModel: () => (props.models.length ? modelPick : modelBox).value?.focus() })
 /** The select is a menu, not a state: its value snaps back to '' (the first option names what is loaded), so the same pick fires again. */
 const loadPicked = (el: HTMLSelectElement) => { const name = el.value; el.value = ''; emit('load', name) }
 
@@ -186,11 +189,11 @@ onUnmounted(() => globalThis.removeEventListener?.('keydown', onKey))
     <div v-if="keyLine() && !models.length" class="hint film-hide">{{ t('form.refreshKey') }}</div>
     <label class="section" for="model-pick" :title="t('h.model')">Model</label>
     <div class="row film-hide">
-      <select id="model-pick" :title="t('h.model')" v-model="config.backend.model"><option v-for="m in models" :key="m" :value="m">{{ m }}</option></select>
-      <input type="text" aria-label="Model id" v-model.lazy="config.backend.model" placeholder="or type a model id">
+      <select id="model-pick" ref="modelPick" :title="t('h.model')" v-model="config.backend.model"><option v-for="m in models" :key="m" :value="m">{{ m }}</option></select>
+      <input type="text" ref="modelBox" aria-label="Model id" v-model.lazy="config.backend.model" placeholder="or type a model id">
       <button aria-label="Refresh model list" title="Refresh model list" @click="emit('refreshModels')">↻</button>
     </div>
-    <div v-if="modelsError" class="warn film-hide">{{ modelsError }}</div>
+    <div v-if="modelsError" class="warn film-hide"><T :k="modelsError.k"><template #message><code>{{ modelsError.message }}</code></template></T></div>
     <div class="row">
       <label for="f-temp" :title="t('h.temp')">temp</label><input id="f-temp" :title="t('h.temp')" type="text" inputmode="decimal" :value="config.backend.temperature" :disabled="off('temperature')" @change="setTemp($event.target as HTMLInputElement)">
       <label for="f-numCtx" :title="t('h.numCtx')">num_ctx</label><input id="f-numCtx" :title="t('h.numCtx')" type="number" v-model.number="config.backend.numCtx" :disabled="config.backend.kind !== 'ollama'">

@@ -188,6 +188,14 @@ test('the Vite dev proxy keeps the browser\'s Host, or serve would refuse every 
   expect(viteConfig.server?.proxy?.['/api']).toMatchObject({ target: 'http://127.0.0.1:7331', changeOrigin: false })
 })
 
+test('GET /api/harnesses lists by name: tuned before tuned-hermes', async () => {
+  const dir = await tmp('lhb-hs-')
+  for (const n of ['tuned-hermes', 'tuned', 'bare']) await writeFile(join(dir, `${n}.json`), JSON.stringify(config({ name: n })))
+  const s = await startServer({ port: 0, runsDir, harnessesDir: dir, backendFactory: () => fake([]) })
+  try { expect((await (await fetch(`http://127.0.0.1:${s.port}/api/harnesses`)).json()).map((h: { name: string }) => h.name)).toEqual(['bare', 'tuned', 'tuned-hermes']) }
+  finally { await s.close() }
+})
+
 test('harnesses and models', async () => {
   await writeFile(join(harnessesDir, 'x.json'), JSON.stringify(config({ name: 'x' })))
   expect(await (await fetch(`${base}/api/harnesses`)).json()).toEqual([{ name: 'x' }])
@@ -726,6 +734,37 @@ test('POST /api/bench/again starts bench from the JSON\'s own harnesses and answ
     expect((await postJson(`${u}/api/bench/again`, { file: 'notbench.json' })).status).toBe(404)
     // a server that was not given a way to start one has no such route
     expect((await postJson(`${base}/api/bench/again`, { file: 'b1.json' })).status).toBe(404)
+  } finally { await s.close() }
+})
+
+test('bench/again takes n from the page, inside the consent: its text and hash say it, a yes to another n starts nothing, a bad n is refused', async () => {
+  const { spawn } = await import('node:child_process')
+  const got: string[][] = []
+  const s = await startServer({ port: 0, runsDir: benchDir, harnessesDir, backendFactory: () => fake([]), cli: ([, ...args]) => {
+    got.push(args)
+    return spawn(process.execPath, ['-e', `require('fs').writeFileSync(${JSON.stringify(args.find(a => a.startsWith('--out='))!.slice(6))}, '{}')`], { stdio: 'ignore' })
+  } })
+  const u = `http://127.0.0.1:${s.port}/api/bench/again`
+  try {
+    const ask = async (n?: unknown, accept?: string) => postJson(u, { file: 'b1.json', ...n === undefined ? {} : { n }, ...accept ? { accept } : {} })
+    // without n the file's n (2) is used
+    const plain = (await (await ask()).json()).consent
+    expect(plain.text).toContain('1 harnesses × 2 runs = 2 runs')
+    const ten = (await (await ask(10)).json()).consent
+    expect(ten.text).toContain('1 harnesses × 10 runs = 10 runs')
+    expect(ten.hash).not.toBe(plain.hash)
+    // a yes given to n=5 does not start n=10: a new question
+    const five = (await (await ask(5)).json()).consent
+    const stale = await ask(10, five.hash)
+    expect(stale.status).toBe(409)
+    expect((await stale.json()).consent.hash).toBe(ten.hash)
+    expect(got).toEqual([])
+    for (const bad of [0, 51, 2.5, '5', null]) {
+      const r = await ask(bad)
+      expect([bad, r.status, await r.json()]).toEqual([bad, 400, { errors: ['n must be an integer from 1 to 50'] }])
+    }
+    expect((await ask(10, ten.hash)).status).toBe(201)
+    expect(got[0].slice(1, 4)).toEqual(['--task=slug', '--n=10', '--timeout=60'])
   } finally { await s.close() }
 })
 

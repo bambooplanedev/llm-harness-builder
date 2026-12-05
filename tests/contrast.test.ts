@@ -51,3 +51,7 @@ test('a stubbed mark on an error line meets 4.5:1 in both themes', () => {
   expect(contrast(tok(light, 'stub'), tok(light, 'err-bg'))).toBeGreaterThanOrEqual(4.5)
   expect(contrast(tok(dark, 'stub'), tok(dark, 'err-bg'))).toBeGreaterThanOrEqual(4.5)
 })
+
+test('--muted meets 3:1 on surface and accent-bg in both themes', () => {
+  for (const th of [light, dark]) for (const bg of ['surface', 'accent-bg']) expect(contrast(tok(th, 'muted'), tok(th, bg))).toBeGreaterThanOrEqual(3)
+})

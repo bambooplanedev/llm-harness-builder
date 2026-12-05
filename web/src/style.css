@@ -71,7 +71,7 @@ button.primary:disabled { background: var(--surface); border-color: var(--line);
 .cfg .row:has(> label + input, > label + select) > label { margin: 0; font: 13px/1.3 var(--sans); color: var(--text); }
 .cfg .row:has(> label + input, > label + select) > input, .cfg .row:has(> label + input, > label + select) > select { width: 100%; }
 /* A checkbox with its words: one label, the whole line clicks. */
-label.check { display: flex; gap: 6px; align-items: center; font: 400 13px var(--sans); color: var(--text); margin: 4px 0; }
+label.check { display: flex; gap: 6px; align-items: center; font: 400 13px var(--sans); color: var(--text); margin: 4px 0; white-space: nowrap; }
 /* A name with a hover hint says so: dotted underline, the help cursor. */
 label[title], .label[title], .label > span[title], th[title], summary[title] { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; cursor: help; }
 .label button { min-height: 24px; padding: 0 8px; font-size: 12px; font-weight: 500; }
@@ -105,8 +105,10 @@ button.ev.live:hover:not(:disabled) { background: var(--accent-bg); }
 .ev small { font-size: 12px; }
 .turn { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); }
 .turn summary { cursor: pointer; color: var(--muted); font: 12px var(--mono); padding: 4px 0; }
-.bar { height: 10px; background: var(--sunk); border-radius: 5px; overflow: hidden; margin: 4px 0; }
-.bar > div { height: 100%; background: var(--accent); }
+.bar { height: 4px; background: var(--sunk); border-radius: 2px; overflow: hidden; margin: 4px 0; }
+.bar > div { height: 100%; background: var(--faint); }
+.bar.near > div { background: var(--warn); }
+.bar.over > div { background: var(--err); }
 /* ContextBar: the line under its bar. */
 .bar + small { font-size: 12px; }
 .bar + small .warn { font-size: 13px; }
@@ -144,12 +146,15 @@ pre { font-family: var(--mono); }
 pre.consent, .evolve pre.consent { max-height: none; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; }
 details.inspector pre { max-height: 300px; overflow: auto; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; line-height: 1.5; }
 .hint { font-size: 12px; color: var(--muted); margin: 8px 0; }
-.bench-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
+.bench-head h2 { margin: 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
 .bench-head .muted { font: 12px var(--mono); }
+.bench-head .muted.task { font: 14px var(--sans); }
 /* The line breaks between its · segments, never inside one: a date or an address stays whole. */
 .bench-head .meta > span { white-space: nowrap; }
 /* but the models: a long --models list wraps between its names, and the pane never scrolls sideways. */
 .bench-head .meta > span.models { white-space: normal; overflow-wrap: anywhere; }
+.bench-head .again { display: flex; align-items: center; gap: 8px; }
+.bench-head .again input { width: 5em; }
 .bench-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .new-bench { padding: 4px 14px 12px; }
 .new-bench > h2.head { margin: 10px 0 0; }
@@ -164,6 +169,7 @@ table.bench th { text-align: left; font: 600 11px var(--sans); letter-spacing: .
 table.bench td { padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
 table.bench tr:last-child td { border-bottom: 0; }
 table.bench .n { text-align: right; }
+table.bench th.more { text-transform: none; }
 table.bench td:first-child, table.bench th:first-child { position: sticky; left: 0; background: var(--surface); }
 table.bench tr.on td, table.bench tr.on td:first-child { background: var(--accent-bg); }
 table.bench tr.b td { outline: 1px dashed var(--accent); outline-offset: -1px }
@@ -173,13 +179,15 @@ table.bench td.reasons { white-space: normal; } table.bench td.reasons .chip { m
 .ci { position: relative; width: 140px; height: 14px; }
 .ci .axis { position: absolute; left: 0; right: 0; top: 7px; height: 1px; background: var(--muted); }
 .ci .range { position: absolute; top: 3px; height: 8px; border-radius: 4px; background: var(--ci); }
+.ci .base-lo, .ci .base-hi { position: absolute; top: 3px; width: 1px; height: 8px; background: var(--muted); }
 .ci .tick { position: absolute; left: 0; top: 4px; width: 1px; height: 6px; background: var(--muted); }
 .ci .tick.mid { left: 50%; } .ci .tick.end { left: auto; right: 0; }
 .ci .pt { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 5px; background: var(--text); }
 .ci-num { display: block; }
-/* The verdict against the base in two even lines (lower · / p 0.008), so the default table fits beside the runs at 1280.
-   5.4em = 9 characters of the mono: ch falls back to .5em with this font. */
-table.bench td.vs { white-space: normal; text-wrap: balance; min-width: 5.4em; }
+/* The verdict against the base: "not told apart" on one line with the runs it needs under it, "lower · p 0.008" balanced into two.
+   8.4em = 14 characters of the mono (.6em each; ch falls back to .5em with this font). */
+table.bench td.vs { white-space: normal; text-wrap: balance; min-width: 8.4em; }
+table.bench td.vs small.vs-need { display: block; }
 .chip { display: inline-block; padding: 1px 7px; border-radius: 4px; font: 500 12px var(--mono); white-space: nowrap; background: var(--sunk); color: var(--text); }
 .chip.ok { background: var(--ok-bg); color: var(--ok); } .chip.err { background: var(--err-bg); color: var(--err); } .chip.warn { background: var(--warn-bg); color: var(--warn); }
 .chip.solid.ok { background: var(--ok); color: var(--bg); } .chip.solid.err { background: var(--err); color: var(--bg); }
@@ -267,7 +275,7 @@ button.link:hover:not(:disabled) { background: none; }
 .page { overflow: auto; min-height: 0; padding: 16px max(20px, calc((100% - 760px) / 2)); } /* the page scrolls, its column stays readable */ .page h2.head { display: flex; gap: 8px; align-items: center; }
 .tabs .chip { margin-left: 6px; }
 .evolve pre { max-height: 260px; overflow: auto; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.page .block { padding: 8px 10px; border-radius: 6px; margin: 8px 0; } .page .warn.block { background: var(--warn-bg); } .page .err.block { background: var(--err-bg); }
+.block { padding: 8px 10px; border-radius: 6px; margin: 8px 0; } .warn.block { background: var(--warn-bg); } .err.block { background: var(--err-bg); }
 .evolve .row > label { margin: 0; min-width: 5em; }
 label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 500; color: var(--text); }
 .evolve ul { padding-left: 18px; } .evolve ul.notes { list-style: none; padding: 0; }
@@ -300,6 +308,7 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 /* top: -16px is .col's padding-top: a sticky box is inset by its scroller's padding, so 0 would leave a 16px gap above it. */
 .run-row { margin: 0 -20px -8px; padding: 8px 20px; background: var(--bg); }
 .run-row.stuck { position: sticky; top: -16px; z-index: 1 }
+.outcome { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; font-size: 13px; }
 .run-head.stuck { position: sticky; top: -16px; z-index: 1; background: var(--bg); margin: 0 -20px; padding: 8px 20px }
 /* A jump to a turn or its inspector lands below a stuck head, even one wrapped to three lines. */
 .turn, details.inspector { scroll-margin-top: 120px }

@@ -129,6 +129,20 @@ test('tn: English one/other; Ukrainian one/few/many on 1, 2, 5, 11, 21', () => {
   expect([22, 25, 0].map(n => tn('diff.knobs', n))).toEqual([f('few', 22), f('many', 25), f('many', 0)])
 })
 
+test('tn fills params beside {n}', () => expect(tn('bench.runsWarn', 3, { task: 'pool' })).toContain('3 runs of pool'))
+
+/** Plural groups added by the UI-critique tasks; each later task appends its own. */
+const NEW_GROUPS = ['bench.runsWarn', 'bench.nSays.none', 'bench.nSays.only', 'bench.nSays.all', 'bench.nSays.ends', 'bench.vs.needs', 'ctx.dropped', 'bench.endedAt', 'an.loop'] as const
+test('NEW_GROUPS under uk: all four keys exist, tn at 1, 2, 5, 21 renders .one, .few, .many, .one filled, and .one !== .many', () => {
+  lang.value = 'uk'
+  for (const g of NEW_GROUPS) {
+    for (const f of ['one', 'few', 'many', 'other']) expect(uk[`${g}.${f}` as Key], `${g}.${f}`).toBeTruthy()
+    const fill = (f: 'one' | 'few' | 'many', n: number) => uk[`${g}.${f}` as Key].replaceAll('{n}', String(n)).replace('{task}', 'pool')
+    expect([1, 2, 5, 21].map(n => tn(g, n, { task: 'pool' }))).toEqual([fill('one', 1), fill('few', 2), fill('many', 5), fill('one', 21)])
+    expect(uk[`${g}.one` as Key]).not.toBe(uk[`${g}.many` as Key])
+  }
+})
+
 test("the page's own copies of CLI lines read, in English, exactly as the CLI prints them", () => {
   expect(t('bench.autoApproves')).toBe(autoApproves('bench'))
   expect(t('form.keyNote', { env: 'X_API_KEY', host: '127.0.0.1:8080' })).toBe(keyNote({ apiKeyEnv: 'X_API_KEY', baseUrl: 'http://127.0.0.1:8080/v1' }))

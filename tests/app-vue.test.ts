@@ -2004,6 +2004,9 @@ test('under uk, a model-list error reads in Ukrainian', async () => {
   const warn = all(app.root).find(n => hasClass(n, 'warn') && textOf(n).startsWith(uk['app.modelsError'].split('{')[0]))!
   expect(warn).toBeTruthy()
   expect(textOf(warn)).not.toContain('cannot list models')
+  const code = all(warn).find(n => n.tag === 'code')!
+  expect(textOf(code)).toBeTruthy()
+  expect(textOf(warn)).toBe(uk['app.modelsError'].replace('{message}', textOf(code)))
 })
 
 test('an info error clears on the next good answer; a models-list error stays', async () => {
@@ -2325,4 +2328,66 @@ test('a preset after qwen3 reads "minimal: system prompt replaced; /no_think rem
   const hint = textOf(all(app.root).find(n => hasClass(n, 'hint') && textOf(n).includes('system prompt replaced'))!)
   expect(hint).toContain(`minimal: ${'system prompt replaced'}; ${en['family.removed'].replace('{line}', '/no_think')}`)
   expect(hint.split('minimal').length).toBe(2)
+})
+
+test('Pick a model in Workbench lands on Workbench with the model field focused', async () => {
+  const noModel = { ...llama, backend: { ...llama.backend, model: '' } }
+  const app = await mount({ '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': noModel, '/api/runs': [], '/api/models': [], '/api/bench?': { files: [] } })
+  await app.load('k')
+  ;(globalThis as { document?: unknown }).document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
+  await press(app.root, 'Bench')
+  await press(app.root, 'New bench')
+  await press(app.root, 'Pick a model in Workbench')
+  expect(all(app.root).some(n => n.props.placeholder === '/path/to/project')).toBe(true)
+  expect(focused?.props['aria-label']).toBe('Model id')
+})
+
+const openRun1 = async () => {
+  const runs = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }]
+  const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': runs, '/api/models': [] })
+  const es = streamsOf()
+  await openFirst(app)
+  return { app, es, send: async (...e: object[]) => { e.forEach((x, i) => es.streams[0].onmessage!(ev(i, x))); await settle() } }
+}
+
+test('a finished run shows its answer and check under the head', async () => {
+  const { app, es, send } = await openRun1()
+  try {
+    await send({ type: 'final_check', command: 'npm test', passed: true }, { type: 'done', reason: 'final', text: '\nAll done\nmore' })
+    const o = all(app.root).find(n => hasClass(n, 'outcome'))!
+    expect(textOf(o)).toBe(`${t('run.answer', { text: 'All done' })}${t('run.checkPassed', { cmd: 'npm test' })}`)
+  } finally { es.restore() }
+})
+
+test("final's title says it is not a check", async () => {
+  const { app, es, send } = await openRun1()
+  try {
+    await send({ type: 'done', reason: 'final' })
+    expect(chipOf(headOf(app.root)!, 'final').props.title).toBe(t('run.finalTitle'))
+    expect(textOf(all(app.root).find(n => hasClass(n, 'outcome'))!)).toBe(t('run.noAnswer'))
+  } finally { es.restore() }
+})
+
+test('the bar names history, the last request and its ceiling; over the ceiling it says by how much', async () => {
+  const { app, es, send } = await openRun1()
+  const bar = () => all(app.root).find(n => n.tag === 'small' && textOf(n).includes('tok'))!
+  try {
+    await send({ type: 'llm_request', payload: { model: 'm', options: { num_ctx: 1000 } } },
+      { type: 'context_stats', estimatedTokens: 1200, exactTokens: 1100, droppedChars: 0, budgetTokens: 900, usage: { promptTokens: 1100, completionTokens: 30 } })
+    const s = textOf(bar())
+    for (const x of [t('ctx.exact', { n: 1100, est: 1200 }), t('ctx.last', { in: 1100, out: 30 }), t('ctx.budget', { n: 900 }), 'num_ctx 1000', t('ctx.over', { n: 100 })]) expect(s).toContain(x)
+  } finally { es.restore() }
+})
+
+test('the bar is near at 90 %, over past 100 %', async () => {
+  const { app, es, send } = await openRun1()
+  const cls = () => String(all(app.root).find(n => hasClass(n, 'bar'))!.props.class)
+  try {
+    await send({ type: 'llm_request', payload: { model: 'm', options: { num_ctx: 1000 } } }, { type: 'context_stats', estimatedTokens: 899, droppedChars: 0 })
+    expect(cls()).not.toMatch(/near|over/)
+    await send({ type: 'context_stats', estimatedTokens: 900, droppedChars: 0 })
+    expect(cls()).toMatch(/near/)
+    await send({ type: 'context_stats', estimatedTokens: 1001, droppedChars: 0 })
+    expect(cls()).toMatch(/over/)
+  } finally { es.restore() }
 })

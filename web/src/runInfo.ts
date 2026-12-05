@@ -1,7 +1,7 @@
 import type { HarnessEvent } from './api'
 import type { Key } from './i18n'
 import type { BackendKind } from '../../src/core/config'
-import { showable } from '../../src/core/events'
+import { showable, showableText } from '../../src/core/events'
 
 /** A backend kind as the form's picker names it. */
 export const KIND_LABEL: Record<BackendKind, string> = { openai: 'openai-compatible', ollama: 'ollama (native)', anthropic: 'anthropic (native)' }
@@ -66,3 +66,16 @@ export function endCause(events: HarnessEvent[]): { k: Key; p?: Record<string, s
 
 /** Green is for PASS alone: a final answer is neutral, a run that ran into a wall red, the rest (turns, loop, abort) amber. */
 export const reasonTone = (r: string) => r === 'final' ? '' : r.endsWith('error') ? 'err' : 'warn'
+
+/** What a finished run came to: the first line of its answer (`done.text`, else the last reply) and the last check, both printable. */
+export function outcome(events: HarnessEvent[]): { answer?: string; check?: { passed: boolean; command: string } } {
+  const done = events[lastIndex(events, 'done')]
+  const reply = events[lastIndex(events, 'llm_response')]
+  const text = (done?.type === 'done' && done.text) || (reply?.type === 'llm_response' && reply.content) || ''
+  const line = String(text).split('\n').find(l => l.trim())
+  const fc = events[lastIndex(events, 'final_check')]
+  return {
+    answer: line === undefined ? undefined : showableText([...line.trim()].slice(0, 160).join('')),
+    check: fc?.type === 'final_check' ? { passed: fc.passed, command: showableText(fc.command) } : undefined,
+  }
+}

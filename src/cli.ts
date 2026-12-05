@@ -28,7 +28,7 @@ import { TraceWriter, readTraceFile, type Meta } from './core/trace.js'
 import { TASKS, type Task } from './core/tasks.js'
 import { loadPolyglot, polyglotTasks, polyglotBinding, removeAllPolyglotSync, POLYGLOT_MAX } from './core/polyglot.js'
 import { childEnv, bashEnvNote } from './core/tools/env.js'
-import { median, formatTable, rowNames, BENCH_TASKS, benchTotal, runTitle, benchFileName, autoApproves, unaskedLines, backendLines, type BenchRun, type BenchHarness, type BenchResult } from './core/bench.js'
+import { median, demoHarnesses, formatTable, rowNames, BENCH_TASKS, benchTotal, runTitle, benchFileName, autoApproves, unaskedLines, backendLines, type BenchRun, type BenchHarness, type BenchResult } from './core/bench.js'
 import { GUARD_BLOCKED, EDIT_MISS } from './core/tools/errors.js'
 import { createBackend } from './core/backends/index.js'
 import { keyRedactor, type Redactor } from './core/redact.js'
@@ -54,11 +54,8 @@ function keyFlag(cmd: CommandName, v: string | undefined): void {
 }
 const PORT = (s: string) => /^\d+$/.test(s) && Number(s) <= 65535
 
-const DEMO_HARNESSES = ['bare', 'tuned-nothink', 'tuned-hermes']
 /** Test hook: the wait before a 429 is tried again, in ms. */
 const RETRY_MS = process.env.LHB_RETRY_MS === undefined ? undefined : Number(process.env.LHB_RETRY_MS)
-/** tuned-nothink sets backend.think, which config.ts refuses on a hosted API (openai kind with a key): there demo runs tuned. */
-const demoHarnesses = (kind?: string, apiKeyEnv?: string): string[] => kind === 'openai' && apiKeyEnv ? DEMO_HARNESSES.map(h => h === 'tuned-nothink' ? 'tuned' : h) : DEMO_HARNESSES
 
 let fakeCache: Promise<Backend | undefined> | undefined
 /** Test hook: LHB_FAKE_BACKEND=<file.json> with an array of Partial<NormalizedResponse>; an entry may carry `deltas` as well, which stream to the terminal before its reply returns, and `throw: { status, message?, moderated?, retryAfter? }` throws that BackendError after them. An entry with `when` answers only a request whose JSON contains it, and `keep` leaves it in the queue; the first entry that fits is used. One shared queue per process. */

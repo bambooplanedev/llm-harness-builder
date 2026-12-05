@@ -11,16 +11,16 @@ import type { HarnessEvent } from '../src/core/events'
 import { t, tn, lang, type Key } from '../web/src/i18n'
 import { uk } from '../web/src/uk'
 import { FIELD_LABEL } from '../src/core/evolve-labels'
-import { mmss, taskLabel, autoApproves } from '../src/core/bench'
+import { mmss, taskLabel, autoApproves, wilson } from '../src/core/bench'
 import { KIND_LABEL } from '../web/src/runInfo'
 import { readFileSync } from 'node:fs'
 
 // Runs in the `dom` project (vitest.config.ts). The renderer is the DOM-less one of app-vue.test.ts.
 type N = { tag: string; text: string; props: Record<string, any>; on: Record<string, ((e: object) => void)[]>; children: N[]; options: N[]; parent?: N; checked?: boolean; value?: unknown
-  addEventListener(type: string, fn: (e: object) => void): void; removeEventListener(): void; scrollHeight: number; scrollTop: number; clientHeight: number; calls: string[]; focus(): void; scrollIntoView(arg?: unknown): void
+  addEventListener(type: string, fn: (e: object) => void): void; removeEventListener(): void; getRootNode(): object; scrollHeight: number; scrollTop: number; clientHeight: number; calls: string[]; focus(): void; scrollIntoView(arg?: unknown): void
   readonly firstElementChild: N | null }
 const node = (tag: string, text = ''): N => ({ tag, text, props: {}, on: {}, children: [], options: [],
-  addEventListener(type, fn) { (this.on[type] ??= []).push(fn) }, removeEventListener() {}, scrollHeight: 0, scrollTop: 0, clientHeight: 0, calls: [],
+  addEventListener(type, fn) { (this.on[type] ??= []).push(fn) }, removeEventListener() {}, getRootNode: () => ({}), scrollHeight: 0, scrollTop: 0, clientHeight: 0, calls: [],
   get firstElementChild() { return this.children.find(c => !c.tag.startsWith('#')) ?? null },
   focus() { this.calls.push('focus'); (g.document as { activeElement?: N }).activeElement = this }, scrollIntoView() { this.calls.push('scrollIntoView') } })
 const all = (n: N): N[] => [n, ...n.children.flatMap(all)]
@@ -47,7 +47,7 @@ const files = [{ file: 'b1.json', date: result.date, model: ['secret-model'], co
 const TEXT = '"tuned":\n  model "secret-model", "openai" at "http://10.1.2.3:8080/v1"\n  no key\ntask "slug", 1 harnesses × 1 runs = 1 runs'
 
 /** Mounts Bench against a fetch that answers by URL; a POST answer is a function of the body. */
-type Opts = { result?: unknown; own?: unknown; active?: unknown; files?: typeof files; events?: Record<string, HarnessEvent[]>; example?: boolean; props?: Record<string, unknown>; search?: string }
+type Opts = { result?: unknown; own?: unknown; active?: unknown; files?: typeof files; events?: Record<string, HarnessEvent[]>; example?: boolean; props?: Record<string, unknown>; search?: string; harnesses?: string[] }
 /**
  * `opts` (5th, all optional) sets what /api/bench answers (`result`, `own`, `active`, `files`) and the events
  * an EventSource on /api/runs/<id>/events delivers. Events arrive in a microtask after the stream opens, so
@@ -74,7 +74,7 @@ async function mount(posts: Record<string, (body: any) => Response | Promise<Res
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     if (init?.method === 'POST') { calls.push({ url, body }); return posts[url](body) }
     gets.push(url)
-    if (url === '/api/harnesses') return new Response(JSON.stringify([{ name: 'a' }, { name: 'b' }]))
+    if (url === '/api/harnesses') return new Response(JSON.stringify((opts.harnesses ?? ['a', 'b']).map(name => ({ name }))))
     const extra = { ...('own' in opts ? { own: opts.own } : {}), ...('active' in opts ? { active: opts.active } : {}) }
     return new Response(JSON.stringify(url.includes('file=') || 'result' in opts ? { files: shown, result: res, analysis: {}, ...extra } : { files: shown, ...extra }))
   }) as typeof fetch
@@ -240,20 +240,20 @@ const names = (m: Awaited<ReturnType<typeof mount>>) => heads(m).map(n => textOf
 
 test('the bench table shows the deciding columns first; the wide ones come with More columns', async () => {
   const m = await mounted(duo())
-  expect(names(m)).not.toContain('turns/ok')
+  expect(names(m)).not.toContain('turns per PASS')
   expect(names(m)[4]).toBe('how runs ended')
   await m.click('More columns')
   // the columns with a number in them are there, by name; $/ok has none in this bench
-  for (const w of ['turns/ok', 'tok/ok', 'model s/ok', 'p PASS', 'p turns', 'p tok']) expect(names(m), w).toContain(w)
-  for (const w of ['$/ok', 'tools', 'out lines', 'p calls']) expect(names(m), w).not.toContain(w)
+  for (const w of ['turns per PASS', 'tokens per PASS', 'model time per PASS', 'p · PASS', 'p · turns', 'p · tokens']) expect(names(m), w).toContain(w)
+  for (const w of ['cost per PASS', 'tool calls', 'output lines', 'p · calls']) expect(names(m), w).not.toContain(w)
   const title = (w: string) => heads(m).find(n => textOf(n) === w)!.props.title
-  expect(title('turns/ok')).toBe(t('h.wide'))
-  expect(title('p turns')).toBe(t('h.p'))
+  expect(title('turns per PASS')).toBe(t('h.wide'))
+  expect(title('p · turns')).toBe(t('h.p'))
   // the caption stays; the state is aria-pressed
   expect(m.button('More columns')!.props['aria-pressed']).toBe(true)
   expect(m.button('Fewer columns')).toBeUndefined()
   await m.click('More columns')
-  expect(names(m)).not.toContain('turns/ok')
+  expect(names(m)).not.toContain('turns per PASS')
 })
 
 /** Harnesses on one model, each with this many PASS of 5 runs. */
@@ -266,9 +266,18 @@ test('the default table has a vs base column', async () => {
   const at = names(m).indexOf('vs base')
   expect(at).toBe(names(m).indexOf('rate · 95% interval') + 1)
   expect(heads(m)[at].props.title).toBe(t('h.vsBase'))
-  expect(cells(m).map(c => c[at])).toEqual(['base', 'not told apart', 'lower · p 0.008'])
+  expect(cells(m).map(c => c[at])).toEqual(['base', 'not told apart ~33 runs each', 'lower · p 0.008'])
   // a harness alone on its model has no base: no column of dashes
   expect(names(await mounted(fives(5)))).not.toContain('vs base')
+})
+
+test('only the "not told apart" vs cell carries the hover', async () => {
+  const m = await mounted(fives(5, 4, 0))
+  const at = names(m).indexOf('vs base')
+  const title = (row: number) => all(all(table(m)).filter(n => n.tag === 'tr').slice(1)[row]).filter(n => n.tag === 'td')[at]
+  const spans = (row: number) => all(title(row)).filter(n => n.tag === 'span').map(n => n.props.title)
+  expect([spans(0), spans(2)]).toEqual([[undefined], [undefined]])
+  expect(spans(1)[0]).toContain('5 runs per harness')
 })
 
 test('the rate cell prints its interval', async () => {
@@ -280,15 +289,15 @@ test('the rate cell prints its interval', async () => {
 test('More columns leaves out an all-"-" column and adds the plain table\'s columns', async () => {
   const m = await mounted(duo({ editMiss: 2 }))
   await m.click('More columns')
-  expect(names(m)).toContain('editMiss')
-  expect(names(m)).not.toContain('$/ok')
-  expect(names(m)).not.toContain('guard')
+  expect(names(m)).toContain('edit misses')
+  expect(names(m)).not.toContain('cost per PASS')
+  expect(names(m)).not.toContain('guard blocks')
   const cell = (hi: number) => all(all(table(m)).filter(n => n.tag === 'tr')[1 + hi]).filter(n => n.tag === 'td').map(textOf)
-  expect(cell(0)[names(m).indexOf('editMiss')]).toBe('4')
+  expect(cell(0)[names(m).indexOf('edit misses')]).toBe('4')
   // costs: $/ok has a number again; med $ stays out, the default table has med cost
   const c = await mounted(duo({ costUsd: 0.01 }))
   await c.click('More columns')
-  expect(names(c)).toContain('$/ok')
+  expect(names(c)).toContain('cost per PASS')
   expect(names(c)).not.toContain('med $')
   expect(names(c).filter(n => n === 'med cost')).toHaveLength(1)
 })
@@ -309,7 +318,11 @@ test('What the columns mean lists every visible header with its hint, keyboard-r
   for (const more of [false, true]) {
     if (more) await m.click('More columns')
     const dts = all(meaning()).filter(n => n.tag === 'dt').map(textOf)
-    expect(dts).toEqual(names(m))
+    // one entry per hint: the wide heads together, the p heads together
+    const wide = ['turns per PASS', 'tokens per PASS', 'model time per PASS'], p = ['p · PASS', 'p · turns', 'p · time', 'p · tokens']
+    const shown = names(m).filter(n => !(more && (wide.includes(n) || p.includes(n))))
+    expect(dts.filter(d => !shown.includes(d))).toEqual(more ? [wide.join(', '), p.join(', ')] : [])
+    expect(dts.filter(d => shown.includes(d))).toEqual(shown)
     expect(all(meaning()).filter(n => n.tag === 'dd').every(d => textOf(d).length > 0)).toBe(true)
   }
   expect(textOf(meaning())).toContain(t('bench.wilsonNote'))
@@ -319,7 +332,7 @@ test('What the columns mean lists every visible header with its hint, keyboard-r
 
 test('the read-runs hint goes once a run or a Diff is open', async () => {
   const m = await mounted(duo())
-  expect(textOf(m.root)).toContain(t('bench.readRuns'))
+  expect(textOf(m.root)).toContain(`${t('bench.readRuns')} ${t('bench.readRunsCompare')}`)
   m.find(n => n.props.class === 'open' && textOf(n).includes('tr12'))!.props.onClick(); await settle()
   expect(textOf(m.root)).not.toContain(t('bench.readRuns'))
 })
@@ -332,26 +345,63 @@ test('the plain table keeps its grid in a pre and its notes in wrapping text', a
   expect(textOf(notes)).toContain('95% CI = Wilson interval')
   expect(textOf(notes)).toContain('p = two-sided permutation test')
   expect(textOf(pre)).not.toContain('95% CI =')
+  expect(m.find(n => n.tag === 'summary' && textOf(n) === 'CLI output (copy as text)')).toBeTruthy()
 })
 
-test('no bench open: one sentence on what Bench answers, the example as the primary button, the newest bench as a second', async () => {
+test('More columns heads are words, none with a slash or camelCase, not uppercase', async () => {
+  const m = await mounted(duo({ costUsd: 0.01, editMiss: 1, guardBlocks: 1, toolChars: 5, toolErrors: 1, outputLines: 3, reasoningTokens: 4 }))
+  const before = names(m).length
+  await m.click('More columns')
+  const added = heads(m).slice(before)
+  expect(added.length).toBeGreaterThan(8)
+  for (const h of added) {
+    expect(textOf(h), textOf(h)).not.toMatch(/[/]|[a-z][A-Z]/)
+    expect(h.props.class).toContain('more')
+  }
+  expect(readFileSync('web/src/style.css', 'utf8')).toMatch(/th\.more \{ text-transform: none/)
+})
+
+test('a 1-run bench gives no ⇄ clause', async () => {
+  const one = duo(); one.harnesses[0].runs.pop(); one.harnesses[1].runs = []
+  const m = await mounted(one)
+  expect(textOf(m.root)).toContain(t('bench.readRuns'))
+  expect(textOf(m.root)).not.toContain(t('bench.readRunsCompare'))
+  // exactly one traced run of several: still no clause
+  const some = duo(); for (const h of some.harnesses) for (const r of h.runs) delete (r as { trace?: string }).trace
+  ;(some.harnesses[0].runs[0] as { trace?: string }).trace = 'only'
+  expect(textOf((await mounted(some)).root)).not.toContain(t('bench.readRunsCompare'))
+})
+
+test('each non-base row has base ticks at the base\'s interval, as left %', async () => {
+  const m = await mounted(fives(5, 4, 0))
+  const rows = all(table(m)).filter(n => n.tag === 'tr').slice(1)
+  const ticks = (tr: typeof rows[0]) => all(tr).filter(n => n.tag === 'i' && ['base-lo', 'base-hi'].includes(String(n.props.class))).map(n => [n.props.class, n.props.style])
+  expect(ticks(rows[0])).toEqual([])
+  const [lo, hi] = wilson(5, 5)!
+  // painted after the band, or the band's opaque fill hides a bound inside it
+  const kids = all(rows[1]).find(n => n.props.class === 'ci')!.children.map(n => String(n.props.class))
+  expect(Math.min(kids.indexOf('base-lo'), kids.indexOf('base-hi'))).toBeGreaterThan(kids.indexOf('range'))
+  for (const r of [rows[1], rows[2]]) expect(ticks(r)).toEqual([['base-lo', { left: `${(lo * 100).toFixed(1)}%` }], ['base-hi', { left: `${(hi * 100).toFixed(1)}%` }]])
+})
+
+test('no bench open: one sentence on what Bench answers, the newest bench as the primary button, the example as a second', async () => {
   const asked: unknown[][] = []
   // newest first, as the server sorts them
   const listed = [{ ...files[0], file: 'newest.json' }, files[0]]
   const m = await mount({}, false, listed, config.backend, { props: { onExample: (...a: unknown[]) => asked.push(a) } })
   const pane = () => all(m.root).find(n => classes(n).includes('col') && !classes(n).includes('left'))!
   expect(textOf(pane())).toContain(t('bench.what'))
-  const opens = () => all(pane()).filter(n => n.tag === 'button' && textOf(n).startsWith('Open ')).map(n => [textOf(n), n.props.class])
-  expect(opens()).toEqual([['Open the example bench', 'primary'], ['Open newest.json', undefined]])
-  await m.click('Open the example bench')
+  const opens = () => all(pane()).filter(n => n.tag === 'button' && ['Open latest bench', 'Example bench'].includes(textOf(n))).map(n => [textOf(n), n.props.class])
+  expect(opens()).toEqual([['Open latest bench', 'primary'], ['Example bench', undefined]])
+  await m.click('Example bench')
   expect(asked).toEqual([[true]])
-  await m.click('Open newest.json')
+  await m.click('Open latest bench')
   expect(pickerSummary(m)).toBe('Change bench · newest.json')
   expect(textOf(pane())).not.toContain(t('bench.what'))
   expect(opens()).toEqual([])
   // no bench yet: the example only
   const none = await mount({}, false, [])
-  expect(all(none.root).filter(n => n.tag === 'button' && textOf(n).startsWith('Open ')).map(textOf)).toEqual(['Open the example bench'])
+  expect(all(none.root).filter(n => n.tag === 'button' && ['Open latest bench', 'Example bench'].includes(textOf(n))).map(n => [textOf(n), n.props.class])).toEqual([['Example bench', 'primary']])
 })
 
 test('under uk, the empty page\'s sentence is Ukrainian and its buttons English', async () => {
@@ -360,7 +410,7 @@ test('under uk, the empty page\'s sentence is Ukrainian and its buttons English'
     const m = await mount({})
     expect(textOf(m.root)).toContain(uk['bench.what'])
     expect(textOf(m.root)).not.toContain('Bench runs harnesses')
-    for (const b of ['Open the example bench', 'Open b1.json', 'New bench', 'Examples']) expect(m.button(b), b).toBeTruthy()
+    for (const b of ['Open latest bench', 'Example bench', 'New bench', 'Examples']) expect(m.button(b), b).toBeTruthy()
   } finally { lang.value = 'en' }
 })
 
@@ -402,27 +452,115 @@ test('the head and the files count are plural only when they should be', async (
   expect(textOf(m.root)).toContain(t('bench.readRuns'))
 })
 
-test('in example mode a run card has no empty actions strip; the workdir shows its last segment', async () => {
+test('in example mode a run card has no empty actions strip; the workdir is the run button\'s title', async () => {
   const m = await mount({}, true)
   const card = m.find(n => n.tag === 'button' && textOf(n).includes('aabbccdd'))!.parent!  // the strip is the run button's sibling
   expect(String(card.props.class).split(' ')).toContain('card')
   expect(all(card).some(n => n.props.class === 'actions')).toBe(false)
   const where = all(card).find(n => n.tag === 'small')!
-  expect(textOf(where)).toContain('wd')
-  expect(textOf(where)).not.toContain('/tmp')
-  expect(where.props.title).toBe('/tmp/wd')
+  expect(textOf(where)).not.toContain('wd')
+  expect(m.find(n => n.tag === 'button' && textOf(n).includes('aabbccdd'))!.props.title).toBe('/tmp/wd')
 })
 
-test('New bench: All and None set the harness list, the Start row says why it waits, runsWarn needs a pick', async () => {
+test('New bench: a hand-ticked box and Clear set the harness list, the Start row says why it waits, runsWarn needs a pick', async () => {
   const m = await mount({}, false, files, { ...config.backend, model: '' })
   await m.click('New bench')
-  expect(textOf(m.root)).toContain('pick a model in Workbench first')
-  expect(textOf(m.root)).not.toContain('a few minutes')
-  await m.click('All')
+  expect(m.button('Pick a model in Workbench')).toBeDefined()
+  expect(textOf(m.root)).not.toContain('runs of')
+  await m.pick('a')
   expect(m.find(n => n.tag === 'input' && n.props.value === 'a')!.checked).toBe(true)
-  expect(textOf(m.root)).toContain('a few minutes')
-  await m.click('None')
-  expect(textOf(m.root)).not.toContain('a few minutes')
+  setTask(m, 'pool')
+  await settle()
+  expect(textOf(m.root)).toContain('runs of pool')
+  await m.click('Clear')
+  expect(textOf(m.root)).not.toContain('runs of')
+})
+
+/** The Task select's v-model reads the option the page marks selected. */
+const setTask = (m: Awaited<ReturnType<typeof mount>>, name: string) => {
+  const sel = m.find(n => n.tag === 'select')!
+  sel.options = [{ selected: true, value: name } as unknown as N]
+  sel.on.change.forEach(f => f({ target: sel }))
+}
+
+test('the task line and the size hint follow the select: polyglot says Exercism exercises, 1–47', async () => {
+  const m = await mount({}, false, files)
+  await m.click('New bench')
+  expect(textOf(m.root)).toContain(t('bench.task.slug'))
+  setTask(m, 'polyglot'); await settle()
+  expect(textOf(m.root)).toContain('Exercism JavaScript exercises')
+  expect(textOf(m.root)).toContain('number of Exercism exercises, 1–47')
+  setTask(m, 'pool3'); await settle()
+  expect(textOf(m.root)).toContain('number of buggy units, 1–10')
+  expect(textOf(m.root)).not.toContain('Exercism')
+})
+
+test('New bench starts at 5 and says what 5 can tell; 3 and 10 change the line', async () => {
+  const m = await mount({}, false, files)
+  await m.click('New bench')
+  const line = () => textOf(all(m.root).find(n => n.tag === 'div' && n.props['aria-live'] === 'polite' && n.props.class === 'hint')!)
+  expect(line()).toBe('5 runs per harness: only 5/5 against 0/5 tells two harnesses apart.')
+  const input = () => all(m.root).find(n => n.tag === 'input' && n.props.max === '50')!
+  for (const [v, want] of [[3, '3 runs per harness: no two harnesses can be told apart, whatever they score; it takes at least 4.'],
+    [10, '10 runs per harness: a PASS gap of 6 can tell two harnesses apart at the ends (6/10 against 0/10); a gap of 7 or more always does.']] as const) {
+    const i = input(); i.value = String(v); i.on.input.forEach(f => f({ target: i })); await settle()
+    expect(line()).toBe(want)
+  }
+})
+
+test('a 400 with errors lists them beside Start, as an alert, masked in film mode', async () => {
+  setFilm(true)
+  const bad = () => new Response(JSON.stringify({ errors: ['secret-model: not served', 'n must be an integer from 1 to 50'] }), { status: 400 })
+  const m = await mount({ '/api/bench/new': bad }, false, files)
+  await m.click('New bench')
+  await m.pick('a')
+  await m.click('Start')
+  const ul = m.find(n => n.tag === 'ul' && n.props.role === 'alert')!
+  expect(ul.props.class).toBe('err')
+  expect(ul.children.filter(n => n.tag === 'li').map(textOf)).toEqual(['model: not served', 'n must be an integer from 1 to 50'])
+  expect(all(m.root).filter(n => n.props.role === 'alert' && n.props.class === 'err' && n.tag === 'div')).toEqual([])
+  await m.pick('b')
+  expect(m.find(n => n.tag === 'ul' && n.props.role === 'alert')).toBeUndefined()
+})
+
+test('Pick a model in Workbench asks the page to move there', async () => {
+  const heard: string[] = []
+  const m = await mount({}, false, files, { ...config.backend, model: '' }, { props: { onToModel: () => heard.push('toModel') } })
+  await m.click('New bench')
+  await m.click('Pick a model in Workbench')
+  expect(heard).toEqual(['toModel'])
+})
+
+const many = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8', 'h9']
+const boxes = (m: Awaited<ReturnType<typeof mount>>) => all(m.root).filter(n => n.tag === 'input' && n.props.type === 'checkbox' && typeof n.props.value === 'string')
+
+test('New bench stops at 8: the ninth box is disabled and the heading says 8 of 8', async () => {
+  const m = await mount({}, false, files, config.backend, { harnesses: many })
+  await m.click('New bench')
+  expect(textOf(m.root)).toContain(t('bench.pickedOf', { n: 0, max: 8 }))
+  for (const h of many.slice(0, 8)) await m.pick(h)
+  expect(textOf(m.root)).toContain(t('bench.pickedOf', { n: 8, max: 8 }))
+  expect(boxes(m).filter(b => b.props.disabled).map(b => b.props.value)).toEqual(['h9'])
+  expect(boxes(m).filter(b => b.checked).every(b => !b.props.disabled)).toBe(true)
+})
+
+test('the harness filter narrows the list but keeps picked boxes', async () => {
+  const m = await mount({}, false, files, config.backend, { harnesses: ['alpha', 'beta', 'gamma'] })
+  await m.click('New bench')
+  await m.pick('gamma')
+  const q = m.find(n => n.tag === 'input' && n.props.type === 'search' && n.props['aria-label'] === 'Filter harnesses')!
+  q.value = 'ALP'; q.on.input.forEach(f => f({ target: q })); await settle()
+  expect(boxes(m).map(b => b.props.value)).toEqual(['alpha', 'gamma'])
+})
+
+test('demo harnesses come first: bare, tuned-nothink, tuned-hermes; on a keyed openai backend tuned replaces tuned-nothink', async () => {
+  const names = ['a', 'bare', 'tuned', 'tuned-hermes', 'tuned-nothink', 'z']
+  let m = await mount({}, false, files, config.backend, { harnesses: names })
+  await m.click('New bench')
+  expect(boxes(m).map(b => b.props.value)).toEqual(['bare', 'tuned-nothink', 'tuned-hermes', 'a', 'tuned', 'z'])
+  m = await mount({}, false, files, { ...config.backend, apiKeyEnv: 'OPENAI_API_KEY' }, { harnesses: names })
+  await m.click('New bench')
+  expect(boxes(m).map(b => b.props.value)).toEqual(['bare', 'tuned', 'tuned-hermes', 'a', 'tuned-nothink', 'z'])
 })
 
 test('the files filter leaves the files whose name or model matches', async () => {
@@ -495,7 +633,7 @@ test('the live run row is a button a keyboard reaches; group and trace headings 
   expect(textOf(row)).toContain('tuned #2')
   expect(all(m.root).some(n => n.tag === 'h5')).toBe(false)
   const heads = all(m.root).filter(n => /^h\d$/.test(n.tag)).map(n => `${n.tag} ${textOf(n).trim()}`)
-  expect(heads).toEqual(['h2 Bench', 'h3 tuned · runs', 'h2 t · 1 harness × 1 run', `h3 tuned #2 · ${t('bench.liveTrace')}`])
+  expect(heads).toEqual(['h2 Bench', 'h3 tuned · runs', 'h2 b1.json', `h3 tuned #2 · ${t('bench.liveTrace')}`])
   await m.click('New bench')
   expect(m.find(n => textOf(n).startsWith('Harnesses') && /^h\d$/.test(n.tag))!.tag).toBe('h3')
 })
@@ -675,14 +813,14 @@ test('the files list shows a state chip outside the cut model name', async () =>
   const card = (f: string) => m.find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes(f))!
   const chip = (f: string) => all(card(f)).find(n => classes(n).includes('chip'))
   expect(textOf(chip('run.json')!)).toBe(t('bench.state.running'))
-  expect(textOf(chip('b1.json')!)).toBe(t('bench.state.incomplete'))
+  expect(textOf(chip('b1.json')!)).toBe(t('bench.state.idle'))
   expect(textOf(chip('halt.json')!)).toBe(t('bench.state.stopped'))
   expect(chip('done.json')).toBeUndefined()
   // The model name is cut with an ellipsis: a chip inside it would be cut away with it.
   for (const f of ['run.json', 'b1.json', 'halt.json']) {
     const cut = all(card(f)).find(n => n.props.title === 'secret-model')!
     expect(all(cut).some(n => classes(n).includes('chip'))).toBe(false)
-    expect(textOf(cut)).not.toContain('incomplete')
+    expect(textOf(cut)).not.toContain(t('bench.state.idle'))
   }
 })
 
@@ -897,11 +1035,20 @@ test('the open run\'s heading is an h3 with its verdict, why it ended, To Workbe
   expect(all(m.root).some(isOn)).toBe(false)
 })
 
+test('an open bench run shows its outcome under its head', async () => {
+  const evs = [{ type: 'final_check', command: 'npm test', passed: false }, { type: 'done', reason: 'final', text: 'Fixed it\nbye' }] as unknown as HarnessEvent[]
+  const m = await mount({}, false, files, config.backend, { result, events: { aabbccdd: evs } })
+  await m.open()
+  m.find(n => n.props.class === 'open' && textOf(n).includes('aabbccdd'))!.props.onClick(); await settle()
+  const o = m.find(n => classes(n).includes('outcome'))!
+  expect(textOf(o)).toBe(`${t('run.answer', { text: 'Fixed it' })}${t('run.checkFailed', { cmd: 'npm test' })}`)
+})
+
 /** `result` with its one run changed by `run`. */
 const oneRun = (run: Record<string, unknown>, more: Record<string, unknown> = {}) => ({ ...result, ...more, harnesses: [{ ...result.harnesses[0], runs: [{ ...result.harnesses[0].runs[0], ...run }] }] })
 const runCard = (m: { find: (f: (n: N) => boolean) => N | undefined }, trace: string) => m.find(n => n.props.class === 'open' && textOf(n).includes(trace))!
 const benchHead = (m: { find: (f: (n: N) => boolean) => N | undefined }) => m.find(n => n.props.class === 'bench-head')!
-const headTitle = (m: { find: (f: (n: N) => boolean) => N | undefined }) => textOf(all(benchHead(m)).find(n => n.tag === 'h2')!)
+const headTitle = (m: { find: (f: (n: N) => boolean) => N | undefined }) => textOf(all(benchHead(m)).find(n => classes(n).includes('task'))!)
 
 test('1 turn · 1 tool call on a card and in the Diff sides', async () => {
   const m = await mounted(oneRun({ turns: 1, toolCalls: 1 }))
@@ -983,7 +1130,7 @@ test('a run card is named short and described by its details', async () => {
   const details = all(card).filter(n => n.props.id === id)
   expect(details).toHaveLength(1)
   expect(details[0].tag).toBe('span')
-  for (const s of ['final', '2 turns · 1 tool call', 'tr12', 'wd']) expect(textOf(details[0]), s).toContain(s)
+  for (const s of ['2 turns · 1 tool call', 'tr12']) expect(textOf(details[0]), s).toContain(s)
   // one id per card
   const ids = all(m.root).filter(n => n.props['aria-describedby']).map(n => n.props['aria-describedby'])
   expect(ids).toHaveLength(4)
@@ -997,7 +1144,7 @@ test('a run card is named short and described by its details', async () => {
   }) as typeof fetch
   await m.open()
   const analysis = (trace: string) => all(runCard(m, trace)).find(n => classes(n).includes('analysis'))
-  expect(textOf(analysis('tr12')!)).toBe('first edit t4')
+  expect(textOf(analysis('tr12')!)).toBe('turn 4: first edit')
   expect(analysis('tr12')!.props.title).toBe(t('h.analysis'))
   expect(analysis('tr14')).toBeUndefined()
 })
@@ -1153,7 +1300,32 @@ test('a card\'s analysis line shows a path the model chose with its control char
   }) as typeof fetch
   await m.open()
   const line = textOf(all(runCard(m, 'tr12')).find(n => classes(n).includes('analysis'))!)
-  expect(line).toBe('loop on src/\\u202ea.js ×3 (old text not found ×3)')
+  expect(line).toBe('loop on src/\\u202ea.js: 3 edits (old text not found ×3)')
+})
+
+test('under uk a card line reads Ukrainian', async () => {
+  lang.value = 'uk'
+  try {
+    const m = await mounted(duo())
+    const inner = globalThis.fetch
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      const r = await inner(url, init)
+      return url.includes('file=') ? new Response(JSON.stringify({ ...await r.json(), analysis: { tr12: { stub: '—', ate: '—', edit: 't4', loop: 'a.js ×3 (zero 3)', reread: '—' } } })) : r
+    }) as typeof fetch
+    await m.open()
+    expect(textOf(all(runCard(m, 'tr12')).find(n => classes(n).includes('analysis'))!))
+      .toBe(`${uk['an.edit'].replace('{turn}', '4')} · ${tn('an.loop', 3, { path: 'a.js', kinds: `${uk['an.kind.zero']} ×3` })}`)
+  } finally { lang.value = 'en' }
+})
+
+test('film mode: the run button has no workdir title, and the file name after Open latest bench is masked', async () => {
+  setFilm(true)
+  const m = await mount({}, false, [{ ...files[0], file: 'secret-model-b1.json' }])
+  const open = all(m.root).find(n => n.tag === 'button' && textOf(n) === 'Open latest bench')!
+  expect(textOf(open.parent!)).toContain('model-b1.json')
+  expect(textOf(open.parent!)).not.toContain('secret-model')
+  await m.open()
+  expect(m.find(n => n.tag === 'button' && textOf(n).includes('aabbccdd'))!.props.title).toBeUndefined()
 })
 
 test('film mode: the Diff sides mask a model a row name carries; the Diff root is a named region', async () => {
@@ -1237,4 +1409,163 @@ test('in film mode the URL gets no bench, and the picker masks a model in a file
   runCard(m, 'aabbccdd').props.onClick(); await settle()
   expect(m.location.search).toBe('?film=1&trace=aabbccdd')
   expect(m.replaced.join(' ')).not.toContain('bench=')
+})
+
+const n3 = { ...result, n: 3 }
+const againBox = (m: { root: N }) => all(m.root).find(n => n.tag === 'input' && n.props['aria-label'] === 'Runs per harness')!
+const typeAgain = async (m: { root: N }, v: string) => { const i = againBox(m); i.value = v; i.on.input.forEach(f => f({ target: i })); await settle() }
+const openAgain = async (res: unknown = n3, more: Opts = {}) => { const m = await mount({ '/api/bench/again': ask('h1') }, false, files, config.backend, { result: res, ...more }); await m.open(); return m }
+
+test('the box starts at the bench\'s n; Run bench again sends n only when it differs', async () => {
+  const m = await openAgain()
+  expect([againBox(m).props.min, againBox(m).props.max, Number(againBox(m).value)]).toEqual(['1', '50', 3])
+  await m.click('Run bench again')
+  expect(m.calls[0].body).toEqual({ file: 'b1.json' })
+  await typeAgain(m, '7')
+  await m.click('Run bench again')
+  expect(m.calls[1].body).toEqual({ file: 'b1.json', n: 7 })
+})
+
+test('changing n drops the question', async () => {
+  const m = await openAgain()
+  await m.click('Run bench again')
+  expect(m.consent()).toBeDefined()
+  await typeAgain(m, '4')
+  expect(m.consent()).toBeUndefined()
+})
+
+test('an n-100 bench runs again without n', async () => {
+  const m = await openAgain({ ...result, n: 100 })
+  await m.click('Run bench again')
+  expect(m.calls[0].body).toEqual({ file: 'b1.json' })
+})
+
+test('opening another bench resets the box', async () => {
+  const m = await openAgain()
+  await typeAgain(m, '9')
+  await m.open()
+  expect(Number(againBox(m).value)).toBe(3)
+})
+
+test('a poll that brings a new result object with the same n keeps an edited box and its pending question', async () => {
+  const live = { id: 'l1', harness: 'tuned', round: 1, started: Date.now(), events: [] }
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const m = await openAgain({ ...n3, complete: false }, { active: live })
+    await m.click('Run bench again')
+    await typeAgain(m, '8')
+    await m.click('Run bench again')
+    expect(m.consent()).toBeDefined()
+    const polled = m.gets.length
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(m.gets.length).toBeGreaterThan(polled)
+    expect(Number(againBox(m).value)).toBe(8)
+    expect(m.consent()).toBeDefined()
+  } finally { vi.useRealTimers() }
+})
+
+const warnOf = (m: { find: (f: (n: N) => boolean) => N | undefined }) => m.find(n => classes(n).includes('warn') && classes(n).includes('block'))
+const mvCode = (m: { root: N }) => all(m.root).find(n => n.tag === 'code' && textOf(n).startsWith('mv -n'))
+/** Pins `trace` over a stream that never opens: the page reads a closed stream as a killed run. */
+async function pinFailing(m: { find: (f: (n: N) => boolean) => N | undefined }, trace: string) {
+  globalThis.EventSource = class { static CLOSED = 2; readyState = 2; onmessage?: unknown; onerror?: () => void; constructor() { Promise.resolve().then(() => this.onerror?.()) }
+    addEventListener() {} close() {} } as unknown as typeof EventSource
+  runCard(m, trace).props.onClick(); await settle()
+}
+const ended = (more: Record<string, unknown> = {}, run: Record<string, unknown> = {}) => oneRun(run, { n: 2, complete: false, ...more })
+
+test('an ended bench shows "Ended at 1 of 2 runs" and that again starts a new file; a stopped one too', async () => {
+  const idle = await mounted(ended())
+  expect(textOf(warnOf(idle)!)).toBe(tn('bench.endedAt', 2, { done: 1 }))
+  expect(textOf(warnOf(idle)!)).toBe('Ended at 1 of 2 runs; nothing is running it now. Run bench again starts a new file.')
+  expect(textOf(warnOf(await mounted(ended({ stopped: true })))!)).toBe(tn('bench.endedAt', 2, { done: 1 }))
+  // running, and done, say nothing of the kind
+  expect(warnOf(await mounted(ended(), { own: 'b1.json' }))).toBeUndefined()
+  expect(warnOf(await mounted(ended({ complete: true })))).toBeUndefined()
+})
+
+test('the picker chip and the head use the same word', async () => {
+  const listed = [{ ...files[0], complete: false }]
+  const m = await mount({}, false, files, config.backend, { files: listed, result: ended() })
+  await m.open()
+  const chip = all(m.find(n => n.tag === 'button' && n.props.class === 'open')!).find(n => classes(n).includes('chip'))!
+  expect(textOf(chip)).toBe(t('bench.state.idle'))
+  expect(t('bench.state.idle')).toBe('not finished')
+  expect(counts(m)).toContain(t('bench.state.idle'))
+  expect(Object.keys(uk)).not.toContain('bench.state.incomplete')
+})
+
+test('the head\'s h2 is the file name; the task line holds the counts', async () => {
+  const m = await mounted({ ...result, task: 'Write a slug function\nthen test it' })
+  const h2 = all(benchHead(m)).find(n => n.tag === 'h2')!
+  expect(textOf(h2)).toBe('b1.json')
+  const line = all(benchHead(m)).find(n => classes(n).includes('task'))!
+  expect(textOf(line)).toBe('Write a slug function · 1 harness × 1 run')
+  expect(line.props.title).toBe('Write a slug function\\u000athen test it')
+})
+
+test('film mode: the head\'s task line title hides a model the task names', async () => {
+  setFilm(true)
+  const m = await mounted({ ...result, task: 'ask secret-model to fix it' })
+  expect(all(benchHead(m)).find(n => classes(n).includes('task'))!.props.title).toBe('ask model to fix it')
+})
+
+test('PASS cards print no final; a FAIL one does', async () => {
+  const pass = textOf(runCard(await mounted(oneRun({})), 'aabbccdd'))
+  expect(pass).not.toContain('final')
+  expect(pass).toContain('PASS')
+  expect(textOf(runCard(await mounted(oneRun({ verdict: 'FAIL' })), 'aabbccdd'))).toContain('final')
+})
+
+test('a run at the timeout reads aborted (timeout); an earlier one reads aborted', async () => {
+  const at = textOf(runCard(await mounted(oneRun({ verdict: 'FAIL', reason: 'aborted', ms: 60_000 })), 'aabbccdd'))
+  expect(at).toContain('aborted (timeout)')
+  const early = textOf(runCard(await mounted(oneRun({ verdict: 'FAIL', reason: 'aborted', ms: 59_999 })), 'aabbccdd'))
+  expect(early).toContain('aborted')
+  expect(early).not.toContain('(timeout)')
+})
+
+test('an idle bench with a safe id shows mv -n …, and Copy puts it on the clipboard', async () => {
+  const written: string[] = []
+  Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: (s: string) => { written.push(s); return Promise.resolve() } } }, configurable: true })
+  try {
+    const m = await mounted(ended())
+    await pinFailing(m, 'aabbccdd')
+    expect(textOf(m.root)).toContain('runs/aabbccdd.jsonl.part')
+    expect(textOf(mvCode(m)!)).toBe('mv -n runs/aabbccdd.jsonl.part runs/aabbccdd.jsonl')
+    expect(t('bench.killed', { msg: '', id: 'x' })).toContain('serve')
+    m.button('Copy')!.props.onClick(); await settle()
+    expect(written).toEqual(['mv -n runs/aabbccdd.jsonl.part runs/aabbccdd.jsonl'])
+    // a stopped bench too
+    const s = await mounted(ended({ stopped: true }))
+    await pinFailing(s, 'aabbccdd')
+    expect(mvCode(s)).toBeDefined()
+  } finally { delete (globalThis as { navigator?: unknown }).navigator }
+})
+
+test('while the bench runs, a failed stream shows no command', async () => {
+  const m = await mounted(ended(), { own: 'b1.json' })
+  await pinFailing(m, 'aabbccdd')
+  expect(all(m.root).some(n => n.props.role === 'alert')).toBe(true)
+  expect(mvCode(m)).toBeUndefined()
+  expect(m.button('Copy')).toBeUndefined()
+})
+
+test('ids "a;b", "a/b", "../x", "-rf" show no command', async () => {
+  for (const id of ['a;b', 'a/b', '../x', '-rf', 'a..b', 'x'.repeat(65)]) {
+    const m = await mounted(ended({}, { trace: id }))
+    await pinFailing(m, id)
+    expect(all(m.root).some(n => n.props.role === 'alert'), id).toBe(true)
+    expect(mvCode(m), id).toBeUndefined()
+  }
+})
+
+test('pinning another run clears the command', async () => {
+  const two = { ...result, n: 2, complete: false, harnesses: [{ ...result.harnesses[0], runs: [result.harnesses[0].runs[0], { ...result.harnesses[0].runs[0], round: 2, trace: 'eeff0011' }] }] }
+  const m = await mounted(two)
+  await pinFailing(m, 'aabbccdd')
+  expect(mvCode(m)).toBeDefined()
+  globalThis.EventSource = class { static CLOSED = 2; readyState = 1; addEventListener() {} close() {} } as unknown as typeof EventSource
+  runCard(m, 'eeff0011').props.onClick(); await settle()
+  expect(mvCode(m)).toBeUndefined()
 })

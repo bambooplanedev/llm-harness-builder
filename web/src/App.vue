@@ -17,9 +17,9 @@ import Evolve from './Evolve.vue'
 import Proxy from './Proxy.vue'
 import Groups from './Groups.vue'
 import Preview from './Preview.vue'
-import { t, T, lang, LANGS, langName, setLang } from './i18n'
+import { t, T, lang, LANGS, langName, setLang, type Key } from './i18n'
 import { shown, namesIn } from './film'
-import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel } from './runInfo'
+import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel, outcome } from './runInfo'
 
 /** Read before any ref and any watch: the restored form is the first value, so restoring asks the server nothing more. */
 const draft = readDraft()
@@ -78,7 +78,7 @@ const fromBenchText = computed(() => {
     typeof b?.apiKeyEnv === 'string' && KEY_ENV.test(b.apiKeyEnv) && t('app.fromBenchKey', { env: b.apiKeyEnv })].filter(Boolean).join(' '), names.value)
 })
 const harnessNames = ref<string[]>([])
-const models = ref<string[]>([]); const modelsError = ref('')
+const models = ref<string[]>([]); const modelsError = ref<'' | { k: Key; message: string }>('')
 /** What the server says the picked model takes; undefined is unknown, and nothing is locked. */
 const modelInfo = ref<ServerInfo>()
 const workdir = ref(draft?.workdir ?? ''); const task = ref(draft?.task ?? DEMO_TASK)
@@ -153,10 +153,10 @@ async function refreshModels() {
       if (!baseConfig.value.backend.model) baseConfig.value.backend.model = b.model
     }
   }
-  catch (e) { models.value = []; modelsError.value = t('app.modelsError', { message: (e as Error).message }) }
+  catch (e) { models.value = []; modelsError.value = { k: 'app.modelsError', message: (e as Error).message } }
   if (b.model === picked) await refreshInfo() // a model picked from the list above is asked for by the model watch
 }
-const infoError = ref('')
+const infoError = ref<'' | { k: Key; message: string }>('')
 let infoAsk = 0
 /** Also drops an answer still on its way: it is about the backend or model before this change. */
 function forgetInfo() { infoAsk++; modelInfo.value = undefined; infoError.value = '' }
@@ -170,7 +170,7 @@ async function refreshInfo() {
     const info = await api.modelInfo(b.kind, b.baseUrl, b.model, b.apiKeyEnv)
     if (ask !== infoAsk) return // the backend or the model changed meanwhile: a later ask owns the answer
     modelInfo.value = info
-  } catch (e) { if (ask === infoAsk) infoError.value = t('app.infoError', { message: (e as Error).message }) }
+  } catch (e) { if (ask === infoAsk) infoError.value = { k: 'app.infoError', message: (e as Error).message } }
 }
 /** A structural knob the model does not take: the run would be refused, so the form says it before Run. */
 const refusal = computed(() => {
@@ -260,6 +260,8 @@ const endText = computed(() => {
   const c = endCause(events.value)
   return c ? shown(t(c.k, c.p), { ...names.value, models: [...names.value.models, runModelName.value, ...namesIn(events.value).models] }) : ''
 })
+const outcomeNames = computed(() => ({ ...names.value, models: [...names.value.models, runModelName.value, ...namesIn(events.value).models] }))
+const ended = computed(() => outcome(events.value))
 /** Task and the bar's Edit next run: focus that sat on a control the page takes away goes to the one that takes its place. */
 const taskRef = shallowRef<HTMLElement | null>(null), editRef = shallowRef<HTMLElement | null>(null)
 const focusOn = (el: typeof taskRef) => void nextTick(() => el.value?.focus())
@@ -309,6 +311,9 @@ const check = () => { verdict.value = ''; api.demoCheck(workdir.value, outbound(
 
 /** Loads a bench run's harness, its backend with it, into the form; the user presses Run themselves. The workdir stays:
  *  the run's was a temp folder, gone after the run. A copy: the form never writes into the bench's result. */
+const formRef = ref<InstanceType<typeof ConfigForm> | null>(null)
+/** New bench has no model to run on: the Workbench opens with its model field focused. */
+async function toModel() { tab.value = 'workbench'; await nextTick(); formRef.value?.focusModel() }
 function toWorkbench(c: HarnessConfig, from: string) {
   if (!discard()) return
   const was = config.value.backend
@@ -396,13 +401,13 @@ watch(() => config.value.backend.model, () => {
       <button class="settings" @click="settings?.showModal()">⚙ {{ t('settings.title') }}</button>
     </div>
     <!-- kept, not rebuilt: a trip to another tab leaves the open bench, run and Diff as they were. Two: yours and the example. -->
-    <KeepAlive :max="2"><Bench v-if="tab === 'bench'" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" /></KeepAlive>
+    <KeepAlive :max="2"><Bench v-if="tab === 'bench'" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" @to-model="toModel" /></KeepAlive>
     <Evolve v-if="tab === 'evolve'" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @workbench="openAdvanced" @use="useVersion" />
     <Proxy v-if="tab === 'proxy'" @open="r => { tab = 'workbench'; open(r.id, r.task, r.active) }" />
     <div class="layout wb" :class="{ folded: formFolded }" v-if="tab === 'workbench'">
       <div class="col left">
         <button class="fold" :aria-expanded="!formFolded" @click="formFolded = !formFolded">{{ formFolded ? 'Show form' : 'Hide form' }}</button>
-        <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" :loaded="loaded" :dirty="dirty()" :saved="saved" :saving="saving" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
+        <ConfigForm ref="formRef" v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" :loaded="loaded" :dirty="dirty()" :saved="saved" :saving="saving" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
       </div>
       <div class="col stage" ref="stage">
         <div v-if="restored" class="hint" role="status">{{ t('app.restored') }}<template v-if="strippedDraft">. {{ t('app.restoredStripped') }}</template> <button @click="discardDraft">Discard</button></div>
@@ -449,13 +454,17 @@ watch(() => config.value.backend.model, () => {
           <span>{{ shown(runModelName, { ...names, models: [...names.models, runModelName] }) }}</span>
           <code>{{ runId }}</code>
           <span v-if="head" class="muted">{{ new Date(head.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span>
-          <span :class="['chip', reasonTone(doneReason ?? 'running')]">{{ doneReason ?? 'running' }}</span>
+          <span :class="['chip', reasonTone(doneReason ?? 'running')]" :title="doneReason === 'final' ? t('run.finalTitle') : undefined">{{ doneReason ?? 'running' }}</span>
           <span v-if="endText" class="muted">{{ endText }}</span>
           <span v-if="exampleVerdict || verdict" :class="['chip', 'solid', (exampleVerdict || verdict) === 'PASS' ? 'ok' : 'err']">{{ exampleVerdict || verdict }}</span>
           <button v-if="!exampleOpen && harnessNames.includes(runHarness)" :title="t('run.loadHint')" @click="load(runHarness, true)">Load {{ runHarness }} into the form</button>
           <template v-if="compareId"><span>· vs <b>{{ runs.find(r => r.id === compareId)?.harness }}</b> <code>{{ compareId }}</code></span><button class="link" @click="compareWith('')">Stop comparing</button></template>
           <span v-if="compareError" class="muted">{{ compareError }}</span>
           <button aria-label="Close run" @click="close">×</button>
+        </div>
+        <div v-if="doneReason" class="outcome">
+          <span>{{ ended.answer === undefined ? t('run.noAnswer') : shown(t('run.answer', { text: ended.answer }), outcomeNames) }}</span>
+          <span v-if="ended.check" :class="ended.check.passed ? 'ok' : 'err'">{{ shown(t(ended.check.passed ? 'run.checkPassed' : 'run.checkFailed', { cmd: ended.check.command }), outcomeNames) }}</span>
         </div>
         <ContextBar :events="events" :num-ctx="runWindow(events)" />
         <Trace :events="events" :live="live" :task="runTask" :names="names" :compare-events="compareId && !compareError ? compareEvents : undefined" :compare-id="compareId" @approve="approve" />

@@ -6,13 +6,14 @@ import Sources from './Sources.vue'
 import { t, tn, T } from './i18n'
 import type { Delta, HarnessEvent } from './api'
 import { mcpApprovalServer, mcpCounts, showableText, UNTIL_BASH, PROMPT_HOOK } from '../../src/core/events'
-import { analyzeTrace, summaryLine } from '../../src/core/analyze'
+import { analyzeTrace, analysisCells } from '../../src/core/analyze'
 import { diffsBySeq, versusBySeq, sourcesOf } from './reqDiffs'
 import { lineLabels, type Source } from '../../src/core/sources'
 import { isNoChange, type ReqDiff as ReqDiffT } from '../../src/core/diff'
 import { anatomies, anatomyLine } from '../../src/core/anatomy'
 import { film, filmDeep, filmText, namesIn, shown, type FilmNames } from './film'
 import { endCause } from './runInfo'
+import { analysisWords } from './benchInfo'
 // approvable is a Boolean-typed prop, so Vue casts an ABSENT value to `false` (not `undefined`).
 // App.vue's live Workbench never passes this prop and needs the opposite default -- only a
 // finished/replayed trace (Bench.vue, Diff.vue) opts out by passing `false` explicitly.
@@ -54,7 +55,7 @@ const answered = computed(() => {
   return ids
 })
 const analysis = computed(() => analyzeTrace(shownEvents.value))
-const summary = computed(() => shownEvents.value.length ? summaryLine(analysis.value) : '')
+const summary = computed(() => shownEvents.value.length ? analysisWords(analysisCells(analysis.value), { full: true, unanswered: analysis.value.unanswered }) : '')
 /** callId → the turn whose request first went out without that result. */
 const stubbedAt = computed(() => {
   const m = new Map<string, number>(), s = analysis.value.stubs
@@ -79,7 +80,7 @@ const pretty = (v: unknown) => JSON.stringify(v, null, 2)
 const rawText = new WeakMap<object, string>()
 const raw = (e: HarnessEvent) => rawText.get(e) ?? (rawText.set(e, pretty(e.type === 'llm_request' ? e.payload : (e as Extract<HarnessEvent, { type: 'llm_response' }>).raw)), rawText.get(e)!)
 /** The CLI's knobs_off line: what the file sets and was not sent, and who said so. */
-const knobsOff = computed(() => shownEvents.value.flatMap(e => e.type === 'knobs_off' ? e.off.map(o => `${o.knob} ${JSON.stringify(o.value)} not sent: ${o.reason}`) : []))
+const knobsOff = computed(() => shownEvents.value.flatMap(e => e.type === 'knobs_off' ? e.off.map(o => ({ knob: o.knob, value: JSON.stringify(o.value), reason: o.reason })) : []))
 /** The anatomy of every request the trace shows, and the same by event seq: counts only, from the trace as recorded. */
 const anat = computed(() => anatomies(props.events))
 /** Strip column click: open that turn's inspector (view A) and scroll to it. */
@@ -152,7 +153,7 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
 </script>
 <template>
   <div v-if="bars && summary" class="analysis" :title="t('h.analysis')">{{ summary }}</div>
-  <div v-for="k in bars ? knobsOff : []" :key="k" class="warn">{{ k }}</div>
+  <div v-for="(k, i) in bars ? knobsOff : []" :key="i" class="warn"><T k="trace.notSent"><template #knob>{{ k.knob }}</template><template #value>{{ k.value }}</template><template #reason><code>{{ k.reason }}</code></template></T></div>
   <div v-if="compareEvents && requestCount && (differing.length || versusBySeqM.size === requestCount)" class="vs-summary muted">{{ differing.length ? t('trace.vsSummary', { id: compareId ?? '', n: differing.length, m: requestCount, turn: eventBySeq.get(differing[0])?.turn ?? 0 }) : t('trace.vsSame', { id: compareId ?? '' }) }}</div>
   <Anatomy v-if="bars" :items="anat" @pick="pick" />
   <div v-if="task" class="ev user">{{ shown(task, names) }}</div>

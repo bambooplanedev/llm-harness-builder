@@ -100,6 +100,11 @@ export function benchConsent(job: { task: string; size?: number; n: number; time
   ].join('\n')
 }
 
+/** Most harnesses one bench may take. */
+export const BENCH_MAX_HARNESSES = 8
+export const DEMO_HARNESSES = ['bare', 'tuned-nothink', 'tuned-hermes']
+/** tuned-nothink sets backend.think, which config.ts refuses on a hosted API (openai kind with a key): there demo runs tuned. */
+export const demoHarnesses = (kind?: string, apiKeyEnv?: string): string[] => kind === 'openai' && apiKeyEnv ? DEMO_HARNESSES.map(h => h === 'tuned-nothink' ? 'tuned' : h) : DEMO_HARNESSES
 /** The tasks `bench` runs and the largest size of each (0 = no sizes), for the page: tasks.ts reads files and cannot reach the browser. A test keeps the two equal. */
 export const BENCH_TASKS: Record<string, number> = { slug: 0, pool: 10, pool2: 10, pool3: 10, sift: 12, triage: 12, judge: 12, polyglot: 47 }
 

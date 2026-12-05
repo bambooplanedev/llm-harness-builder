@@ -28,8 +28,9 @@ async function send(url: string, init?: RequestInit) {
   const r = await fetch(url, { headers: { 'content-type': 'application/json' }, ...init })
   return { r, body: await r.json().catch(() => ({})) }
 }
-/** `status`: the HTTP status, for a caller that tells one failure from another (a gone harness is a 404; its message is any route's). */
-const failed = (r: Response, body: any) => Object.assign(new Error(body.error ?? body.errors?.join('; ') ?? `${r.status}`), { status: r.status })
+/** `status`: the HTTP status, for a caller that tells one failure from another (a gone harness is a 404; its message is any route's).
+ *  `errors`: the server's list, for a caller that shows each line; the message joins them. */
+const failed = (r: Response, body: any) => Object.assign(new Error(body.error ?? body.errors?.join('; ') ?? `${r.status}`), { status: r.status, errors: Array.isArray(body.errors) ? body.errors.map(String) as string[] : undefined })
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
   const { r, body } = await send(url, init)
   if (!r.ok) throw failed(r, body)
@@ -62,7 +63,7 @@ export const api = {
   bench: (file?: string, example?: boolean) => j<{ files: BenchFile[]; own?: string; result?: BenchResult; active?: ActiveTrace; analysis?: Record<string, AnalysisCells> }>(
     `/api/bench?${new URLSearchParams({ ...file ? { file } : {}, ...example ? { example: '1' } : {} })}`),
   /** Like evolveStart: a 409 that carries a consent is an answer — nothing started, the user has to say yes to its text first. */
-  benchAgain: (file: string, accept?: string) => startOrAsk('/api/bench/again', { file, accept }),
+  benchAgain: (file: string, accept?: string, n?: number) => startOrAsk('/api/bench/again', { file, accept, n }),
   benchNew: (body: { harnesses: string[]; task: string; size?: number; n: number; backend: { kind: string; baseUrl: string; model: string; apiKeyEnv?: string }; accept?: string }) =>
     startOrAsk('/api/bench/new', body),
   benchStop: () => j<{ ok: true }>('/api/bench/stop', { method: 'POST' }),

@@ -9,7 +9,7 @@ import { setFilm } from '../web/src/film'
 import { harness } from './helpers'
 import type { HarnessEvent } from '../src/core/events.js'
 import { readFileSync } from 'node:fs'
-import { en } from '../web/src/i18n'
+import { en, lang } from '../web/src/i18n'
 import { uk } from '../web/src/uk'
 import { anatomy, anatomyLine } from '../src/core/anatomy.js'
 
@@ -64,13 +64,36 @@ const stubbed: HarnessEvent[] = [
 
 test('the trace says what the stub removed: a summary line, and a mark on the result', async () => {
   const html = await renderToString(createSSRApp(Trace, { events: stubbed, task: 'x', approvable: false }))
-  expect(html).toContain('first stub t3 (ate: read_file a.txt)')
+  expect(html).toContain('turn 3: first tool result stubbed (read_file a.txt)')
   expect(html).toContain('stubbed at t3')
 })
 
-test('the analysis line explains its terms on hover; its text stays the CLI line', async () => {
+test('the analysis line explains its terms on hover; its text is in words', async () => {
   const html = await renderToString(createSSRApp(Trace, { events: stubbed, task: 'x', approvable: false }))
-  expect(html).toContain(`<div class="analysis" title="${en['h.analysis']}">first stub t3 (ate: read_file a.txt)`)
+  expect(html).toContain(`<div class="analysis" title="${en['h.analysis']}">turn 3: first tool result stubbed (read_file a.txt)`)
+})
+
+test('under uk the analysis line and knobs-off read Ukrainian, with the server\'s text in code', async () => {
+  lang.value = 'uk'
+  try {
+    const html = await renderToString(createSSRApp(Trace, { events: [{ seq: 0, turn: 0, ts: 0, type: 'knobs_off', off: [{ knob: 'temperature', value: 0.2, reason: 'm takes no temperature (src)' }] }, ...stubbed], task: 'x', approvable: false }))
+    expect(html).toContain(`>${uk['an.stub'].replace('{turn}', '3').replace('{ate}', 'read_file a.txt')} · ${uk['an.noEdit']} · ${uk['an.noLoop']}`)
+    expect(plain(html)).toContain(`${uk['trace.notSent'].split('{reason}')[0].replace('{knob}', 'temperature').replace('{value}', '0.2')}<code>m takes no temperature (src)</code>`)
+    expect(html).not.toContain('not sent')
+    expect(html).not.toContain('first tool result')
+  } finally { lang.value = 'en' }
+})
+
+test('a loop path with \\u202e shows escaped in the trace line too', async () => {
+  const bad = (p: string): HarnessEvent[] => [
+    { seq: 0, turn: 1, ts: 0, type: 'tool_call', call: { callId: 'e1', name: 'edit_file', args: { path: p, old: 'x', new: 'y' } } },
+    { seq: 1, turn: 1, ts: 0, type: 'tool_result', callId: 'e1', name: 'edit_file', output: 'old text not found', error: true },
+    { seq: 2, turn: 2, ts: 0, type: 'tool_call', call: { callId: 'e2', name: 'edit_file', args: { path: p, old: 'x', new: 'y' } } },
+    { seq: 3, turn: 2, ts: 0, type: 'tool_result', callId: 'e2', name: 'edit_file', output: 'old text not found', error: true },
+  ]
+  const html = await renderToString(createSSRApp(Trace, { events: bad('src/\u202ea.js'), task: 'x', approvable: false }))
+  expect(html).toContain('loop on src/\\u202ea.js: 2 edits (other error ×2)')
+  expect(html.slice(0, html.indexOf('</div>'))).not.toContain('\u202e')
 })
 
 test('an empty trace shows no summary line', async () => {
@@ -79,11 +102,13 @@ test('an empty trace shows no summary line', async () => {
 })
 
 const replay = (evs: HarnessEvent[]) => renderToString(createSSRApp(Trace, { events: evs, task: 'x', approvable: false }))
+/** Rendered text, without the fragment markers the SSR puts around each slot. */
+const plain = (html: string) => html.replace(/<!--.*?-->/g, '')
 const noBars = (evs: HarnessEvent[]) => renderToString(createSSRApp(Trace, { events: evs, task: 'x', approvable: false, bars: false }))
 
 test('knobs the model does not take are said above the trace', async () => {
   const html = await replay([{ seq: 0, turn: 0, ts: 0, type: 'knobs_off', off: [{ knob: 'temperature', value: 0.2, reason: 'm takes no temperature (src)' }] }])
-  expect(html).toContain('temperature 0.2 not sent: m takes no temperature (src)')
+  expect(plain(html)).toContain('temperature 0.2 not sent: <code>m takes no temperature (src)</code>')
   expect(html.indexOf('not sent')).toBeLessThan(html.indexOf('class="ev user"'))
 })
 

@@ -64,6 +64,19 @@ bench, and each card in it shows the bench's task and each harness's result. Ben
 place across tabs and stops polling while another tab of the page is shown; a hidden browser page
 still polls every 30 s.
 
+A bench head is the file's name. A file that stopped before its last run says "not finished" (or
+"stopped" when it was stopped) and "Ended at {done} of {n} runs", and **Open latest bench** opens
+the newest file. **Run bench again** has an n box beside it in the head; n goes into the consent's
+text, so a yes to one n does not start another, and is sent only when it differs from the bench's
+own. Where two
+harnesses are not told apart, the vs column says how many runs each would need ("~N runs each").
+A finished run shows its answer and its check line under its head. The context bar is labelled
+with the history, last request and budget, is 4 px tall, turns warn-coloured from 90 % of the
+budget and red with "over by N tok" past it. A run cut off by the timeout reads `aborted
+(timeout)`, and for a killed run the page offers a `mv -n` command to copy that recovers its
+trace. Cards and the trace state the analysis in words: the turn of the first stub, the first
+edit, a loop on a path with its kinds of failed edit, a reread, an unanswered last request.
+
 The open run has a heading with its verdict, why it ended, **To Workbench** and ×. **To Workbench**
 loads that run's harness and backend as a copy and keeps your workdir; a notice names what was
 loaded and what replaced your backend (kind, host, model, and the key's env name when it is a valid
@@ -105,6 +118,14 @@ the Runs list, and **Examples** on the Bench tab, open the bench that ships with
   a prompt hook or `tools.bashEnv`, the page first shows what will run without asking and starts once
   you tick the box. **Stop bench** stops it the way Ctrl-C does: the
   finished runs stay in the JSON.
+  Up to 8 harnesses can be picked, with a filter box; the demo harnesses come first, then the
+  server's list in order. The task has a one-line description and, for tasks with a size, a size
+  hint (such as "number of buggy units, 1-N"). With no model picked it says "Pick a model in
+  Workbench". Runs default to 5 per harness, and a live line says what that n can tell apart:
+  3 runs cannot tell two harnesses apart whatever they score (it takes at least 4), 5 runs only
+  5/5 against 0/5, and 10 runs a PASS gap of 6 at the ends (6/10 against 0/10) or 7 or more
+  anywhere. A
+  warning names the task and the number of runs, and a failed start lists its errors.
 
 Every run, from the UI or the CLI, is kept in `./runs/*.jsonl`. Start `serve` from the same
 directory to browse them, and reload the list after a CLI run. On every start `serve` adds the shipped

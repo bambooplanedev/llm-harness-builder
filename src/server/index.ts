@@ -13,7 +13,7 @@ import { createBackend, type Backend } from '../core/backends/index.js'
 import { keyRedactor } from '../core/redact.js'
 import { unreachable } from '../core/preflight.js'
 import type { HarnessEvent } from '../core/events.js'
-import { benchFileName, BENCH_TASKS, benchConsent, unaskedLines, backendLines } from '../core/bench.js'
+import { benchFileName, BENCH_MAX_HARNESSES, BENCH_TASKS, benchConsent, unaskedLines, backendLines } from '../core/bench.js'
 import { TASKS, checkSlug } from '../core/tasks.js'
 import { childEnv } from '../core/tools/env.js'
 import { loadRepoTasks, consentText, consentHash, hasConsent, saveConsent } from '../core/repo-tasks.js'
@@ -31,6 +31,9 @@ const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javasc
 const MAX_BODY_BYTES = 5e6
 
 /** A bench JSON the page may name: one plain segment ending in .json. */
+/** Runs per harness the page may ask for: New bench and Run bench again share it. */
+const isRuns = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 50
+const RUNS_ERROR = 'n must be an integer from 1 to 50'
 const benchName = (f: unknown): f is string => typeof f === 'string' && safeName(f) && f.endsWith('.json')
 /** The words for a key the environment of serve does not hold, or undefined. */
 const keyMissing = (b: HarnessConfig['backend']) => {
@@ -172,7 +175,7 @@ export async function startServer(opts: ServerOpts) {
           const name = f.slice(0, -5)
           try { const d = JSON.parse(await readFile(path.join(opts.harnessesDir, f), 'utf8')).description; return typeof d === 'string' ? { name, description: d } : { name } } catch { return { name } }
         }))
-        return json(res, 200, list)
+        return json(res, 200, list.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
       }
       if ((mm = m('GET', /^\/api\/harnesses\/([^/]+)$/))) {
         if (!safeName(mm[1])) return json(res, 400, { error: 'bad name' })
@@ -210,8 +213,9 @@ export async function startServer(opts: ServerOpts) {
       }
       if (opts.cli && m('POST', /^\/api\/bench\/again$/)) {
         // The same bench once more, from its own JSON: the harnesses as recorded, the task, size, n and timeout. A new JSON, the old one stays.
-        const { file, accept } = await readBody(req)
+        const { file, accept, n: asked } = await readBody(req)
         if (!benchName(file)) return json(res, 400, { error: 'bad name' })
+        if (asked !== undefined && !isRuns(asked)) return json(res, 400, { errors: [RUNS_ERROR] })
         if (busy()) return json(res, 409, { error: busy() }) // before the consent question: nobody accepts while the slot is taken
         const opened = await store.benchOpen(file)
         if (!opened) return json(res, 404, { error: 'not a bench file' })
@@ -224,13 +228,14 @@ export async function startServer(opts: ServerOpts) {
           // By place, never by the name in the file: that name is what has not been checked.
           ...r.harnesses.flatMap((h, i) => validateConfig(h?.config).map(e => `harness ${i + 1}: ${e}`))]
         if (errors.length) return json(res, 400, { errors })
-        const text = benchConsent({ task: task as string, size: r.size, n: r.n, timeoutS: r.timeoutS }, r.harnesses.map(h => ({ name: h.config.name, config: h.config })), true)
+        const n = asked ?? r.n
+        const text = benchConsent({ task: task as string, size: r.size, n, timeoutS: r.timeoutS }, r.harnesses.map(h => ({ name: h.config.name, config: h.config })), true)
         if (accept !== sha256(text)) return json(res, 409, { consent: { text, hash: sha256(text) } })
         const dir = await mkdtemp(path.join(tmpdir(), 'lhb-again-'))
         const harnesses = await Promise.all(r.harnesses.map(async (h, i) => { const f = path.join(dir, `${i}.json`); await writeFile(f, JSON.stringify(h.config)); return f }))
         const cleanup = () => void rm(dir, { recursive: true, force: true })
         // `--x=value`: a value from the file that starts with `-` stays a value. The CLI checks every one of them.
-        const { status, body } = await startBench([`--task=${task}`, ...r.size ? [`--size=${r.size}`] : [], `--n=${r.n}`, `--timeout=${r.timeoutS}`, ...harnesses], cleanup)
+        const { status, body } = await startBench([`--task=${task}`, ...r.size ? [`--size=${r.size}`] : [], `--n=${n}`, `--timeout=${r.timeoutS}`, ...harnesses], cleanup)
         if (status === 409) cleanup() // no child, so no exit to clean up on
         return json(res, status, body)
       }
@@ -240,10 +245,10 @@ export async function startServer(opts: ServerOpts) {
         if (busy()) return json(res, 409, { error: busy() }) // before the consent question: nobody accepts while the slot is taken
         const errors: string[] = []
         const names = Array.isArray(body.harnesses) ? [...new Set(body.harnesses)] : []
-        if (names.length < 1 || names.length > 8) errors.push('harnesses: pick 1 to 8')
+        if (names.length < 1 || names.length > BENCH_MAX_HARNESSES) errors.push('harnesses: pick 1 to 8')
         const { size, n } = body
         errors.push(...sizeErrors(body.task, size))
-        if (!(Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 50)) errors.push('n must be an integer from 1 to 50')
+        if (!isRuns(n)) errors.push(RUNS_ERROR)
         const f = (body.backend ?? {}) as Record<string, unknown>
         const b = { kind: f.kind, baseUrl: f.baseUrl, model: f.model, temperature: 0, ...(f.apiKeyEnv !== undefined ? { apiKeyEnv: f.apiKeyEnv } : {}) }
         const backErrs = backendErrors(b)
