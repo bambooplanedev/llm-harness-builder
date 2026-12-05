@@ -179,6 +179,26 @@ test('Create demo project fills Workdir; once the run is done, Check shows its v
   } finally { globalThis.EventSource = savedES }
 })
 
+test('a live run says it waits for your approval, and its turn once a tool result comes back', async () => {
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/demo': { workdir: '/tmp/lhb-demo-x' } }
+  const app = await mount(answers)
+  let es: { onmessage?: (m: { data: string }) => void } = {}
+  const savedES = globalThis.EventSource
+  globalThis.EventSource = class { static CLOSED = 2; constructor() { es = this } addEventListener() {} close() {} } as unknown as typeof EventSource
+  try {
+    const button = (t: string) => all(app.root).find(n => n.tag === 'button' && textOf(n) === t)
+    button('Create demo project')!.props.onClick(); await settle()
+    answers['/api/runs'] = { runId: 'r1' }
+    button('Run')!.props.onClick(); await settle()
+    const send = (e: object) => { es.onmessage!({ data: JSON.stringify(e) }) }
+    send({ seq: 0, turn: 1, ts: 0, type: 'approval_required', call: { callId: 'c1', name: 'bash', args: { command: 'ls' } } }); await settle()
+    expect(textOf(app.root)).toContain('waiting for your approval')
+    send({ seq: 1, turn: 2, ts: 0, type: 'tool_result', callId: 'c1', name: 'bash', output: 'ok' }); await settle()
+    expect(textOf(app.root)).not.toContain('waiting for your approval')
+    expect(textOf(app.root)).toContain('running · turn 2')
+  } finally { globalThis.EventSource = savedES }
+})
+
 test('the family note says what the button changed, and follows a language switch', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
   all(app.root).find(n => n.tag === 'button' && textOf(n) === 'qwen3')!.props.onClick(); await settle()
@@ -821,4 +841,95 @@ test('preview: the lines for too large, cut, no base and an MCP server; a refuse
   expect(text).toContain('unknown tool: a\\u202eb')
   expect(text).toContain(en['preview.laterMcp'].replace('{name}', 'model-fs'))
   expect(all(block(noBase.root)!).some(x => x.tag === 'pre')).toBe(true)
+})
+
+/** An EventSource stub that hands the test every stream it opened. */
+function streamsOf() {
+  const streams: { url: string; onmessage?: (m: { data: string }) => void }[] = []
+  const saved = globalThis.EventSource
+  globalThis.EventSource = class { static CLOSED = 2; s: (typeof streams)[number]; constructor(url: string) { this.s = { url }; streams.push(this.s) }
+    set onmessage(f: (m: { data: string }) => void) { this.s.onmessage = f } set onerror(_: unknown) {} addEventListener() {} close() {} } as unknown as typeof EventSource
+  return { streams, restore: () => { globalThis.EventSource = saved } }
+}
+const ev = (seq: number, e: object) => ({ data: JSON.stringify({ seq, turn: 1, ts: 0, ...e }) })
+const headOf = (root: N) => all(root).find(n => n.props.class === 'run-head')
+
+test('an opened run has a header: harness, model, id, why it ended; × closes the run', async () => {
+  const runs = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }]
+  const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': runs, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    expect(headOf(app.root)).toBeUndefined()
+    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'zed-7b' } }))
+    es.streams[0].onmessage!(ev(1, { type: 'done', reason: 'final' })); await settle()
+    const h = textOf(headOf(app.root)!)
+    for (const s of ['bare', 'zed-7b', 'r1', 'final', 'Load bare into the form']) expect(h).toContain(s)
+    expect(textOf(app.root).split('zed-7b').length).toBeGreaterThan(2) // the header and the trace
+    all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
+    expect(headOf(app.root)).toBeUndefined()
+    expect(textOf(app.root)).not.toContain('zed-7b')
+  } finally { es.restore() }
+})
+
+test('film mode: the header does not name the run\'s model', async () => {
+  const runs = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }]
+  const app = await mount({ '/api/harnesses': [], '/api/runs': runs, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    setFilm(true)
+    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'qwen-secret' } })); await settle()
+    expect(textOf(headOf(app.root)!)).toContain('r1')
+    expect(textOf(headOf(app.root)!)).not.toContain('qwen-secret')
+  } finally { es.restore() }
+})
+
+test('Start here PASS: the header carries the verdict and offers no load', async () => {
+  const ex = [{ id: '059867d3', harness: 'bare', task: 'demo task', started: 1, active: false, reason: 'final' }]
+  const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': [], '/api/runs?example=1': ex, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    all(app.root).find(n => n.tag === 'button' && textOf(n) === 'PASS')!.props.onClick(); await settle()
+    const h = headOf(app.root)!
+    expect(all(h).some(n => n.props.class?.includes?.('chip') && textOf(n) === 'PASS')).toBe(true)
+    expect(textOf(h)).toContain('059867d3')
+    expect(all(h).some(n => n.tag === 'button' && textOf(n).startsWith('Load'))).toBe(false)
+  } finally { es.restore() }
+})
+
+test('after an example, a normal run shows neither its PASS nor its harness', async () => {
+  const ex = [{ id: '059867d3', harness: 'exharness', task: 'demo task', started: 1, active: false, reason: 'final' }]
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/runs?example=1': ex, '/api/models': [] }
+  const app = await mount(answers)
+  const es = streamsOf()
+  try {
+    all(app.root).find(n => n.tag === 'button' && textOf(n) === 'PASS')!.props.onClick(); await settle()
+    expect(textOf(headOf(app.root)!)).toContain('exharness')
+    answers['/api/runs'] = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }]
+    es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle() // refreshes the list
+    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    const h = headOf(app.root)!
+    expect(textOf(h)).toContain('bare')
+    expect(textOf(h)).not.toContain('exharness')
+    expect(all(h).some(n => n.props.class?.includes?.('chip') && textOf(n) === 'PASS')).toBe(false)
+  } finally { es.restore() }
+})
+
+test('the context bar reads the run\'s own num_ctx, not the form\'s', async () => {
+  const runs = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }, { id: 'r2', harness: 'bare', task: 'second task', started: 2, active: false }]
+  const app = await mount({ '/api/harnesses': [], '/api/runs': runs, '/api/models': [] })
+  const es = streamsOf()
+  const bar = () => all(app.root).find(n => n.tag === 'small' && textOf(n).includes('tok'))!
+  try {
+    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'm', options: { num_ctx: 4096 } } }))
+    es.streams[0].onmessage!(ev(1, { type: 'context_stats', estimatedTokens: 100, droppedChars: 0, budgetTokens: 3000 })); await settle()
+    expect(textOf(bar())).toContain('num_ctx 4096')
+    expect(textOf(bar())).not.toContain('num_ctx 8192')
+    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('second task'))!.props.onClick(); await settle()
+    es.streams[1].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'm' } }))
+    es.streams[1].onmessage!(ev(1, { type: 'context_stats', estimatedTokens: 100, droppedChars: 0, budgetTokens: 3000 })); await settle()
+    expect(textOf(bar())).not.toContain('num_ctx')
+  } finally { es.restore() }
 })

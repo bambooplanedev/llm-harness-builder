@@ -8,6 +8,7 @@ import { t, tn, T, lang } from './i18n'
 import Diff from './Diff.vue'
 import type { DiffSide } from '../../src/core/diff'
 import { shown } from './film'
+import { reasonTone } from './runInfo'
 
 const emit = defineEmits<{ toWorkbench: [config: HarnessConfig, workdir: string]; example: [on: boolean] }>()
 /** The Workbench form's model: New bench always runs on it. `example`: the shipped recorded bench, read-only — its backend is not yours. */
@@ -76,8 +77,6 @@ const hasCost = computed(() => runs.value.some(r => r.costUsd !== undefined))
 const openHarness = computed(() => sideA.value?.name)
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`
 const ci = (pass: number, n: number) => wilson(pass, n) ?? [0, 0]
-/** PASS ends green, a run that ran into a wall red, the rest (turns, loop, abort) amber. */
-const reasonTone = (r: string) => r === 'final' ? 'ok' : r.endsWith('error') ? 'err' : 'warn'
 /** The biggest prompt + reply of any run: the one that came closest to the window. */
 const hasPeak = computed(() => runs.value.some(r => r.peakTokens !== undefined))
 const peak = (h: BenchHarness) => Math.max(0, ...h.runs.map(r => r.peakTokens ?? 0)) || undefined
@@ -258,7 +257,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
               <div class="line"><span><b>{{ runTitle(r) }}</b> <span :class="['chip', 'solid', r.verdict === 'PASS' ? 'ok' : 'err']">{{ r.verdict }}</span> {{ r.reason }}</span><span>{{ r.turns }} turns · {{ r.toolCalls }} tool calls · {{ mmss(r.ms) }}</span></div>
               <div v-if="r.verdict === 'FAIL' && r.reason === 'final'">{{ t('bench.redTests') }}</div>
               <div v-if="r.lastError" class="clip" :title="shown(r.lastError, names)">{{ shown(r.lastError, names) }}</div>
-              <div v-if="r.trace && analysis[r.trace]" class="analysis">{{ cellsLine(analysis[r.trace]) }}</div>
+              <div v-if="r.trace && analysis[r.trace]" class="analysis" :title="t('h.analysis')">{{ cellsLine(analysis[r.trace]) }}</div>
               <small class="where">
                 <template v-if="r.trace">{{ r.trace }}</template>
                 <template v-else>{{ t('bench.noTrace') }}</template> · {{ shown(r.workdir, names) }}

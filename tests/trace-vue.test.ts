@@ -66,6 +66,11 @@ test('the trace says what the stub removed: a summary line, and a mark on the re
   expect(html).toContain('stubbed at t3')
 })
 
+test('the analysis line explains its terms on hover; its text stays the CLI line', async () => {
+  const html = await renderToString(createSSRApp(Trace, { events: stubbed, task: 'x', approvable: false }))
+  expect(html).toContain(`<div class="analysis" title="${en['h.analysis']}">first stub t3 (ate: read_file a.txt)`)
+})
+
 test('an empty trace shows no summary line', async () => {
   const html = await renderToString(createSSRApp(Trace, { events: [], task: 'x', approvable: false }))
   expect(html).not.toContain('no stub')
@@ -102,7 +107,23 @@ test('each request says its anatomy above the raw JSON, in either format; an emp
   expect(html).toContain(en['trace.anatomyEstimate'])
   expect((html.match(new RegExp(en['trace.anatomyEstimate'], 'g')) ?? []).length).toBe(1) // not for the exact turn
   expect(html.indexOf(la)).toBeLessThan(html.indexOf('&quot;system&quot;'))
-  expect(html.match(/ tok</g)?.length).toBe(2) // nothing for the empty body
+  expect(html.match(/ tok</g)?.length).toBe(3) // two anatomy lines plus turn 1's head; nothing for the empty body
+})
+
+// The done line says why the run ended (F39): endCause picks the cause; an empty message adds nothing.
+const doneText = async (evs: HarnessEvent[]) => (await replay(evs)).replace(/<[^>]+>/g, '').replace(/&#39;/g, "'")
+test('the done line of an aborted run says what it was waiting for', async () => {
+  const text = await doneText([
+    { seq: 0, turn: 6, ts: 0, type: 'llm_request', payload: {} },
+    { seq: 1, turn: 6, ts: 0, type: 'done', reason: 'aborted', turns: 6, toolCallCount: 5 },
+  ])
+  expect(text).toContain("done: aborted · 6 turns · 5 tool calls · aborted while waiting for the model's reply to turn 6")
+})
+
+test('an error done with no error event adds no trailing separator', async () => {
+  const text = await doneText([{ seq: 0, turn: 1, ts: 0, type: 'done', reason: 'backend_error', turns: 1, toolCallCount: 0 }])
+  expect(text).toContain('done: backend_error · 1 turns · 0 tool calls')
+  expect(text).not.toContain('tool calls ·')
 })
 
 test('the hints for prompted mode and for thinking blocks show up on their requests', async () => {
@@ -425,4 +446,33 @@ test('request diff: a labelled system line stays `+ <label>: line`', async () =>
   const t = (await opened([reqEv(0, 1, sys('one')), reqEv(1, 2, sys('one\nuse tabs'))])).text()
   expect(t).toContain('+ CLAUDE.md: use tabs')
   expect(t).not.toContain(': + CLAUDE.md: use tabs')
+})
+
+// A6: turn heads, long output folded.
+const lines30 = Array.from({ length: 30 }, (_, i) => `L${i + 1}`).join('\n')
+const longResult = (error?: boolean): HarnessEvent[] => [{ seq: 0, turn: 1, ts: 0, type: 'tool_result', callId: 'c', name: 'bash', output: lines30, error }]
+const mountTrace = (evs: HarnessEvent[]) => {
+  const root = node('root'), app = createApp(Trace, { events: evs, task: 'x', approvable: false, bars: false }); apps.push(app); app.mount(root)
+  return root
+}
+
+test('a 30-line tool result shows 12 lines and unfolds on click', async () => {
+  const root = mountTrace(longResult())
+  expect(textOf(root)).toContain('L12')
+  expect(textOf(root)).not.toContain('L13')
+  const btn = all(root).find(n => n.tag === 'button' && textOf(n) === 'show all (30 lines)')!
+  btn.props.onClick({}); await nextTick()
+  expect(textOf(root)).toContain('L30')
+})
+
+test('an error tool result is never folded', async () => {
+  const root = mountTrace(longResult(true))
+  expect(textOf(root)).toContain('L30')
+  expect(textOf(root)).not.toContain('show all')
+})
+
+test('a turn head carries the latency and prompt tokens', async () => {
+  const evs: HarnessEvent[] = [{ seq: 0, turn: 1, ts: 0, type: 'llm_response', raw: {}, content: 'hi', latencyMs: 1900, usage: { promptTokens: 500, completionTokens: 3 } as any }]
+  expect(await render({ events: evs })).toContain('<div class="turn-head">turn 1 · 1900ms · 500 tok</div>')
+  expect(await render({ events: [{ seq: 0, turn: 0, ts: 0, type: 'llm_request', payload: {} }] })).not.toContain('turn-head')
 })

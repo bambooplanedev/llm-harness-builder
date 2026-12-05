@@ -15,6 +15,7 @@ import Groups from './Groups.vue'
 import Preview from './Preview.vue'
 import { t, T, lang, LANGS, langName, setLang } from './i18n'
 import { shown } from './film'
+import { runModel, runWindow, reasonTone } from './runInfo'
 
 const tab = ref<'workbench' | 'bench' | 'evolve' | 'proxy'>('workbench')
 /** The Bench tab shows the recorded bench shipped with the package instead of ./runs: read-only, no model. */
@@ -83,6 +84,9 @@ const isDone = () => events.value.some(e => e.type === 'done')
 const running = () => !!ownRun.value && runId.value === ownRun.value && !isDone()
 /** Abort is enabled for a run this page started, or for any opened run the server still marks active — never for a run that only looks live because it has no `done` yet (a proxy session), which would 404. */
 const canAbort = () => !!runId.value && !isDone() && (running() || openActive.value)
+const waiting = computed(() => running() && events.value.at(-1)?.type === 'approval_required')
+const turnNow = computed(() => events.value.at(-1)?.turn ?? 0)
+const toApproval = () => document.querySelector('.ev.approval')?.scrollIntoView({ block: 'center' })
 
 async function refreshModels() {
   modelsError.value = ''
@@ -144,8 +148,18 @@ async function load(name: string, keepBackend = false) {
   rebase()
 }
 async function saveAs(name: string) { error.value = ''; try { config.value.name = name; const saved = JSON.stringify(config.value); await api.saveHarness(name, outbound(config.value)); baseConfig.value = JSON.parse(saved); await refreshLists() } catch (e) { error.value = (e as Error).message } }
+/** The recorded run on screen from Start here: its summary and PASS/FAIL, since `runs` lists only the page's own. */
+const exampleHead = ref<RunSummary>(); const exampleVerdict = ref<'' | 'PASS' | 'FAIL'>('')
+/** The summary of the open run; none yet for a run just started (the header then falls back to the form's harness name). */
+const head = computed(() => runs.value.find(r => r.id === runId.value) ?? exampleHead.value)
+const runHarness = computed(() => head.value?.harness ?? config.value.name)
+const doneReason = computed(() => { const d = events.value.filter(e => e.type === 'done').pop(); return d?.type === 'done' ? d.reason : undefined })
+const runModelName = computed(() => runModel(events.value) ?? '')
+function close() {
+  compareWith(''); unsub?.(); unsub = null; runId.value = ''; events.value = []; exampleOpen.value = false; exampleVerdict.value = ''; exampleHead.value = undefined
+}
 function open(id: string, runTaskText: string, active = false, example = false) {
-  compareWith(''); showGroups(false); exampleOpen.value = example; unsub?.(); events.value = []; live.value = {}; verdict.value = ''; runId.value = id; runTask.value = runTaskText; openActive.value = active
+  compareWith(''); showGroups(false); exampleOpen.value = example; exampleVerdict.value = ''; exampleHead.value = undefined; unsub?.(); events.value = []; live.value = {}; verdict.value = ''; runId.value = id; runTask.value = runTaskText; openActive.value = active
   unsub = api.events(id,
     e => { events.value.push(e); if (e.type === 'done') refreshLists(); else if (e.type !== 'error') live.value = {} }, // keep partial text visible after an abort
     msg => (error.value = msg),
@@ -153,7 +167,10 @@ function open(id: string, runTaskText: string, active = false, example = false) 
     example)
 }
 /** Start here, step 1: a recorded trace in this panel, read-only. */
-const openExample = (id: string) => api.runs(true).then(rs => open(id, rs.find(r => r.id === id)?.task ?? '', false, true)).catch(e => (error.value = e.message))
+const openExample = (id: string, v: 'PASS' | 'FAIL') => api.runs(true).then(rs => {
+  const r = rs.find(r => r.id === id)
+  open(id, r?.task ?? '', false, true); exampleHead.value = r; exampleVerdict.value = v
+}).catch(e => (error.value = e.message))
 async function start() {
   error.value = ''
   try { const { runId: id } = await api.startRun(outbound(config.value), task.value, workdir.value); ownRun.value = id; open(id, task.value, true) }
@@ -247,14 +264,24 @@ watch(() => config.value.backend.model, () => {
         <div class="row" style="margin:8px 0">
           <button @click="start" :disabled="!!running() || !!mcpError">Run</button>
           <button @click="abort" :disabled="!canAbort()">Abort</button>
+          <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
           <span class="err">{{ shown(error, names) }}</span>
         </div>
         <div v-if="canCheck()" class="row" style="margin:8px 0">
           <button @click="check">Check</button>
           <span class="muted">{{ t('app.checkNote') }}</span>
-          <span v-if="verdict" :class="['chip', 'solid', verdict === 'PASS' ? 'ok' : 'err']">{{ verdict }}</span>
         </div>
-        <ContextBar :events="events" :num-ctx="config.backend.kind === 'ollama' ? config.backend.numCtx : undefined" />
+        <div v-if="runId" class="run-head">
+          <b>{{ runHarness }}</b>
+          <span>{{ shown(runModelName, { ...names, models: [...names.models, runModelName] }) }}</span>
+          <code>{{ runId }}</code>
+          <span v-if="head" class="muted">{{ new Date(head.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span>
+          <span :class="['chip', reasonTone(doneReason ?? 'running')]">{{ doneReason ?? 'running' }}</span>
+          <span v-if="exampleVerdict || verdict" :class="['chip', 'solid', (exampleVerdict || verdict) === 'PASS' ? 'ok' : 'err']">{{ exampleVerdict || verdict }}</span>
+          <button v-if="!exampleOpen && harnessNames.includes(runHarness)" :title="t('run.loadHint')" @click="load(runHarness, true)">Load {{ runHarness }} into the form</button>
+          <button aria-label="Close run" @click="close">×</button>
+        </div>
+        <ContextBar :events="events" :num-ctx="runWindow(events)" />
         <div v-if="runId && !exampleOpen && runs.length > 1" class="row">
           <span class="muted">compare with…</span>
           <select :title="t('trace.compare')" :value="compareId" @change="compareWith(($event.target as HTMLSelectElement).value)">
@@ -270,7 +297,7 @@ watch(() => config.value.backend.model, () => {
         <div v-if="!runs.length" class="start">
           <h5 class="group">{{ t('start.title') }}</h5>
           <ol>
-            <li><T k="start.example"><template #pass><button class="link" @click="openExample('059867d3')">PASS</button></template><template #fail><button class="link" @click="openExample('d63e9548')">FAIL</button></template></T></li>
+            <li><T k="start.example"><template #pass><button class="link" @click="openExample('059867d3', 'PASS')">PASS</button></template><template #fail><button class="link" @click="openExample('d63e9548', 'FAIL')">FAIL</button></template></T></li>
             <li><T k="start.bench"><template #bench><button class="link" @click="openExamples">{{ t('start.benchLink') }}</button></template></T></li>
             <li>{{ t('start.run') }}</li>
           </ol>

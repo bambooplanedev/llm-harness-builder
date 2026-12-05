@@ -214,3 +214,6 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .preview { margin: 8px 0; }
 .preview-toggle { margin-top: 8px; }
 .preview pre { max-height: 320px; overflow: auto; margin: 6px 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.run-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; font: 12px var(--mono); }
+.run-head > :last-child { margin-left: auto; }
+.turn-head { margin: 12px 0 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font: 12px var(--mono); }
