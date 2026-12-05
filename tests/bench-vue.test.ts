@@ -343,24 +343,24 @@ test('the plain table keeps its grid in a pre and its notes in wrapping text', a
   expect(textOf(pre)).not.toContain('95% CI =')
 })
 
-test('no bench open: one sentence on what Bench answers, the example as the primary button, the newest bench as a second', async () => {
+test('no bench open: one sentence on what Bench answers, the newest bench as the primary button, the example as a second', async () => {
   const asked: unknown[][] = []
   // newest first, as the server sorts them
   const listed = [{ ...files[0], file: 'newest.json' }, files[0]]
   const m = await mount({}, false, listed, config.backend, { props: { onExample: (...a: unknown[]) => asked.push(a) } })
   const pane = () => all(m.root).find(n => classes(n).includes('col') && !classes(n).includes('left'))!
   expect(textOf(pane())).toContain(t('bench.what'))
-  const opens = () => all(pane()).filter(n => n.tag === 'button' && textOf(n).startsWith('Open ')).map(n => [textOf(n), n.props.class])
-  expect(opens()).toEqual([['Open the example bench', 'primary'], ['Open newest.json', undefined]])
-  await m.click('Open the example bench')
+  const opens = () => all(pane()).filter(n => n.tag === 'button' && ['Open latest bench', 'Example bench'].includes(textOf(n))).map(n => [textOf(n), n.props.class])
+  expect(opens()).toEqual([['Open latest bench', 'primary'], ['Example bench', undefined]])
+  await m.click('Example bench')
   expect(asked).toEqual([[true]])
-  await m.click('Open newest.json')
+  await m.click('Open latest bench')
   expect(pickerSummary(m)).toBe('Change bench · newest.json')
   expect(textOf(pane())).not.toContain(t('bench.what'))
   expect(opens()).toEqual([])
   // no bench yet: the example only
   const none = await mount({}, false, [])
-  expect(all(none.root).filter(n => n.tag === 'button' && textOf(n).startsWith('Open ')).map(textOf)).toEqual(['Open the example bench'])
+  expect(all(none.root).filter(n => n.tag === 'button' && ['Open latest bench', 'Example bench'].includes(textOf(n))).map(n => [textOf(n), n.props.class])).toEqual([['Example bench', 'primary']])
 })
 
 test('under uk, the empty page\'s sentence is Ukrainian and its buttons English', async () => {
@@ -369,7 +369,7 @@ test('under uk, the empty page\'s sentence is Ukrainian and its buttons English'
     const m = await mount({})
     expect(textOf(m.root)).toContain(uk['bench.what'])
     expect(textOf(m.root)).not.toContain('Bench runs harnesses')
-    for (const b of ['Open the example bench', 'Open b1.json', 'New bench', 'Examples']) expect(m.button(b), b).toBeTruthy()
+    for (const b of ['Open latest bench', 'Example bench', 'New bench', 'Examples']) expect(m.button(b), b).toBeTruthy()
   } finally { lang.value = 'en' }
 })
 
@@ -411,15 +411,14 @@ test('the head and the files count are plural only when they should be', async (
   expect(textOf(m.root)).toContain(t('bench.readRuns'))
 })
 
-test('in example mode a run card has no empty actions strip; the workdir shows its last segment', async () => {
+test('in example mode a run card has no empty actions strip; the workdir is the run button\'s title', async () => {
   const m = await mount({}, true)
   const card = m.find(n => n.tag === 'button' && textOf(n).includes('aabbccdd'))!.parent!  // the strip is the run button's sibling
   expect(String(card.props.class).split(' ')).toContain('card')
   expect(all(card).some(n => n.props.class === 'actions')).toBe(false)
   const where = all(card).find(n => n.tag === 'small')!
-  expect(textOf(where)).toContain('wd')
-  expect(textOf(where)).not.toContain('/tmp')
-  expect(where.props.title).toBe('/tmp/wd')
+  expect(textOf(where)).not.toContain('wd')
+  expect(m.find(n => n.tag === 'button' && textOf(n).includes('aabbccdd'))!.props.title).toBe('/tmp/wd')
 })
 
 test('New bench: a hand-ticked box and Clear set the harness list, the Start row says why it waits, runsWarn needs a pick', async () => {
@@ -593,7 +592,7 @@ test('the live run row is a button a keyboard reaches; group and trace headings 
   expect(textOf(row)).toContain('tuned #2')
   expect(all(m.root).some(n => n.tag === 'h5')).toBe(false)
   const heads = all(m.root).filter(n => /^h\d$/.test(n.tag)).map(n => `${n.tag} ${textOf(n).trim()}`)
-  expect(heads).toEqual(['h2 Bench', 'h3 tuned · runs', 'h2 t · 1 harness × 1 run', `h3 tuned #2 · ${t('bench.liveTrace')}`])
+  expect(heads).toEqual(['h2 Bench', 'h3 tuned · runs', 'h2 b1.json', `h3 tuned #2 · ${t('bench.liveTrace')}`])
   await m.click('New bench')
   expect(m.find(n => textOf(n).startsWith('Harnesses') && /^h\d$/.test(n.tag))!.tag).toBe('h3')
 })
@@ -773,14 +772,14 @@ test('the files list shows a state chip outside the cut model name', async () =>
   const card = (f: string) => m.find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes(f))!
   const chip = (f: string) => all(card(f)).find(n => classes(n).includes('chip'))
   expect(textOf(chip('run.json')!)).toBe(t('bench.state.running'))
-  expect(textOf(chip('b1.json')!)).toBe(t('bench.state.incomplete'))
+  expect(textOf(chip('b1.json')!)).toBe(t('bench.state.idle'))
   expect(textOf(chip('halt.json')!)).toBe(t('bench.state.stopped'))
   expect(chip('done.json')).toBeUndefined()
   // The model name is cut with an ellipsis: a chip inside it would be cut away with it.
   for (const f of ['run.json', 'b1.json', 'halt.json']) {
     const cut = all(card(f)).find(n => n.props.title === 'secret-model')!
     expect(all(cut).some(n => classes(n).includes('chip'))).toBe(false)
-    expect(textOf(cut)).not.toContain('incomplete')
+    expect(textOf(cut)).not.toContain(t('bench.state.idle'))
   }
 })
 
@@ -1008,7 +1007,7 @@ test('an open bench run shows its outcome under its head', async () => {
 const oneRun = (run: Record<string, unknown>, more: Record<string, unknown> = {}) => ({ ...result, ...more, harnesses: [{ ...result.harnesses[0], runs: [{ ...result.harnesses[0].runs[0], ...run }] }] })
 const runCard = (m: { find: (f: (n: N) => boolean) => N | undefined }, trace: string) => m.find(n => n.props.class === 'open' && textOf(n).includes(trace))!
 const benchHead = (m: { find: (f: (n: N) => boolean) => N | undefined }) => m.find(n => n.props.class === 'bench-head')!
-const headTitle = (m: { find: (f: (n: N) => boolean) => N | undefined }) => textOf(all(benchHead(m)).find(n => n.tag === 'h2')!)
+const headTitle = (m: { find: (f: (n: N) => boolean) => N | undefined }) => textOf(all(benchHead(m)).find(n => classes(n).includes('task'))!)
 
 test('1 turn · 1 tool call on a card and in the Diff sides', async () => {
   const m = await mounted(oneRun({ turns: 1, toolCalls: 1 }))
@@ -1090,7 +1089,7 @@ test('a run card is named short and described by its details', async () => {
   const details = all(card).filter(n => n.props.id === id)
   expect(details).toHaveLength(1)
   expect(details[0].tag).toBe('span')
-  for (const s of ['final', '2 turns · 1 tool call', 'tr12', 'wd']) expect(textOf(details[0]), s).toContain(s)
+  for (const s of ['2 turns · 1 tool call', 'tr12']) expect(textOf(details[0]), s).toContain(s)
   // one id per card
   const ids = all(m.root).filter(n => n.props['aria-describedby']).map(n => n.props['aria-describedby'])
   expect(ids).toHaveLength(4)
@@ -1397,4 +1396,110 @@ test('a poll that brings a new result object with the same n keeps an edited box
     expect(Number(againBox(m).value)).toBe(8)
     expect(m.consent()).toBeDefined()
   } finally { vi.useRealTimers() }
+})
+
+const warnOf = (m: { find: (f: (n: N) => boolean) => N | undefined }) => m.find(n => classes(n).includes('warn') && classes(n).includes('block'))
+const mvCode = (m: { root: N }) => all(m.root).find(n => n.tag === 'code' && textOf(n).startsWith('mv -n'))
+/** Pins `trace` over a stream that never opens: the page reads a closed stream as a killed run. */
+async function pinFailing(m: { find: (f: (n: N) => boolean) => N | undefined }, trace: string) {
+  globalThis.EventSource = class { static CLOSED = 2; readyState = 2; onmessage?: unknown; onerror?: () => void; constructor() { Promise.resolve().then(() => this.onerror?.()) }
+    addEventListener() {} close() {} } as unknown as typeof EventSource
+  runCard(m, trace).props.onClick(); await settle()
+}
+const ended = (more: Record<string, unknown> = {}, run: Record<string, unknown> = {}) => oneRun(run, { n: 2, complete: false, ...more })
+
+test('an ended bench shows "Ended at 1 of 2 runs" and that again starts a new file; a stopped one too', async () => {
+  const idle = await mounted(ended())
+  expect(textOf(warnOf(idle)!)).toBe(tn('bench.endedAt', 2, { done: 1 }))
+  expect(textOf(warnOf(idle)!)).toBe('Ended at 1 of 2 runs; nothing is running it now. Run bench again starts a new file.')
+  expect(textOf(warnOf(await mounted(ended({ stopped: true })))!)).toBe(tn('bench.endedAt', 2, { done: 1 }))
+  // running, and done, say nothing of the kind
+  expect(warnOf(await mounted(ended(), { own: 'b1.json' }))).toBeUndefined()
+  expect(warnOf(await mounted(ended({ complete: true })))).toBeUndefined()
+})
+
+test('the picker chip and the head use the same word', async () => {
+  const listed = [{ ...files[0], complete: false }]
+  const m = await mount({}, false, files, config.backend, { files: listed, result: ended() })
+  await m.open()
+  const chip = all(m.find(n => n.tag === 'button' && n.props.class === 'open')!).find(n => classes(n).includes('chip'))!
+  expect(textOf(chip)).toBe(t('bench.state.idle'))
+  expect(t('bench.state.idle')).toBe('not finished')
+  expect(counts(m)).toContain(t('bench.state.idle'))
+  expect(Object.keys(uk)).not.toContain('bench.state.incomplete')
+})
+
+test('the head\'s h2 is the file name; the task line holds the counts', async () => {
+  const m = await mounted({ ...result, task: 'Write a slug function\nthen test it' })
+  const h2 = all(benchHead(m)).find(n => n.tag === 'h2')!
+  expect(textOf(h2)).toBe('b1.json')
+  const line = all(benchHead(m)).find(n => classes(n).includes('task'))!
+  expect(textOf(line)).toBe('Write a slug function · 1 harness × 1 run')
+  expect(line.props.title).toBe('Write a slug function\\u000athen test it')
+})
+
+test('film mode: the head\'s task line title hides a model the task names', async () => {
+  setFilm(true)
+  const m = await mounted({ ...result, task: 'ask secret-model to fix it' })
+  expect(all(benchHead(m)).find(n => classes(n).includes('task'))!.props.title).toBe('ask model to fix it')
+})
+
+test('PASS cards print no final; a FAIL one does', async () => {
+  const pass = textOf(runCard(await mounted(oneRun({})), 'aabbccdd'))
+  expect(pass).not.toContain('final')
+  expect(pass).toContain('PASS')
+  expect(textOf(runCard(await mounted(oneRun({ verdict: 'FAIL' })), 'aabbccdd'))).toContain('final')
+})
+
+test('a run at the timeout reads aborted (timeout); an earlier one reads aborted', async () => {
+  const at = textOf(runCard(await mounted(oneRun({ verdict: 'FAIL', reason: 'aborted', ms: 60_000 })), 'aabbccdd'))
+  expect(at).toContain('aborted (timeout)')
+  const early = textOf(runCard(await mounted(oneRun({ verdict: 'FAIL', reason: 'aborted', ms: 59_999 })), 'aabbccdd'))
+  expect(early).toContain('aborted')
+  expect(early).not.toContain('(timeout)')
+})
+
+test('an idle bench with a safe id shows mv -n …, and Copy puts it on the clipboard', async () => {
+  const written: string[] = []
+  Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: (s: string) => { written.push(s); return Promise.resolve() } } }, configurable: true })
+  try {
+    const m = await mounted(ended())
+    await pinFailing(m, 'aabbccdd')
+    expect(textOf(m.root)).toContain('runs/aabbccdd.jsonl.part')
+    expect(textOf(mvCode(m)!)).toBe('mv -n runs/aabbccdd.jsonl.part runs/aabbccdd.jsonl')
+    expect(t('bench.killed', { msg: '', id: 'x' })).toContain('serve')
+    m.button('Copy')!.props.onClick(); await settle()
+    expect(written).toEqual(['mv -n runs/aabbccdd.jsonl.part runs/aabbccdd.jsonl'])
+    // a stopped bench too
+    const s = await mounted(ended({ stopped: true }))
+    await pinFailing(s, 'aabbccdd')
+    expect(mvCode(s)).toBeDefined()
+  } finally { delete (globalThis as { navigator?: unknown }).navigator }
+})
+
+test('while the bench runs, a failed stream shows no command', async () => {
+  const m = await mounted(ended(), { own: 'b1.json' })
+  await pinFailing(m, 'aabbccdd')
+  expect(all(m.root).some(n => n.props.role === 'alert')).toBe(true)
+  expect(mvCode(m)).toBeUndefined()
+  expect(m.button('Copy')).toBeUndefined()
+})
+
+test('ids "a;b", "a/b", "../x", "-rf" show no command', async () => {
+  for (const id of ['a;b', 'a/b', '../x', '-rf', 'a..b', 'x'.repeat(65)]) {
+    const m = await mounted(ended({}, { trace: id }))
+    await pinFailing(m, id)
+    expect(all(m.root).some(n => n.props.role === 'alert'), id).toBe(true)
+    expect(mvCode(m), id).toBeUndefined()
+  }
+})
+
+test('pinning another run clears the command', async () => {
+  const two = { ...result, n: 2, complete: false, harnesses: [{ ...result.harnesses[0], runs: [result.harnesses[0].runs[0], { ...result.harnesses[0].runs[0], round: 2, trace: 'eeff0011' }] }] }
+  const m = await mounted(two)
+  await pinFailing(m, 'aabbccdd')
+  expect(mvCode(m)).toBeDefined()
+  globalThis.EventSource = class { static CLOSED = 2; readyState = 1; addEventListener() {} close() {} } as unknown as typeof EventSource
+  runCard(m, 'eeff0011').props.onClick(); await settle()
+  expect(mvCode(m)).toBeUndefined()
 })

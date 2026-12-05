@@ -146,8 +146,9 @@ pre { font-family: var(--mono); }
 pre.consent, .evolve pre.consent { max-height: none; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; }
 details.inspector pre { max-height: 300px; overflow: auto; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; line-height: 1.5; }
 .hint { font-size: 12px; color: var(--muted); margin: 8px 0; }
-.bench-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
+.bench-head h2 { margin: 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
 .bench-head .muted { font: 12px var(--mono); }
+.bench-head .muted.task { font: 14px var(--sans); }
 /* The line breaks between its · segments, never inside one: a date or an address stays whole. */
 .bench-head .meta > span { white-space: nowrap; }
 /* but the models: a long --models list wraps between its names, and the pane never scrolls sideways. */

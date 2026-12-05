@@ -39,7 +39,16 @@ let diffUnsub: (() => void) | null = null
 
 const TITLE = 'llm-harness-builder'
 /** An SSE stream that never opens usually means a killed run: its trace is still a .part file. */
-const killedHint = (msg: string, id: string) => t('bench.killed', { msg, id })
+const killedHint = (msg: string, id: string) => (killed.value = { id, text: t('bench.killed', { msg, id }) }).text
+/** The killed run's id and the error text it came with; the `mv -n` command shows only while that text is the error. Cleared with it. */
+const killed = ref<{ id: string; text: string }>()
+const copy = () => void globalThis.navigator?.clipboard?.writeText(killedCmd.value)
+const SAFE_ID = (id: string) => /^[\w.-]{1,64}$/.test(id) && !id.startsWith('-') && !id.includes('..')
+const killedCmd = computed(() => {
+  const k = killed.value
+  return k && error.value === k.text && (state.value === 'idle' || state.value === 'stopped') && own.value !== file.value && SAFE_ID(k.id)
+    ? `mv -n runs/${k.id}.jsonl.part runs/${k.id}.jsonl` : ''
+})
 
 async function compare(name: string, run: BenchRun, config: HarnessConfig) {
   diffUnsub?.(); diffEvents.value = []
@@ -50,7 +59,7 @@ async function compare(name: string, run: BenchRun, config: HarnessConfig) {
   const el = diffRef.value?.$el as HTMLElement | undefined
   el?.scrollIntoView({ block: 'start' }); el?.focus()
 }
-function closeDiff() { diffUnsub?.(); diffUnsub = null; diff.value = null; diffEvents.value = [] }
+function closeDiff() { diffUnsub?.(); diffUnsub = null; diff.value = null; diffEvents.value = []; killed.value = undefined }
 /** The open run's heading: where focus goes when the Diff over it closes. */
 const headRef = shallowRef<HTMLElement | null>(null)
 function leaveDiff() { closeDiff(); void nextTick(() => headRef.value?.focus()) }
@@ -100,8 +109,6 @@ const sideA = computed<DiffSide | null>(() => {
 const canCompare = (r: BenchRun) => !!r.trace && !!sideA.value && r.trace !== sideA.value.run.trace && r.trace !== diff.value?.run.trace
 const sideB = computed<DiffSide | null>(() => diff.value && { ...diff.value, events: diffEvents.value })
 const total = computed(() => result.value ? benchTotal(result.value) : 0)
-/** The workdir as it shows on a card: its last path segment (after film masking). */
-const lastSegment = (p: string) => p.split('/').filter(Boolean).at(-1) ?? p
 const perHarness = computed(() => result.value ? total.value / result.value.harnesses.length : 0)
 const msDone = computed(() => runs.value.reduce((a, r) => a + r.ms, 0))
 const backend = computed(() => result.value?.harnesses[0].config.backend)
@@ -119,6 +126,8 @@ const endText = computed(() => {
 const outcomeNames = computed(() => ({ ...names.value, models: [...names.value.models, ...namesIn(events.value).models] }))
 const ended = computed(() => outcome(events.value))
 const nCtx = computed(() => result.value?.harnesses.find(h => h.server?.nCtx)?.server?.nCtx)
+/** How a run ended, as its card says it: a PASS says nothing ('final' is the only way to pass); an abort at the timeout says so. */
+const reasonText = (r: BenchRun) => r.verdict === 'PASS' && r.reason === 'final' ? '' : r.reason === 'aborted' && r.ms >= (result.value?.timeoutS ?? Infinity) * 1000 ? 'aborted (timeout)' : r.reason
 const hasCost = computed(() => runs.value.some(r => r.costUsd !== undefined))
 /** The harness of the open run: its row in the table is marked. */
 const openHarness = computed(() => sideA.value?.name)
@@ -319,7 +328,7 @@ watch(sel, s => {
   if (!props.example) patchUrl({ trace: s === 'live' ? undefined : s.id })
   closeDiff()
   unsub?.(); unsub = null
-  error.value = ''
+  error.value = ''; killed.value = undefined
   if (s === 'live') { events.value = active.value?.events ?? [] ; return }
   events.value = []
   unsub = api.events(s.id, e => events.value.push(e),
@@ -374,7 +383,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <div v-for="f in shownFiles" :key="f.file" :class="{ card: 1, on: f.file === file }">
           <button class="open" @click="openFile(f.file)">
             <b>{{ shown(f.file, names) }}</b>
-            <span class="line split one muted"><span :title="shown(f.model.join(', '), names)">{{ shown(f.model.join(', '), names) || '?' }}</span><span><span v-if="!f.complete" class="chip">{{ t(own === f.file ? 'bench.state.running' : f.stopped ? 'bench.state.stopped' : 'bench.state.incomplete') }}</span> {{ new Date(f.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></span>
+            <span class="line split one muted"><span :title="shown(f.model.join(', '), names)">{{ shown(f.model.join(', '), names) || '?' }}</span><span><span v-if="!f.complete" class="chip">{{ t(own === f.file ? 'bench.state.running' : f.stopped ? 'bench.state.stopped' : 'bench.state.idle') }}</span> {{ new Date(f.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></span>
             <span class="line">{{ cardLine(f) }}</span>
           </button>
         </div>
@@ -391,17 +400,17 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
             <summary><h3 class="group">{{ shown(labels[hi], names) }} · runs</h3></summary>
             <div v-for="(r, i) in h.runs" :key="labels[hi] + '#' + i" :class="{ card: 1, notrace: !r.trace, on: !!r.trace && sideA?.run.trace === r.trace, b: !!r.trace && diff?.run.trace === r.trace }">
               <!-- a button is named short; the card's text describes it -->
-              <component :is="r.trace ? 'button' : 'div'" :ref="r.trace ? refIn(cards, r.trace) : undefined" class="open" @click="r.trace && pin(r.trace)"
+              <component :is="r.trace ? 'button' : 'div'" :ref="r.trace ? refIn(cards, r.trace) : undefined" class="open" @click="r.trace && pin(r.trace)" :title="film ? undefined : showable(r.workdir)"
                 :aria-label="r.trace ? `${shown(`${labels[hi]} ${runTitle(r)}`, names)}, ${r.verdict}, ${tn('count.turns', r.turns)}, ${mmss(r.ms)}` : undefined"
                 :aria-describedby="r.trace ? `run-${hi}-${i}` : undefined">
                 <span :id="`run-${hi}-${i}`" class="details">
-                <span class="line split"><span><b>{{ runTitle(r) }}</b> <span :class="['chip', 'solid', r.verdict === 'PASS' ? 'ok' : 'err']">{{ r.verdict }}</span> {{ r.reason }}</span><span>{{ tn('count.turns', r.turns) }} · {{ tn('count.calls', r.toolCalls) }} · {{ mmss(r.ms) }}</span></span>
+                <span class="line split"><span><b>{{ runTitle(r) }}</b> <span :class="['chip', 'solid', r.verdict === 'PASS' ? 'ok' : 'err']">{{ r.verdict }}</span> {{ reasonText(r) }}</span><span>{{ tn('count.turns', r.turns) }} · {{ tn('count.calls', r.toolCalls) }} · {{ mmss(r.ms) }}</span></span>
                 <span v-if="r.verdict === 'FAIL' && r.reason === 'final'">{{ t('bench.redTests') }}</span>
                 <span v-if="r.lastError" class="clip" :title="shown(r.lastError, names)">{{ shown(r.lastError, names) }}</span>
                 <span v-if="r.trace && analysisLine.get(r.trace)" class="analysis" :title="t('h.analysis')">{{ shown(analysisLine.get(r.trace)!, names) }}</span>
-                <small class="where" :title="shown(r.workdir, names)">
+                <small class="where">
                   <template v-if="r.trace">{{ r.trace }}</template>
-                  <template v-else>{{ t('bench.noTrace') }}</template> · {{ lastSegment(shown(r.workdir, names)) }}
+                  <template v-else>{{ t('bench.noTrace') }}</template>
                 </small>
                 </span>
               </component>
@@ -415,6 +424,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
     </div>
     <div class="col" ref="pane">
       <div v-if="error" class="err" role="alert">{{ shown(error, names) }}</div>
+      <div v-if="killedCmd" class="row"><code>{{ killedCmd }}</code> <button @click="copy">Copy</button></div>
       <div v-if="pending" class="table-wrap new-bench">
         <p v-if="pending.changed" class="warn">{{ t('evolve.changed') }}</p>
         <p>{{ t('bench.consent') }}</p>
@@ -448,12 +458,14 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
       </div>
       <div v-if="!pending && !newOpen && !file" class="bench-intro">
         <p>{{ t('bench.what') }}</p>
-        <div class="row"><button class="primary" @click="emit('example', true)">Open the example bench</button> <button v-if="files.length" @click="openFile(files[0].file)">Open {{ files[0].file }}</button></div>
+        <div class="row"><template v-if="files.length"><button class="primary" @click="openFile(files[0].file)">Open latest bench</button> <span class="muted">{{ shown(files[0].file, names) }}</span> <button @click="emit('example', true)">Example bench</button></template>
+          <button v-else class="primary" @click="emit('example', true)">Example bench</button></div>
       </div>
       <template v-if="result">
         <div class="bench-head">
           <div>
-          <h2>{{ shown(showable(taskLabel(result)), names) }}<template v-if="result.size"> · size {{ result.size }}</template> · {{ tn('count.harnesses', result.harnesses.length) }} × {{ tn('count.runs', perHarness) }}</h2>
+          <h2>{{ shown(file, names) }}</h2>
+          <div class="muted task" :title="shown(showable(String(result.task)), names)">{{ shown(showable(taskLabel(result)), names) }}<template v-if="result.size"> · size {{ result.size }}</template> · {{ tn('count.harnesses', result.harnesses.length) }} × {{ tn('count.runs', perHarness) }}</div>
           <div class="muted meta"><span class="models">{{ shown(modelsLine, names) }}</span> · <span>{{ kindLabel(backend?.kind) }} {{ shown(backend?.baseUrl ?? '', names) }}</span><template v-if="nCtx"> · <span>window {{ nCtx.toLocaleString(lang) }}</span></template> · <span>timeout {{ mmss(result.timeoutS * 1000) }}</span> · <span :title="new Date(result.date).toLocaleString(lang)">{{ new Date(result.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></div>
           <div class="muted">{{ runs.length }}/{{ tn('count.runs', total) }}<template v-if="state && state !== 'done'"> · {{ t(`bench.state.${state}`) }}</template> · {{ t('bench.took', { t: mmss(msDone) }) }}</div>
           </div>
@@ -462,6 +474,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
             <button @click="again" :disabled="starting || state === 'running'" :title="state === 'running' ? t('h.againBusy') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
           </span>
         </div>
+        <div v-if="state === 'idle' || state === 'stopped'" class="warn block">{{ tn('bench.endedAt', total, { done: runs.length }) }}</div>
         <div v-if="!example" class="hint" aria-live="polite">{{ nSaysLine(Number(againN)) }}</div>
         <div v-if="runs.length" class="table-tools"><button :aria-pressed="more" @click="more = !more">More columns</button></div>
         <div v-if="runs.length" class="table-wrap">
