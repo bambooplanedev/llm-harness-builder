@@ -130,6 +130,10 @@ describe('analysisWords', () => {
     expect(analysisWords({ ...none, loop: 'a.js ×2 (constructor 2, __proto__ 1)' })).toBe('loop on a.js: 2 edits (constructor 2, __proto__ 1)')
     expect(analysisWords({ ...none, loop: 'odd\u202e' })).toBe('odd\\u202e')
   })
+  it('a turn cell the model could shape is escaped too', () => {
+    expect(analysisWords({ ...none, edit: 't\u202e4' })).toBe('turn \\u202e4: first edit')
+    expect(analysisWords({ ...none, stub: 't\u202e3', ate: 'x' })).toBe('turn \\u202e3: first tool result stubbed (x)')
+  })
   it('under uk the words are Ukrainian, with the right plural of edits', () => {
     lang.value = 'uk'
     try {

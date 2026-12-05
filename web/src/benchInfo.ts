@@ -13,8 +13,8 @@ export function analysisWords(c: AnalysisCells, o: { full?: boolean; unanswered?
   const loop = /^([^]*) ×(\d+) \(([^()]*)\)$/.exec(c.loop)
   const reread = /^t(\d+) ([^]*?)( \+\d+)?$/.exec(c.reread)
   return [
-    ...c.stub === '?' ? [t('an.stubsUnknown')] : c.stub === '—' ? none('an.noStub') : [t('an.stub', { turn: c.stub.slice(1), ate: showable(c.ate) })],
-    ...c.edit === '—' ? none('an.noEdit') : [t('an.edit', { turn: c.edit.slice(1) })],
+    ...c.stub === '?' ? [t('an.stubsUnknown')] : c.stub === '—' ? none('an.noStub') : [t('an.stub', { turn: showable(c.stub.slice(1)), ate: showable(c.ate) })],
+    ...c.edit === '—' ? none('an.noEdit') : [t('an.edit', { turn: showable(c.edit.slice(1)) })],
     ...c.loop === '—' ? none('an.noLoop') : [loop
       ? tn('an.loop', Number(loop[2]), { path: showable(loop[1]), kinds: loop[3].split(', ').map(k => {
         const [, code, n] = /^(\w+) (\d+)$/.exec(k) ?? []

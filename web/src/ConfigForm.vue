@@ -10,7 +10,7 @@ import { KIND_LABEL } from './runInfo'
 const config = defineModel<HarnessConfig>({ required: true })
 const modelPick = ref<HTMLElement | null>(null), modelBox = ref<HTMLElement | null>(null)
 /** `saved`: the name the last Save as wrote, '' since a load; `saving`: a Save as is on its way. */
-const props = withDefaults(defineProps<{ models: string[]; modelsError: string | { k: Key; message: string }; harnessNames: string[]; modelInfo?: ServerInfo; loaded?: string; dirty?: boolean; saved?: string; saving?: boolean }>(), { loaded: '', dirty: false, saved: '', saving: false })
+const props = withDefaults(defineProps<{ models: string[]; modelsError: '' | { k: Key; message: string }; harnessNames: string[]; modelInfo?: ServerInfo; loaded?: string; dirty?: boolean; saved?: string; saving?: boolean }>(), { loaded: '', dirty: false, saved: '', saving: false })
 const emit = defineEmits<{ refreshModels: []; load: [name: string]; saveAs: [name: string] }>()
 /** Focus goes to the model: the list when the server gave one, else the box to type an id in. */
 defineExpose({ focusModel: () => (props.models.length ? modelPick : modelBox).value?.focus() })
@@ -193,7 +193,7 @@ onUnmounted(() => globalThis.removeEventListener?.('keydown', onKey))
       <input type="text" ref="modelBox" aria-label="Model id" v-model.lazy="config.backend.model" placeholder="or type a model id">
       <button aria-label="Refresh model list" title="Refresh model list" @click="emit('refreshModels')">↻</button>
     </div>
-    <div v-if="modelsError" class="warn film-hide"><template v-if="typeof modelsError === 'string'">{{ modelsError }}</template><T v-else :k="modelsError.k"><template #message><code>{{ modelsError.message }}</code></template></T></div>
+    <div v-if="modelsError" class="warn film-hide"><T :k="modelsError.k"><template #message><code>{{ modelsError.message }}</code></template></T></div>
     <div class="row">
       <label for="f-temp" :title="t('h.temp')">temp</label><input id="f-temp" :title="t('h.temp')" type="text" inputmode="decimal" :value="config.backend.temperature" :disabled="off('temperature')" @change="setTemp($event.target as HTMLInputElement)">
       <label for="f-numCtx" :title="t('h.numCtx')">num_ctx</label><input id="f-numCtx" :title="t('h.numCtx')" type="number" v-model.number="config.backend.numCtx" :disabled="config.backend.kind !== 'ollama'">
