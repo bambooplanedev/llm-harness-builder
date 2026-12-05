@@ -245,7 +245,7 @@ table.bench button.link { font: inherit; }
 .analysis { color: var(--muted); font: 12px var(--mono); margin: 0 0 8px; }
 .groups .row button { margin-left: auto; }
 .groups .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.groups .cols h2 { font-size: .83em; margin: 1.67em 0; } /* the h5 it was: the level follows the page's h1, the look stays */
+.groups .cols h3 { font-size: .83em; margin: 1.67em 0; } /* the h5 it was: the level follows the page's h1, the look stays */
 .groups .grun { border-top: 1px solid var(--line); padding: 6px 0; }
 .groups .chips { display: flex; flex-wrap: wrap; gap: 6px; } .groups .chip { white-space: normal; overflow-wrap: anywhere; }
 .groups .grun pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font: 12px var(--mono); }
@@ -297,8 +297,8 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .sources .src-row:disabled { cursor: default; }
 .preview { margin: 8px 0; }
 .preview pre { max-height: 320px; overflow: auto; margin: 6px 0; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.run-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; font: 12px var(--mono); }
-.run-head > :last-child { margin-left: auto; }
+.run-head { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 4px 12px; margin: 8px 0; font: 12px var(--mono); }
+.run-head .rh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
 /* What To Workbench loaded: the text in a column of its own, so × never stretches a line of it. */
 .from-bench { display: flex; align-items: flex-start; gap: 12px; margin-top: 0; }
 .from-bench > button { margin-left: auto; flex: none; }

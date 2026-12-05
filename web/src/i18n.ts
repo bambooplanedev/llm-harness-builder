@@ -236,6 +236,7 @@ export const en = {
   'diff.more.many': '… {n} more lines',
   'diff.more.other': '… {n} more lines',
   'groups.hint': 'before (A) vs after (B): only lines every run of a side has and no run of the other',
+  'groups.title': 'A ({a}) vs B ({b})',
   'groups.waiting': 'waiting for requests…',
   'groups.none': 'no stable difference',
   'groups.empty': 'nothing recorded yet',

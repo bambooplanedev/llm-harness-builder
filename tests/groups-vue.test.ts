@@ -29,10 +29,10 @@ test('a CLAUDE.md line only in B runs shows with its source; each run shows its 
   for (const s of ['a1', 'a2', 'b1', 'b2', 'answer of a2', 'done b1', 'because', 'Read /home/u/proj/x.ts', 'no reasoning recorded']) expect(html).toContain(s)
 })
 
-test('the A and B headings are h2 under the page h1, not h5', async () => {
+test('the title is an h2; the A and B headings are h3 under it, not h5', async () => {
   const html = await render({ a: [run('a1', 'R')], b: [run('b1', 'R')] })
   expect(html).not.toContain('<h5')
-  expect(html).toContain('<h2>A</h2>'); expect(html).toContain('<h2>B</h2>')
+  expect(html).toContain('<h3>A</h3>'); expect(html).toContain('<h3>B</h3>'); expect(html).toContain('<h2>A (1 run) vs B (1 run)</h2>')
 })
 
 test('a run without responses says nothing is recorded yet', async () => {

@@ -276,7 +276,7 @@ function close() {
 function editNext() { composing.value = true; formFolded.value = false; focusOn(taskRef) }
 function open(id: string, runTaskText: string, active = false, example = false) {
   if (!example) patchUrl({ run: id })
-  compareWith(''); showGroups(false); exampleOpen.value = example; exampleVerdict.value = ''; exampleHead.value = undefined; unsub?.(); events.value = []; live.value = {}; verdict.value = ''; runId.value = id; runTask.value = runTaskText; openActive.value = active; composing.value = false; browse.value = null
+  compareWith(''); showGroups(false); exampleOpen.value = example; exampleVerdict.value = ''; exampleHead.value = undefined; unsub?.(); events.value = []; live.value = {}; verdict.value = ''; runId.value = id; runTask.value = runTaskText; openActive.value = active; composing.value = false; formFolded.value = true; browse.value = null
   unsub = api.events(id,
     e => { events.value.push(e); if (e.type === 'done') refreshLists(); else if (e.type !== 'error') live.value = {} }, // keep partial text visible after an abort
     msg => (error.value = msg),
@@ -414,7 +414,7 @@ watch(() => config.value.backend.model, () => {
       <div class="col stage" ref="stage">
         <div v-if="restored" class="hint" role="status">{{ t('app.restored') }}<template v-if="strippedDraft">. {{ t('app.restoredStripped') }}</template> <button @click="discardDraft">Discard</button></div>
         <div v-if="fromBench" class="hint from-bench" role="status">{{ fromBenchText }} <button aria-label="Dismiss" @click="fromBench = undefined">×</button></div>
-        <template v-if="!runId || composing">
+        <template v-if="(!runId || composing) && !groupsOpen">
         <label for="workdir" class="film-hide" :title="t('h.workdir')">Workdir</label>
         <div class="browse film-hide" @keydown.esc="browse = null">
         <div class="row">
@@ -435,13 +435,13 @@ watch(() => config.value.backend.model, () => {
         <label for="task" :title="t('h.task')">Task</label>
         <textarea id="task" ref="taskRef" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
         </template>
-        <div v-else class="row compose-bar" @keydown.esc="escClose"><button ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ showableText(shown(task.trim().split('\n')[0], names)) }}</span></div>
+        <div v-else-if="runId" class="row compose-bar" @keydown.esc="escClose"><button ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ showableText(shown(task.trim().split('\n')[0], names)) }}</span></div>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }} <button v-if="refusalFix" @click="refusalFix.go()">{{ refusalFix.text }}</button></div>
         <div class="row run-row" :class="{ stuck: !runId || canAbort() }">
           <button class="primary" @click="start" :disabled="!canRun()">{{ runId ? 'Run next' : 'Run' }}</button>
           <button v-if="canAbort()" @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
-          <span v-if="!runId || composing" class="muted">{{ t('app.runKeys') }}</span>
+          <span v-if="(!runId || composing) && !groupsOpen" class="muted">{{ t('app.runKeys') }}</span>
           <span v-if="runBlock" class="muted">{{ runBlock }}</span>
           <span class="err" role="alert">{{ shown(error, names) }}</span>
         </div>
@@ -452,6 +452,7 @@ watch(() => config.value.backend.model, () => {
         <Groups v-if="groupsOpen" :a="groupA" :b="groupB" :names="names" :labels="runLabels" @close="showGroups(false)" />
         <div v-else-if="runId" class="run-view" style="display: contents" @keydown.esc="escClose">
         <div class="run-head" :class="{ stuck: !canAbort() }">
+          <span class="rh">
           <b>{{ runHarness }}</b>
           <span>{{ shown(runModelName, { ...names, models: [...names.models, runModelName] }) }}</span>
           <code>{{ runId }}</code>
@@ -459,9 +460,10 @@ watch(() => config.value.backend.model, () => {
           <span :class="['chip', reasonTone(doneReason ?? 'running')]" :title="doneReason === 'final' ? t('run.finalTitle') : undefined">{{ doneReason ?? 'running' }}</span>
           <span v-if="endText" class="muted">{{ endText }}</span>
           <span v-if="exampleVerdict || verdict" :class="['chip', 'solid', (exampleVerdict || verdict) === 'PASS' ? 'ok' : 'err']">{{ exampleVerdict || verdict }}</span>
-          <button v-if="!exampleOpen && harnessNames.includes(runHarness)" :title="t('run.loadHint')" @click="load(runHarness, true)">Load {{ runHarness }} into the form</button>
+          <button v-if="!exampleOpen && harnessNames.includes(runHarness)" :title="shown(`${runHarness}: ${t('run.loadHint')}`, names)" @click="load(runHarness, true)">Load into form</button>
           <template v-if="compareId"><span>· vs <b>{{ runs.find(r => r.id === compareId)?.harness }}</b> <code>{{ compareId }}</code></span><button class="link" @click="compareWith('')">Stop comparing</button></template>
           <span v-if="compareError" class="muted">{{ compareError }}</span>
+          </span>
           <button aria-label="Close run" @click="close">×</button>
         </div>
         <div v-if="doneReason" class="outcome">

@@ -535,9 +535,9 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <details v-if="runs.length" class="inspector"><summary class="hint">CLI output (copy as text)</summary><pre>{{ shown(plainTable.grid, names) }}</pre><div class="plain-notes">{{ plainTable.notes }}</div></details>
       </template>
       <!-- an open run is headed before its events come, and when they never do: its harness can still go to Workbench -->
-      <h3 v-if="sideA && !sideB" ref="headRef" class="run-head" tabindex="-1">
-        <b>{{ shown(sideA.name, names) }} #{{ sideA.run.round }}</b> <span :class="['chip', 'solid', sideA.run.verdict === 'PASS' ? 'ok' : 'err']">{{ sideA.run.verdict }}</span> <span v-if="endText" class="muted">{{ endText }}</span>
-        <button v-if="!example" @click="emit('toWorkbench', sideA.config, file)">To Workbench</button>
+      <h3 v-if="sideA && !sideB" ref="headRef" class="run-head stuck" tabindex="-1">
+        <span class="rh"><b>{{ shown(sideA.name, names) }} #{{ sideA.run.round }}</b> <span :class="['chip', 'solid', sideA.run.verdict === 'PASS' ? 'ok' : 'err']">{{ sideA.run.verdict }}</span> <span v-if="endText" class="muted">{{ endText }}</span>
+        <button v-if="!example" @click="emit('toWorkbench', sideA.config, file)">To Workbench</button></span>
         <button aria-label="Close run" @click="unpin">×</button>
       </h3>
       <div v-if="sideA && !sideB && events.length" class="outcome">

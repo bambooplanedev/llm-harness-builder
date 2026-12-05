@@ -1002,7 +1002,8 @@ test('an opened run has a header: harness, model, id, why it ended; × closes th
     es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'zed-7b' } }))
     es.streams[0].onmessage!(ev(1, { type: 'done', reason: 'final' })); await settle()
     const h = textOf(headOf(app.root)!)
-    for (const s of ['bare', 'zed-7b', 'r1', 'final', 'Load bare into the form']) expect(h).toContain(s)
+    for (const s of ['bare', 'zed-7b', 'r1', 'final', 'Load into form']) expect(h).toContain(s)
+    expect(all(headOf(app.root)!).find(n => n.tag === 'button' && textOf(n) === 'Load into form')!.props.title).toContain('bare')
     expect(textOf(app.root).split('zed-7b').length).toBeGreaterThan(2) // the header and the trace
     all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
     expect(headOf(app.root)).toBeUndefined()
@@ -1294,6 +1295,35 @@ test('Hide form folds the form column and says so', async () => {
     fold().props.onClick(); await openFirst(app)
     await press(app.root, 'Edit next run')
     expect(folded()).toBe(false)
+  } finally { es.restore() }
+})
+
+test('opening a run folds the form; Show form brings it back', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
+  const es = streamsOf()
+  const fold = () => all(app.root).find(n => n.tag === 'button' && hasClass(n, 'fold'))!
+  const folded = () => hasClass(all(app.root).find(n => hasClass(n, 'layout'))!, 'folded')
+  try {
+    expect(folded()).toBe(false)
+    await openFirst(app)
+    expect(folded()).toBe(true); expect(textOf(fold())).toBe('Show form')
+    fold().props.onClick(); await settle()
+    expect(folded()).toBe(false)
+  } finally { es.restore() }
+})
+
+test('Compare groups folds the composer and is titled with both counts', async () => {
+  const runs = [{ id: 'r2', task: 'second task', active: false }, { id: 'r3', task: 'third task', active: false }]
+  const app = await mount({ '/api/harnesses': [], '/api/runs': runs, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    expect(byId(app.root, 'task')).toBeDefined()
+    const card = (task: string) => all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes(task))!
+    for (const [task, g] of [['second task', 'A'], ['third task', 'B']] as const) { all(card(task)).find(n => n.tag === 'button' && textOf(n) === g)!.props.onClick({ stopPropagation() {} }); await settle() }
+    button(app.root, 'Compare groups')!.props.onClick(); await settle()
+    expect(byId(app.root, 'task')).toBeUndefined()
+    const h = all(app.root).find(n => n.tag === 'h2' && textOf(n).startsWith('A (1 run) vs B (1 run)'))
+    expect(h).toBeDefined()
   } finally { es.restore() }
 })
 

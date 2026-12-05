@@ -231,6 +231,7 @@ export const uk: Record<Key, string> = {
   'diff.more.many': '… ще {n} рядків',
   'diff.more.other': '… ще {n} рядка',
   'groups.hint': 'до (A) проти після (B): лише рядки, які є в кожному прогоні одного боку й немає в жодному прогоні іншого',
+  'groups.title': 'A ({a}) проти B ({b})',
   'groups.waiting': 'чекаємо на запити…',
   'groups.none': 'стабільної різниці немає',
   'groups.empty': 'ще нічого не записано',
