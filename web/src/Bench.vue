@@ -169,8 +169,8 @@ async function start(call: Call, accept?: string, done?: () => void) {
     pending.value = undefined; done?.()
     own.value = r.file; openFile(r.file)
   } catch (e) {
-    const errs = (e as { errors?: string[] }).errors
-    if (errs?.length && newOpen.value && !pending.value) newErrors.value = errs; else error.value = (e as Error).message
+    const errs = (e as { errors?: string[] }).errors // `done` is New bench's own: Run bench again's errors stay in the page's banner
+    if (errs?.length && done && !pending.value) newErrors.value = errs; else error.value = (e as Error).message
   } finally { starting.value = false }
 }
 async function stop() {

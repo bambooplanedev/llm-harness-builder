@@ -540,6 +540,16 @@ test('a 400 with errors lists them beside Start, as an alert, masked in film mod
   expect(m.find(n => n.tag === 'ul' && n.props.role === 'alert')).toBeUndefined()
 })
 
+test('a Run bench again 400 does not appear under New bench\'s Start', async () => {
+  const bad = () => new Response(JSON.stringify({ errors: ['n must be an integer from 1 to 50'] }), { status: 400 })
+  const m = await mount({ '/api/bench/again': bad }, false, files)
+  await m.open()
+  await m.click('New bench')
+  await m.click('Run bench again')
+  expect(m.find(n => n.tag === 'ul' && n.props.role === 'alert')).toBeUndefined()
+  expect(textOf(m.root)).toContain('n must be an integer from 1 to 50')
+})
+
 test('Pick a model in Workbench asks the page to move there', async () => {
   const heard: string[] = []
   const m = await mount({}, false, files, { ...config.backend, model: '' }, { props: { onToModel: () => heard.push('toModel') } })
