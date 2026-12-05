@@ -103,8 +103,9 @@ starts with "≈". In prompted mode the tool descriptions are part of the system
 show as one `system + tools` layer, and the results it sends back as user text still count as tool
 results. Anthropic thinking blocks are counted in no layer, and the line says so.
 
-- **Reach.** Tab from the page's top reaches, in the Workbench, **Skip to task** (the Task box, or **Edit next
-  run** while a run is open) and **Skip to runs**; in the Bench, **Skip to results**. Evolve and Proxy have none. Tabs, form,
+- **Reach.** In every tab the first Tab stops at **Skip to content**, which jumps to the tab's panel. After the tab bar come
+  the per-tab links: in the Workbench **Skip to task** (the Task box, or **Edit next run** while a run is open) and
+  **Skip to runs**; in the Bench **Skip to results**. Tabs, form,
   stage and run list are landmarks (navigation, region, main, complementary), and the tab you are on is marked current.
 - **Field hint.** Focusing a form control shows its hover hint in a strip at the foot of the form column, so it is
   in view without scrolling; the strip is invisible while nothing is focused.
@@ -116,7 +117,7 @@ results. Anthropic thinking blocks are counted in no layer, and the line says so
   jump from the strip to a turn lights that turn for 1.2 s, unless the browser asks for reduced motion.
 - **Trace.** A reply's thinking is its own row, folded as "thinking · N lines"; the latency is shown once, not
   on the reply. The request and the response each carry a caption above their JSON, and a turn's sources fold
-  as "sources (N)". **↑ overview** under a turn scrolls back to the strip.
+  as "sources (N)". **↑ overview**, at the top of a turn's raw request / response fold and shown only when the strip exists, scrolls back to it.
 - **Lists.** The Bench picker reads **Your benches** / **Example bench**. The Runs list also offers **Example runs**
   (the recorded PASS run), and a filter that matches nothing offers **Clear**. Settings, Start here and the Bench picker
   keep their English captions under Ukrainian.
