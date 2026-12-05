@@ -568,8 +568,13 @@ test('thinking is folded in its own block; the answer is trimmed', async () => {
   const html = plain(await render({ events: [resp(0, 1, '\n  the answer  \n', 'a\nb\nc'), resp(1, 2, 'x', 'one')] }))
   expect(html).toContain('<details class="think"><summary>thinking · 3 lines</summary>')
   expect(html).toContain('thinking · 1 line</summary>')
-  expect(html).toMatch(/<\/details>the answer\s*<\/div>/)
+  expect(html).toMatch(/<\/details><\/div><div class="ev assistant">the answer<\/div>/)
   expect(html).not.toContain('thinking:')
+})
+
+test('a reply with no content still renders', async () => {
+  const evs = [{ seq: 0, turn: 1, ts: 0, type: 'llm_response', raw: {}, latencyMs: 1 }] as unknown as HarnessEvent[]
+  expect(await render({ events: evs })).toContain(en['trace.emptyContent'])
 })
 
 test('the inspector captions request and response; the diff comes before sources', async () => {

@@ -168,10 +168,10 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
   <div v-for="[turn, evs] in turns" :key="turn" class="turn" :class="{ flash: flashTurn === turn }" :ref="(el: any) => { el ? turnEls.set(turn, el) : turnEls.delete(turn) }">
     <div v-if="turn > 0" class="turn-head">{{ turnHead(turn, evs) }} <button v-if="differTurns.has(turn)" class="chip warn" @click="pick(turn)">differs</button></div>
     <template v-for="e in evs" :key="e.seq">
-      <div v-if="e.type === 'llm_response'" class="ev assistant">
-        <details v-if="e.reasoning" class="think"><summary>thinking · {{ tn('count.lines', e.reasoning.split('\n').length) }}</summary><div class="muted">{{ e.reasoning }}</div></details>{{ e.content.trim() || t('trace.emptyContent') }}
-        <small v-if="e.costUsd !== undefined" class="muted"> · ${{ Number(e.costUsd.toPrecision(4)) }}</small>
-      </div>
+      <template v-if="e.type === 'llm_response'">
+        <div v-if="e.reasoning" class="ev think"><details class="think"><summary>thinking · {{ tn('count.lines', e.reasoning.split('\n').length) }}</summary><div class="muted">{{ e.reasoning }}</div></details></div>
+        <div class="ev assistant">{{ (e.content ?? '').trim() || t('trace.emptyContent') }}<small v-if="e.costUsd !== undefined" class="muted"> · ${{ Number(e.costUsd.toPrecision(4)) }}</small></div>
+      </template>
       <div v-else-if="e.type === 'parse_error'" class="ev parse_error">parse error: {{ e.message }}<span v-if="e.droppedChars"> · {{ tn('trace.dropped', e.droppedChars) }}</span></div>
       <div v-else-if="e.type === 'tool_call'" class="ev tool_call">{{ e.call.name }} {{ pretty(e.call.args) }}</div>
       <div v-else-if="e.type === 'approval_required' && !answered.has(e.call.callId)" class="ev approval" :role="props.approvable !== false ? 'alert' : undefined">
