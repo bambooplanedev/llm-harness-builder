@@ -1,7 +1,7 @@
 import type { HarnessEvent } from './api'
 import type { Key } from './i18n'
 import type { BackendKind } from '../../src/core/config'
-import { showable, showableText } from '../../src/core/events'
+import { showable, showableText, endedOnCheck } from '../../src/core/events'
 
 /** A backend kind as the form's picker names it. */
 export const KIND_LABEL: Record<BackendKind, string> = { openai: 'openai-compatible', ollama: 'ollama (native)', anthropic: 'anthropic (native)' }
@@ -67,15 +67,27 @@ export function endCause(events: HarnessEvent[]): { k: Key; p?: Record<string, s
 /** Green is for PASS alone: a final answer is neutral, a run that ran into a wall red, the rest (turns, loop, abort) amber. */
 export const reasonTone = (r: string) => r === 'final' ? '' : r.endsWith('error') ? 'err' : 'warn'
 
-/** What a finished run came to: the first line of its answer (`done.text`, else the last reply) and the last check, both printable. */
-export function outcome(events: HarnessEvent[]): { answer?: string; check?: { passed: boolean; command: string } } {
+/** PASS/FAIL of what checked a run (a summary's `check`), '' when nothing did or it is not known. */
+export const checkVerdict = (check?: boolean | null): '' | 'PASS' | 'FAIL' => typeof check === 'boolean' ? (check ? 'PASS' : 'FAIL') : ''
+/** The end chip's text: `final` alone reads as success, so a final answer nothing checked says so; not known (null) stays `final`. */
+export const reasonLabel = (reason: string | undefined, check?: boolean | null) => reason === 'final' && check === undefined ? 'final · unchecked' : reason ?? 'running'
+/** The final check a run's events end on, by the run list's rule; undefined before `done`. */
+export const endCheck = (events: HarnessEvent[]) => { const i = lastIndex(events, 'done'); return i < 0 ? undefined : endedOnCheck(events.slice(0, i)) }
+
+/**
+ * What a finished run came to: the first line of its answer (`done.text`, else the last reply), cut at 160 characters with
+ * an ellipsis; `final` says whether it is an answer at all or only the last reply of a run that stopped; and the last check. All printable.
+ */
+export function outcome(events: HarnessEvent[]): { answer?: string; final: boolean; check?: { passed: boolean; command: string } } {
   const done = events[lastIndex(events, 'done')]
   const reply = events[lastIndex(events, 'llm_response')]
   const text = (done?.type === 'done' && done.text) || (reply?.type === 'llm_response' && reply.content) || ''
   const line = String(text).split('\n').find(l => l.trim())
+  const chars = [...line?.trim() ?? '']
   const fc = events[lastIndex(events, 'final_check')]
   return {
-    answer: line === undefined ? undefined : showableText([...line.trim()].slice(0, 160).join('')),
+    answer: line === undefined ? undefined : showableText(chars.length > 160 ? `${chars.slice(0, 160).join('')}…` : chars.join('')),
+    final: done?.type === 'done' && done.reason === 'final',
     check: fc?.type === 'final_check' ? { passed: fc.passed, command: showableText(String(fc.command ?? '')) } : undefined,
   }
 }

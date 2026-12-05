@@ -38,6 +38,20 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 /** An event before the run stamps its seq, turn and ts. */
 export type Ev = DistributiveOmit<HarnessEvent, 'seq' | 'turn' | 'ts'>
 export type DoneEvent = Extract<HarnessEvent, { type: 'done' }>
+
+/**
+ * The final check a run ended on, from the events before its `done`, oldest first: its `passed`; undefined when another
+ * event comes first. Only note_written (notes.enabled, written after the run) sits between the two. An undefined entry is
+ * a line that could not be read, as is one that is not an object: null, not known.
+ */
+export function endedOnCheck(before: readonly unknown[]): boolean | null | undefined {
+  for (let i = before.length - 1; i >= 0; i--) {
+    const e = before[i] as { type?: unknown; passed?: unknown } | null | undefined
+    if (e == null) return null
+    if (e.type !== 'note_written') return e.type === 'final_check' ? e.passed === true : undefined
+  }
+  return undefined
+}
 export type McpStartEvent = Extract<HarnessEvent, { type: 'mcp_server_start' }>
 
 /** `final` with no tool call at all: the model answered without doing anything. The CLI trace, the UI and the diff all mark this as a failure. */

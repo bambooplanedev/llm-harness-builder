@@ -1099,14 +1099,52 @@ test('a final run\'s chip is neutral', async () => {
   try {
     await openFirst(app)
     es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle()
-    expect(String(chipOf(headOf(app.root)!, 'final').props.class)).not.toMatch(/\b(ok|err|warn)\b/)
+    expect(String(chipOf(headOf(app.root)!, 'final · unchecked').props.class)).not.toMatch(/\b(ok|err|warn)\b/)
+  } finally { es.restore() }
+})
+
+test('the rail tells a checked run from an unchecked one: PASS/FAIL beside the reason, else final · unchecked; the filter finds them', async () => {
+  const runs = [{ id: 'r1', harness: 'bare', task: 't', started: 3, active: false, reason: 'final', check: true },
+    { id: 'r2', harness: 'bare', task: 't', started: 2, active: false, reason: 'repeat_loop', check: false },
+    { id: 'r3', harness: 'bare', task: 't', started: 1, active: false, reason: 'final' },
+    { id: 'r4', harness: 'bare', task: 't', started: 0, active: false, reason: 'final', check: null }]
+  const app = await mount({ '/api/harnesses': [], '/api/runs': runs, '/api/models': [] })
+  const cards = () => all(app.root).filter(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)))
+  expect(cards().map(c => all(c).filter(n => /\bchip\b/.test(String(n.props.class))).map(textOf))).toEqual([['final', 'PASS'], ['repeat_loop', 'FAIL'], ['final · unchecked'], ['final']])
+  expect(String(chipOf(app.root, 'PASS').props.class)).toMatch(/\bok\b/)
+  expect(String(chipOf(app.root, 'FAIL').props.class)).toMatch(/\berr\b/)
+  const box = all(app.root).find(n => n.tag === 'input' && n.props['aria-label'] === 'Filter runs')!
+  for (const q of ['fail', 'unchecked', 'pass']) {
+    box.value = q; box.on.input?.forEach(f => f({ target: box })); await settle()
+    expect(cards(), q).toHaveLength(1)
+  }
+})
+
+test('a run that just ended carries the check its events end on, before the list knows it; its last reply is not an answer', async () => {
+  const { app, es, send } = await openRun1()
+  try {
+    await send({ type: 'llm_response', raw: {}, content: '{"calls": []}', latencyMs: 1 }, { type: 'final_check', command: 'npm test', passed: false, output: '' },
+      { type: 'note_written', notes: [] }, { type: 'done', reason: 'max_turns', turns: 2, toolCallCount: 0 })
+    expect(String(chipOf(headOf(app.root)!, 'FAIL').props.class)).toMatch(/\berr\b/)
+    expect(textOf(all(app.root).find(n => hasClass(n, 'outcome'))!)).toContain(t('run.lastReply', { text: '{"calls": []}' }))
+  } finally { es.restore() }
+})
+
+test('the run header carries the verdict of its summary', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false, reason: 'final', check: true }], '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await openFirst(app)
+    es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle()
+    expect(chipOf(headOf(app.root)!, 'final')).toBeDefined()
+    expect(String(chipOf(headOf(app.root)!, 'PASS').props.class)).toMatch(/\bok\b/)
   } finally { es.restore() }
 })
 
 test('a rail card explains max_turns on hover', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false, reason: 'max_turns', turns: 8 }, { id: 'r2', harness: 'bare', task: 'second', started: 1, active: false, reason: 'final', turns: 2 }], '/api/models': [] })
   expect(chipOf(app.root, 'max_turns').props.title).toBe(t('end.maxTurns', { turns: 8 }))
-  expect(chipOf(app.root, 'final').props.title).toBeUndefined()
+  expect(chipOf(app.root, 'final · unchecked').props.title).toBeUndefined()
 })
 
 test('film mode: the header does not name the run\'s model', async () => {
@@ -2531,7 +2569,7 @@ test("final's title says it is not a check", async () => {
   const { app, es, send } = await openRun1()
   try {
     await send({ type: 'done', reason: 'final' })
-    expect(chipOf(headOf(app.root)!, 'final').props.title).toBe(t('run.finalTitle'))
+    expect(chipOf(headOf(app.root)!, 'final · unchecked').props.title).toBe(t('run.finalTitle'))
     expect(textOf(all(app.root).find(n => hasClass(n, 'outcome'))!)).toBe(t('run.noAnswer'))
   } finally { es.restore() }
 })

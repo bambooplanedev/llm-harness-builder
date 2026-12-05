@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest'
-import { median, formatTable, extraCols, pCells, pPass, mmss, wilson, benchTotal, runTitle, taskLabel, defaultSize, unaskedLines, backendLines, benchConsent, autoApproves, type BenchHarness, type BenchRun } from '../src/core/bench'
+import { median, formatTable, extraCols, pCells, pPass, wilson, benchTotal, runTitle, taskLabel, defaultSize, unaskedLines, backendLines, benchConsent, autoApproves, type BenchHarness, type BenchRun } from '../src/core/bench'
 import type { HarnessConfig } from '../src/core/config'
 import { NEW_HARNESS } from '../web/src/advanced'
 
@@ -24,14 +24,6 @@ test('formatTable: header, one row per harness, caption', () => {
   expect(lines[3]).toBe('medians over all runs incl. failures; s = wall-clock per run')
   expect(lines[4]).toBe('95% CI = Wilson interval of the PASS rate; two harnesses whose intervals overlap are not told apart by this bench')
   expect(formatTable([h('x', 0, {}, 0, 0)]).split('\n')[1]).toMatch(/^x\s+0\/3\s+0\.00–0\.56\s+-\s/)
-})
-
-test('mmss: seconds under two minutes, m:ss from there', () => {
-  expect(mmss(0)).toBe('0s')
-  expect(mmss(95_400)).toBe('95s')
-  expect(mmss(119_400)).toBe('119s')
-  expect(mmss(120_000)).toBe('2:00')
-  expect(mmss(1_159_000)).toBe('19:19')
 })
 
 test('formatTable: tool columns only when a run measured them', () => {
