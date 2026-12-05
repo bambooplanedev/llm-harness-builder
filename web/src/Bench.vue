@@ -10,7 +10,7 @@ import { shown, namesIn, film } from './film'
 import { readUrlState, patchUrl, type UrlState } from './urlState'
 import { showable } from '../../src/core/events'
 import { KEY_ENV } from '../../src/core/config'
-import { reasonTone, nearBottom, endCause, kindLabel } from './runInfo'
+import { reasonTone, nearBottom, endCause, kindLabel, outcome } from './runInfo'
 import { benchState, vsBase, cardCells, nSays } from './benchInfo'
 
 /** `toWorkbench`: the open run's harness and the bench file it came from; never the run's workdir, a temp folder gone after the run. */
@@ -116,6 +116,8 @@ const endText = computed(() => {
   const c = endCause(events.value)
   return c ? shown(t(c.k, c.p), { ...names.value, models: [...names.value.models, ...namesIn(events.value).models] }) : ''
 })
+const outcomeNames = computed(() => ({ ...names.value, models: [...names.value.models, ...namesIn(events.value).models] }))
+const ended = computed(() => outcome(events.value))
 const nCtx = computed(() => result.value?.harnesses.find(h => h.server?.nCtx)?.server?.nCtx)
 const hasCost = computed(() => runs.value.some(r => r.costUsd !== undefined))
 /** The harness of the open run: its row in the table is marked. */
@@ -501,6 +503,10 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <button v-if="!example" @click="emit('toWorkbench', sideA.config, file)">To Workbench</button>
         <button aria-label="Close run" @click="unpin">×</button>
       </h3>
+      <div v-if="sideA && !sideB && events.length" class="outcome">
+        <span>{{ ended.answer === undefined ? t('run.noAnswer') : shown(t('run.answer', { text: ended.answer }), outcomeNames) }}</span>
+        <span v-if="ended.check" :class="ended.check.passed ? 'ok' : 'err'">{{ shown(t(ended.check.passed ? 'run.checkPassed' : 'run.checkFailed', { cmd: ended.check.command }), outcomeNames) }}</span>
+      </div>
       <h3 v-else-if="result && events.length && !sideA" class="group">{{ active ? `${active.harness} #${active.round} · ${t(live ? 'bench.liveTrace' : 'bench.staleTrace')}` : t('bench.trace') }}</h3>
       <Diff v-if="sideA && sideB" ref="diffRef" :a="sideA" :b="sideB" @close="leaveDiff" />
       <Trace v-else-if="result && events.length" :events="events" :task="result.task" :approvable="false" :names="names" />

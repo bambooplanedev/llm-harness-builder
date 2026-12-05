@@ -132,7 +132,7 @@ test('tn: English one/other; Ukrainian one/few/many on 1, 2, 5, 11, 21', () => {
 test('tn fills params beside {n}', () => expect(tn('bench.runsWarn', 3, { task: 'pool' })).toContain('3 runs of pool'))
 
 /** Plural groups added by the UI-critique tasks; each later task appends its own. */
-const NEW_GROUPS = ['bench.runsWarn', 'bench.nSays.none', 'bench.nSays.only', 'bench.nSays.all', 'bench.nSays.ends', 'bench.vs.needs'] as const
+const NEW_GROUPS = ['bench.runsWarn', 'bench.nSays.none', 'bench.nSays.only', 'bench.nSays.all', 'bench.nSays.ends', 'bench.vs.needs', 'ctx.dropped'] as const
 test('NEW_GROUPS under uk: all four keys exist, tn at 1, 2, 5, 21 renders .one, .few, .many, .one filled, and .one !== .many', () => {
   lang.value = 'uk'
   for (const g of NEW_GROUPS) {

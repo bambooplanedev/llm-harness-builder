@@ -105,8 +105,10 @@ button.ev.live:hover:not(:disabled) { background: var(--accent-bg); }
 .ev small { font-size: 12px; }
 .turn { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); }
 .turn summary { cursor: pointer; color: var(--muted); font: 12px var(--mono); padding: 4px 0; }
-.bar { height: 10px; background: var(--sunk); border-radius: 5px; overflow: hidden; margin: 4px 0; }
-.bar > div { height: 100%; background: var(--accent); }
+.bar { height: 4px; background: var(--sunk); border-radius: 2px; overflow: hidden; margin: 4px 0; }
+.bar > div { height: 100%; background: var(--faint); }
+.bar.near > div { background: var(--warn); }
+.bar.over > div { background: var(--err); }
 /* ContextBar: the line under its bar. */
 .bar + small { font-size: 12px; }
 .bar + small .warn { font-size: 13px; }
@@ -302,6 +304,7 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 /* top: -16px is .col's padding-top: a sticky box is inset by its scroller's padding, so 0 would leave a 16px gap above it. */
 .run-row { margin: 0 -20px -8px; padding: 8px 20px; background: var(--bg); }
 .run-row.stuck { position: sticky; top: -16px; z-index: 1 }
+.outcome { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; font-size: 13px; }
 .run-head.stuck { position: sticky; top: -16px; z-index: 1; background: var(--bg); margin: 0 -20px; padding: 8px 20px }
 /* A jump to a turn or its inspector lands below a stuck head, even one wrapped to three lines. */
 .turn, details.inspector { scroll-margin-top: 120px }

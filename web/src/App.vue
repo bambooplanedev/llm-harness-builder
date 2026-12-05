@@ -19,7 +19,7 @@ import Groups from './Groups.vue'
 import Preview from './Preview.vue'
 import { t, T, lang, LANGS, langName, setLang } from './i18n'
 import { shown, namesIn } from './film'
-import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel } from './runInfo'
+import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel, outcome } from './runInfo'
 
 /** Read before any ref and any watch: the restored form is the first value, so restoring asks the server nothing more. */
 const draft = readDraft()
@@ -260,6 +260,8 @@ const endText = computed(() => {
   const c = endCause(events.value)
   return c ? shown(t(c.k, c.p), { ...names.value, models: [...names.value.models, runModelName.value, ...namesIn(events.value).models] }) : ''
 })
+const outcomeNames = computed(() => ({ ...names.value, models: [...names.value.models, runModelName.value, ...namesIn(events.value).models] }))
+const ended = computed(() => outcome(events.value))
 /** Task and the bar's Edit next run: focus that sat on a control the page takes away goes to the one that takes its place. */
 const taskRef = shallowRef<HTMLElement | null>(null), editRef = shallowRef<HTMLElement | null>(null)
 const focusOn = (el: typeof taskRef) => void nextTick(() => el.value?.focus())
@@ -452,13 +454,17 @@ watch(() => config.value.backend.model, () => {
           <span>{{ shown(runModelName, { ...names, models: [...names.models, runModelName] }) }}</span>
           <code>{{ runId }}</code>
           <span v-if="head" class="muted">{{ new Date(head.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span>
-          <span :class="['chip', reasonTone(doneReason ?? 'running')]">{{ doneReason ?? 'running' }}</span>
+          <span :class="['chip', reasonTone(doneReason ?? 'running')]" :title="doneReason === 'final' ? t('run.finalTitle') : undefined">{{ doneReason ?? 'running' }}</span>
           <span v-if="endText" class="muted">{{ endText }}</span>
           <span v-if="exampleVerdict || verdict" :class="['chip', 'solid', (exampleVerdict || verdict) === 'PASS' ? 'ok' : 'err']">{{ exampleVerdict || verdict }}</span>
           <button v-if="!exampleOpen && harnessNames.includes(runHarness)" :title="t('run.loadHint')" @click="load(runHarness, true)">Load {{ runHarness }} into the form</button>
           <template v-if="compareId"><span>· vs <b>{{ runs.find(r => r.id === compareId)?.harness }}</b> <code>{{ compareId }}</code></span><button class="link" @click="compareWith('')">Stop comparing</button></template>
           <span v-if="compareError" class="muted">{{ compareError }}</span>
           <button aria-label="Close run" @click="close">×</button>
+        </div>
+        <div v-if="doneReason" class="outcome">
+          <span>{{ ended.answer === undefined ? t('run.noAnswer') : shown(t('run.answer', { text: ended.answer }), outcomeNames) }}</span>
+          <span v-if="ended.check" :class="ended.check.passed ? 'ok' : 'err'">{{ shown(t(ended.check.passed ? 'run.checkPassed' : 'run.checkFailed', { cmd: ended.check.command }), outcomeNames) }}</span>
         </div>
         <ContextBar :events="events" :num-ctx="runWindow(events)" />
         <Trace :events="events" :live="live" :task="runTask" :names="names" :compare-events="compareId && !compareError ? compareEvents : undefined" :compare-id="compareId" @approve="approve" />

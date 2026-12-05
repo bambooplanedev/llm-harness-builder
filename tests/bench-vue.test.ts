@@ -995,6 +995,15 @@ test('the open run\'s heading is an h3 with its verdict, why it ended, To Workbe
   expect(all(m.root).some(isOn)).toBe(false)
 })
 
+test('an open bench run shows its outcome under its head', async () => {
+  const evs = [{ type: 'final_check', command: 'npm test', passed: false }, { type: 'done', reason: 'final', text: 'Fixed it\nbye' }] as unknown as HarnessEvent[]
+  const m = await mount({}, false, files, config.backend, { result, events: { aabbccdd: evs } })
+  await m.open()
+  m.find(n => n.props.class === 'open' && textOf(n).includes('aabbccdd'))!.props.onClick(); await settle()
+  const o = m.find(n => classes(n).includes('outcome'))!
+  expect(textOf(o)).toBe(`${t('run.answer', { text: 'Fixed it' })}${t('run.checkFailed', { cmd: 'npm test' })}`)
+})
+
 /** `result` with its one run changed by `run`. */
 const oneRun = (run: Record<string, unknown>, more: Record<string, unknown> = {}) => ({ ...result, ...more, harnesses: [{ ...result.harnesses[0], runs: [{ ...result.harnesses[0].runs[0], ...run }] }] })
 const runCard = (m: { find: (f: (n: N) => boolean) => N | undefined }, trace: string) => m.find(n => n.props.class === 'open' && textOf(n).includes(trace))!
