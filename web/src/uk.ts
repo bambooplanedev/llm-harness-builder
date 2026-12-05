@@ -34,6 +34,7 @@ export const uk: Record<Key, string> = {
   'bench.comparedRun': '{msg} — порівнюваний прогін',
   'bench.consent': 'Ще нічого не запущено. Ось що бенч запустить без питань; прочитайте, поставте позначку й натисніть Start.',
   'bench.autoApproves': 'bench схвалює все без підтвердження: команди моделі, а також mcpServers, loop.untilBash і hooks.userPrompt з файлів харнесів, у свіжих тимчасових робочих теках',
+  'form.unsaved': 'незбережені зміни',
   'form.keyNote': 'ключ з {env} іде на {host}',
   'refuse.tools': '{model} не приймає інструментів{from}: вкажіть toolCalls.mode: "prompted"',
   'refuse.schema': '{model} не приймає схеми відповіді{from}: вкажіть toolCalls.enforceSchema: false',

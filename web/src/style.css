@@ -78,6 +78,8 @@ label[title], .label[title], .label > span[title], th[title], summary[title] { t
 .runs b { font-weight: 600; }
 .muted { color: var(--muted); }
 .form-err { white-space: pre-wrap; }
+.form-state { color: var(--muted); font-size: 12px; }
+.form-state:not(:empty)::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--warn); vertical-align: middle; }
 .warn { color: var(--warn); } .err { color: var(--err); }
 
 /* Trace: every event gets a kind tag in a left gutter, the text stays as it was. */

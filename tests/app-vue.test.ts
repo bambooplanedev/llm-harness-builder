@@ -1657,12 +1657,33 @@ test('a consent question is dropped by a trip away', async () => {
   expect(box()!.props.checked).toBe(false)
 })
 
-test('the load select goes back to "— load —" after every pick', async () => {
-  const app = await mount({ ...base, '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': harness({ name: 'k' }) })
+test('after a pick the load select names the loaded harness, and a second pick of it loads again', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
   const sel = all(app.root).find(n => n.tag === 'select')!
-  const target = { value: 'k' }
+  const target = { value: 'tuned' }
   sel.props.onChange({ target }); await settle()
+  expect(textOf(all(sel).find(n => n.tag === 'option')!)).toBe('tuned')
   expect(target.value).toBe('')
+  sel.props.onChange({ target: { value: 'tuned' } }); await settle()
+  expect(app.calls.filter(c => c.url === '/api/harnesses/tuned')).toHaveLength(2)
+})
+
+test('the load select names the loaded harness; a fresh form shows "— load —"', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  const first = () => textOf(all(app.root).find(n => n.tag === 'select')!.children.find(n => n.tag === 'option')!)
+  expect(first()).toBe('— load —')
+  await app.load('tuned')
+  expect(first()).toBe('tuned')
+})
+
+test('the Harness row says "unsaved changes" after an edit, not after a load', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  const state = () => all(app.root).find(n => n.tag === 'div' && n.props.class === 'form-state')
+  await app.load('tuned')
+  expect(textOf(state()!)).toBe('')
+  await app.type('other-model', true)
+  expect(textOf(state()!)).toBe('unsaved changes')
+  expect(state()!.props['aria-live']).toBe('polite')
 })
 
 test('a value a knob cannot take is said, the box goes back to the kept value, and an accepted change clears the message', async () => {

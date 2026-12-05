@@ -8,9 +8,9 @@ import { advancedSet } from './advanced'
 import { KIND_LABEL } from './runInfo'
 
 const config = defineModel<HarnessConfig>({ required: true })
-const props = defineProps<{ models: string[]; modelsError: string; harnessNames: string[]; modelInfo?: ServerInfo }>()
+const props = withDefaults(defineProps<{ models: string[]; modelsError: string; harnessNames: string[]; modelInfo?: ServerInfo; loaded?: string; dirty?: boolean }>(), { loaded: '', dirty: false })
 const emit = defineEmits<{ refreshModels: []; load: [name: string]; saveAs: [name: string] }>()
-/** The select is a menu, not a state: back to "— load —" so a refused load shows nothing and the same pick fires again. */
+/** The select is a menu, not a state: its value snaps back to '' (the first option names what is loaded), so the same pick fires again. */
 const loadPicked = (el: HTMLSelectElement) => { const name = el.value; el.value = ''; emit('load', name) }
 
 const saveName = ref(config.value.name)
@@ -147,11 +147,12 @@ function editMcp(text: string) {
     <label class="section" for="f-harness-load" :title="t('h.harness')">Harness</label>
     <div class="row">
       <select id="f-harness-load" :title="t('h.harness')" @change="loadPicked($event.target as HTMLSelectElement)">
-        <option value="">— load —</option><option v-for="n in harnessNames" :key="n" :value="n">{{ n }}</option>
+        <option value="">{{ loaded || '— load —' }}</option><option v-for="n in harnessNames" :key="n" :value="n">{{ n }}</option>
       </select>
       <input type="text" aria-label="Harness name" v-model="saveName" placeholder="name" style="width:120px">
       <button @click="emit('saveAs', saveName)" :disabled="!!mcpErr">Save as</button>
     </div>
+    <div class="form-state" aria-live="polite"><template v-if="dirty">{{ t('form.unsaved') }}</template></div>
     <div v-if="config.description" class="hint film-hide">{{ config.description }}</div>
 
     <label class="section film-hide" for="f-backend-kind" :title="t('h.backend')">Backend</label>

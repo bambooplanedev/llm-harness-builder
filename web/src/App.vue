@@ -343,7 +343,7 @@ watch(() => config.value.backend.model, () => {
     <div class="layout wb" :class="{ folded: formFolded }" v-if="tab === 'workbench'">
       <div class="col left">
         <button class="fold" :aria-expanded="!formFolded" @click="formFolded = !formFolded">{{ formFolded ? 'Show form' : 'Hide form' }}</button>
-        <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
+        <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" :loaded="loaded" :dirty="dirty()" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
       </div>
       <div class="col stage" ref="stage">
         <div v-if="restored" class="hint" role="status">{{ t('app.restored') }} <button @click="discardDraft">Discard</button></div>

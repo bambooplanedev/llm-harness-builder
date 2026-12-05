@@ -34,6 +34,7 @@ export const en = {
   'bench.comparedRun': '{msg} — the compared run',
   'bench.consent': 'Nothing has run yet. This is what the bench will run without asking; read it, tick the box, press Start.',
   'bench.autoApproves': autoApproves('bench'),
+  'form.unsaved': 'unsaved changes',
   'form.keyNote': 'the key in {env} goes to {host}',
   'refuse.tools': '{model} takes no tools{from}: set toolCalls.mode: "prompted"',
   'refuse.schema': '{model} takes no response schema{from}: set toolCalls.enforceSchema: false',
