@@ -51,14 +51,14 @@ describe('run facts', () => {
     expect(kindLabel('x\u001b[2J')).not.toContain('\u001b')
     expect(kindLabel(undefined)).toBe('undefined')
   })
-  it("outcome takes done.text's first line, else the last reply, cut at 160 code points; the last final_check; a ‮ in answer and command shows escaped", () => {
+  it("outcome takes done.text's first line, else the last reply, cut at 160 code points; the last final_check; a \u202e in answer and command shows escaped", () => {
     expect(outcome(ev({ type: 'done', reason: 'final', text: '\n  first line\nsecond' })).answer).toBe('first line')
     expect(outcome(ev({ type: 'llm_response', content: 'old' }, { type: 'llm_response', content: 'last reply\nx' }, { type: 'done', reason: 'max_turns' })).answer).toBe('last reply')
     expect(outcome(ev({ type: 'done', reason: 'aborted' })).answer).toBeUndefined()
     expect([...outcome(ev({ type: 'done', text: '😀'.repeat(200) })).answer!]).toHaveLength(160)
     expect(outcome(ev({ type: 'final_check', command: 'a', passed: false }, { type: 'final_check', command: 'b', passed: true })).check).toEqual({ passed: true, command: 'b' })
-    const o = outcome(ev({ type: 'done', text: 'x‮y' }, { type: 'final_check', command: 'c‮d', passed: true }))
-    expect(o.answer).not.toContain('‮')
-    expect(o.check!.command).not.toContain('‮')
+    const o = outcome(ev({ type: 'done', text: 'x\u202ey' }, { type: 'final_check', command: 'c\u202ed', passed: true }))
+    expect(o.answer).toBe('x\\u202ey')
+    expect(o.check!.command).toBe('c\\u202ed')
   })
 })
