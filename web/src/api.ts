@@ -28,7 +28,8 @@ async function send(url: string, init?: RequestInit) {
   const r = await fetch(url, { headers: { 'content-type': 'application/json' }, ...init })
   return { r, body: await r.json().catch(() => ({})) }
 }
-const failed = (r: Response, body: any) => new Error(body.error ?? body.errors?.join('; ') ?? `${r.status}`)
+/** `status`: the HTTP status, for a caller that tells one failure from another (a gone harness is a 404; its message is any route's). */
+const failed = (r: Response, body: any) => Object.assign(new Error(body.error ?? body.errors?.join('; ') ?? `${r.status}`), { status: r.status })
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
   const { r, body } = await send(url, init)
   if (!r.ok) throw failed(r, body)

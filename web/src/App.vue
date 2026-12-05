@@ -32,8 +32,17 @@ const config = ref<HarnessConfig>(draft?.config ?? structuredClone(NEW_HARNESS))
  *  A JSON copy: structuredClone throws on a reactive proxy, and `load` leaves one inside. */
 const baseConfig = ref<HarnessConfig>(draft?.base ?? structuredClone(NEW_HARNESS))
 /** The harness the form came from: set once a load has the file, or a Save as has written it; '' for a new form or a
- *  bench run's harness. `loadedFile` is filled by Save as's own check. */
+ *  bench run's harness. `loadedFile`: the digest of that file as it was loaded or written, which Save as checks the disk against. */
 const loaded = ref(draft?.loaded ?? ''); const loadedFile = ref(draft?.loadedFile ?? '')
+/** Lowercase hex SHA-256 of `stable(v)`: the draft keeps this, never the file, which may hold an MCP server's env or a pasted key.
+ *  '' without crypto.subtle (a page not served from a secure origin); '' never counts as unchanged. */
+async function digest(v: unknown) {
+  const d = await globalThis.crypto?.subtle?.digest('SHA-256', new TextEncoder().encode(stable(v)))
+  return d ? [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('') : ''
+}
+/** The name the last Save as wrote, said under the Harness row until an edit; '' since a load, Discard or To Workbench.
+ *  `saving`: from the check of the disk to the end of the write, so a second ⌘S or click does not start another. */
+const saved = ref(''); const saving = ref(false)
 /** The form came back from the tab's draft: said at the top of the stage, with Discard, until a load, a Save as or To Workbench. */
 const restored = ref(!!draft)
 const rebase = () => { baseConfig.value = JSON.parse(JSON.stringify(config.value)) }
@@ -183,16 +192,38 @@ async function load(name: string, keepBackend = false) {
   if (!name) return false
   const keeps = keepBackend || !!config.value.backend.model
   if (!discard(keeps)) return false
-  const c = await api.harness(name)
+  let c: HarnessConfig, file: string
+  try { c = await api.harness(name); file = await digest(c) } catch (e) { error.value = (e as Error).message; return false } // the form and what it came from stay
   config.value = { ...c, backend: keeps ? config.value.backend : c.backend }
-  rebase(); loaded.value = name; restored.value = false; fromBench.value = undefined; formFolded.value = false
+  rebase(); loaded.value = name; loadedFile.value = file; saved.value = ''; restored.value = false; fromBench.value = undefined; formFolded.value = false
   return true
 }
 /** Evolve's Load vN: the tab changes only once the form holds the version, so a refused discard keeps the review. */
 const useVersion = async (name: string, keep: boolean) => { if (await load(name, keep)) tab.value = 'workbench' }
+/** Asks only when the write could replace something the form did not come from: the loaded file changed on disk since, or
+ *  another harness of that name in any case. The loaded file unchanged, gone (404), or a new name: saved without asking. */
 async function saveAs(name: string) {
-  if (harnessNames.value.some(n => n.toLowerCase() === name.toLowerCase()) && !confirm(t('app.overwrite', { name }))) return
-  error.value = ''; try { config.value.name = name; const saved = JSON.stringify(config.value); await api.saveHarness(name, outbound(config.value)); baseConfig.value = JSON.parse(saved); loaded.value = name; restored.value = false; fromBench.value = undefined; await refreshLists() } catch (e) { error.value = (e as Error).message } }
+  if (saving.value) return
+  saving.value = true
+  try {
+    let ask = ''
+    if (loaded.value && name === loaded.value) {
+      try { const now = await digest(await api.harness(name)); if (!now || now !== loadedFile.value) ask = t('app.overwriteChanged', { name }) }
+      catch (e) { if ((e as { status?: number }).status !== 404) throw e } // by status: every unknown route says 'not found' too
+    } else {
+      // the exact name first: with both listed, Tuned writes Tuned.json
+      const hit = harnessNames.value.includes(name) ? name : harnessNames.value.find(n => n.toLowerCase() === name.toLowerCase())
+      if (hit) ask = t('app.overwrite', { name: hit })
+    }
+    if (ask && !confirm(ask)) return
+    error.value = ''; config.value.name = name
+    // what PUT writes, as JSON gives it back: the digest of a later GET of the file matches it
+    const out = JSON.parse(JSON.stringify(outbound(config.value))), kept = JSON.parse(JSON.stringify(config.value)), file = await digest(out)
+    await api.saveHarness(name, out)
+    baseConfig.value = kept; loaded.value = name; loadedFile.value = file; saved.value = name; restored.value = false; fromBench.value = undefined
+    await refreshLists()
+  } catch (e) { error.value = (e as Error).message } finally { saving.value = false }
+}
 /** The recorded run on screen from Start here: its summary and PASS/FAIL, since `runs` lists only the page's own. */
 const exampleHead = ref<RunSummary>(); const exampleVerdict = ref<'' | 'PASS' | 'FAIL'>('')
 /** The summary of the open run; none yet for a run just started (the header then falls back to the form's harness name). */
@@ -255,7 +286,7 @@ const check = () => { verdict.value = ''; api.demoCheck(workdir.value, outbound(
 function toWorkbench(c: HarnessConfig, from: string) {
   if (!discard()) return
   const was = config.value.backend
-  config.value = JSON.parse(JSON.stringify(c)); rebase(); loaded.value = ''; restored.value = false
+  config.value = JSON.parse(JSON.stringify(c)); rebase(); loaded.value = ''; saved.value = ''; restored.value = false
   const { kind, baseUrl, model, apiKeyEnv } = config.value.backend
   const changed = kind !== was.kind || baseUrl !== was.baseUrl || model !== was.model || apiKeyEnv !== was.apiKeyEnv
   fromBench.value = { harness: c.name, bench: from, ...changed ? { backend: { kind, baseUrl, model, apiKeyEnv } } : {} }
@@ -266,7 +297,7 @@ function toWorkbench(c: HarnessConfig, from: string) {
 function discardDraft() {
   if (!discard()) return
   config.value = structuredClone(NEW_HARNESS); rebase()
-  workdir.value = ''; task.value = DEMO_TASK; loaded.value = ''; loadedFile.value = ''; restored.value = false
+  workdir.value = ''; task.value = DEMO_TASK; loaded.value = ''; loadedFile.value = ''; saved.value = ''; restored.value = false
   clearDraft()
 }
 /** Kept while there is anything to lose: an edit, a task of one's own, a workdir. A fresh page keeps nothing. */
@@ -343,7 +374,7 @@ watch(() => config.value.backend.model, () => {
     <div class="layout wb" :class="{ folded: formFolded }" v-if="tab === 'workbench'">
       <div class="col left">
         <button class="fold" :aria-expanded="!formFolded" @click="formFolded = !formFolded">{{ formFolded ? 'Show form' : 'Hide form' }}</button>
-        <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" :loaded="loaded" :dirty="dirty()" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
+        <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" :loaded="loaded" :dirty="dirty()" :saved="saved" :saving="saving" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
       </div>
       <div class="col stage" ref="stage">
         <div v-if="restored" class="hint" role="status">{{ t('app.restored') }} <button @click="discardDraft">Discard</button></div>

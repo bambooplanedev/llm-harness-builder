@@ -45,6 +45,7 @@ afterEach(() => { apps.splice(0).forEach(a => a.unmount()); focused = null; dele
   for (const k of BROWSER) delete (globalThis as Record<string, unknown>)[k] })
 const settle = async () => { for (let i = 0; i < 5; i++) { await new Promise(r => setTimeout(r, 0)); await nextTick() } }
 /** Mounts App against a fetch that answers by URL (a function answer gets the body and may return a Response); `infos` counts what the form asked of /api/model-info.
+ *  A harness a Save as wrote answers that harness's later GET, as the server does.
  *  It also puts in place a sessionStorage over `opts.storage` (a reload is a second mount on the same Map), window listeners
  *  that record what is added and removed, `location` and a `history.replaceState` that records its URLs and moves `location.search`. */
 async function mount(answers: Record<string, unknown>, opts: { storage?: Map<string, string> } = {}) {
@@ -59,11 +60,16 @@ async function mount(answers: Record<string, unknown>, opts: { storage?: Map<str
     history: { replaceState: (_: unknown, __: string, url: string) => { replaced.push(url); location.search = new URL(url, 'http://localhost/').search } },
   })
   const calls: { url: string; body?: any }[] = []
+  /** What a Save as wrote, kept as the server keeps it: a later bodiless GET of that harness answers with it. */
+  const written = new Map<string, unknown>()
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     calls.push({ url, body })
+    if (!body && written.has(url)) return new Response(JSON.stringify(written.get(url)))
     const a = await (typeof answers[url] === 'function' ? (answers[url] as (b: any) => unknown)(body) : answers[url])
-    return a instanceof Response ? a : new Response(JSON.stringify(a ?? {}))
+    const r = a instanceof Response ? a : new Response(JSON.stringify(a ?? {}))
+    if (body && url.startsWith('/api/harnesses/') && r.ok) written.set(url, body)
+    return r
   }) as typeof fetch
   const root = node('root')
   const app = createApp(App); apps.push(app); app.mount(root)
@@ -1362,16 +1368,16 @@ test('loading over unsaved edits asks first; a clean form, or only a picked mode
 
 // Save as over a name the page already lists asks first; the name is compared without case.
 const typeName = async (app: { root: N }, v: string) => { const b = nameBox(app.root); b.value = v; b.on.input?.forEach(f => f({ target: b })); await settle() }
-test('Save as over an existing name asks; no keeps the file and the form', async () => {
-  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+test('Save as over another existing harness asks; no keeps the file and the form', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }, { name: 'bare' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
   await app.load('tuned')
-  expect(nameBox(app.root).value).toBe('tuned')
+  await typeName(app, 'bare')
   let asked = ''
   globalThis.confirm = (m?: string) => { asked = String(m); return false }
   await press(app.root, 'Save as')
-  expect(asked).toBe(en['app.overwrite'].replace('{name}', 'tuned'))
-  expect(app.calls.some(c => c.url === '/api/harnesses/tuned' && c.body)).toBe(false)
-  expect(nameBox(app.root).value).toBe('tuned')
+  expect(asked).toBe(en['app.overwrite'].replace('{name}', 'bare'))
+  expect(app.calls.some(c => c.url.startsWith('/api/harnesses/') && c.body)).toBe(false)
+  expect(nameBox(app.root).value).toBe('bare')
   expect(all(app.root).filter(n => n.props.role === 'alert' && textOf(n)).length).toBe(0)
 })
 
@@ -1403,6 +1409,166 @@ test('Save as under a new name saves without asking', async () => {
   await press(app.root, 'Save as')
   expect(asked).toBe(0)
   expect(app.calls.find(c => c.url === '/api/harnesses/fresh' && c.body)).toBeDefined()
+})
+
+// Save as asks only when it could replace something the form did not load (J2). PUTs of one harness; the row under Harness.
+const puts = (app: { calls: { url: string; body?: any }[] }, name = 'tuned') => app.calls.filter(c => c.url === `/api/harnesses/${name}` && c.body).length
+const stateOf = (root: N) => textOf(all(root).find(n => n.tag === 'div' && n.props.class === 'form-state')!)
+const counting = () => { const c = { asked: [] as string[], answer: false }; globalThis.confirm = (m?: string) => { c.asked.push(String(m)); return c.answer }; return c }
+
+test('Save as the loaded name, unchanged on disk, saves without asking', async () => {
+  // a file may hold an MCP server's env: the draft keeps only a digest of the file, never its text
+  const file = harness({ name: 'tuned', mcpServers: { fs: { command: 'npx', env: { TOKEN: 'fixture-token-7' } } } as never })
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': file })
+  await app.load('tuned')
+  await editPrompt(app.root, 'MINE')
+  const draft = app.storage.get(DRAFT_KEY)!
+  expect(JSON.parse(draft).loadedFile).toMatch(/^[0-9a-f]{64}$/)
+  expect(draft).not.toContain('fixture-token-7')
+  const c = counting()
+  await press(app.root, 'Save as')
+  expect(c.asked).toEqual([])
+  expect(puts(app)).toBe(1)
+  await editPrompt(app.root, 'MINE again') // the file is now what this page wrote: still nothing to ask
+  await press(app.root, 'Save as')
+  expect(c.asked).toEqual([])
+  expect(puts(app)).toBe(2)
+})
+
+test('Save as the loaded name asks when the file changed since it was loaded; no sends no PUT', async () => {
+  const answers: Record<string, unknown> = { ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) }
+  const app = await mount(answers)
+  await app.load('tuned')
+  answers['/api/harnesses/tuned'] = harness({ name: 'tuned', systemPrompt: 'written elsewhere' })
+  const c = counting()
+  await press(app.root, 'Save as')
+  expect(c.asked).toEqual([en['app.overwriteChanged'].replace('{name}', 'tuned')])
+  expect(puts(app)).toBe(0)
+  expect(stateOf(app.root)).toBe('')
+})
+
+test('with tuned and Tuned both listed and tuned loaded, Save as Tuned asks naming Tuned; Save as tuned does not', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }, { name: 'Tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  const c = counting()
+  await typeName(app, 'Tuned')
+  await press(app.root, 'Save as')
+  expect(c.asked).toEqual([en['app.overwrite'].replace('{name}', 'Tuned')])
+  expect(puts(app, 'Tuned')).toBe(0)
+  await typeName(app, 'tuned')
+  await press(app.root, 'Save as')
+  expect(c.asked).toHaveLength(1)
+  expect(puts(app)).toBe(1)
+})
+
+test('Save as the loaded name after the file was deleted saves without asking', async () => {
+  const answers: Record<string, unknown> = { ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) }
+  const app = await mount(answers)
+  await app.load('tuned')
+  const c = counting()
+  // another failure is said and saves nothing, even one that says 'not found': only the status tells a gone file
+  answers['/api/harnesses/tuned'] = (b: unknown) => b ? { ok: true } : new Response(JSON.stringify({ error: 'not found' }), { status: 500 })
+  await press(app.root, 'Save as')
+  expect(textOf(all(app.root).find(n => n.props.role === 'alert')!)).toBe('not found')
+  expect(c.asked).toEqual([])
+  expect(puts(app)).toBe(0)
+  answers['/api/harnesses/tuned'] = (b: unknown) => b ? { ok: true } : new Response(JSON.stringify({ error: 'not found' }), { status: 404 })
+  await press(app.root, 'Save as')
+  expect(c.asked).toEqual([])
+  expect(puts(app)).toBe(1)
+  expect(textOf(all(app.root).find(n => n.props.role === 'alert')!)).toBe('')
+})
+
+test('a refused Save as shows the error, no Saved line, keeps "unsaved changes" and the draft', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }],
+    '/api/harnesses/tuned': (b: unknown) => b ? new Response(JSON.stringify({ errors: ['loop.maxTurns must be a positive integer'] }), { status: 400 }) : harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  await editPrompt(app.root, 'MINE')
+  const c = counting()
+  await press(app.root, 'Save as')
+  expect(c.asked).toEqual([])
+  expect(textOf(all(app.root).find(n => n.props.role === 'alert')!)).toBe('loop.maxTurns must be a positive integer')
+  expect(stateOf(app.root)).toBe(en['form.unsaved'])
+  expect(textOf(app.root)).not.toContain('Saved harnesses/')
+  expect(JSON.parse(app.storage.get(DRAFT_KEY)!).config.systemPrompt).toBe('MINE')
+  await press(app.root, 'Save as') // the refused body is not on disk: the file is still the one loaded
+  expect(c.asked).toEqual([])
+})
+
+test('a failed load leaves loaded as it was', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }, { name: 'bare' }], '/api/harnesses/tuned': harness({ name: 'tuned' }),
+    '/api/harnesses/bare': new Response(JSON.stringify({ error: 'boom' }), { status: 500 }) })
+  await app.load('tuned')
+  await app.load('bare')
+  expect(textOf(all(app.root).find(n => n.tag === 'select')!.children.find(n => n.tag === 'option')!)).toBe('tuned')
+  expect(textOf(all(app.root).find(n => n.props.role === 'alert')!)).toBe('boom')
+  const c = counting()
+  await press(app.root, 'Save as') // the file it knows is still tuned's: unchanged, nothing to ask
+  expect(c.asked).toEqual([])
+  expect(puts(app)).toBe(1)
+})
+
+test('after Save as the row says Saved harnesses/<name>.json, until the next edit', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  await typeName(app, 'fresh')
+  await press(app.root, 'Save as')
+  expect(stateOf(app.root)).toBe('Saved harnesses/fresh.json')
+  lang.value = 'uk'; await settle()
+  expect(stateOf(app.root)).toBe(uk['form.saved'].replace('{name}', 'fresh'))
+  lang.value = 'en'
+  await editPrompt(app.root, 'MINE')
+  expect(stateOf(app.root)).toBe(en['form.unsaved'])
+  globalThis.confirm = () => true
+  await app.load('tuned') // a load clears it: the form is tuned's now
+  expect(stateOf(app.root)).toBe('')
+})
+
+/** A keydown as the window delivers it: to each keydown listener added and not removed since. */
+const keydown = (app: { added: [string, unknown][]; removed: [string, unknown][] }, e: object) => {
+  const ev = { key: 's', code: 'KeyS', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, repeat: false, prevented: false, preventDefault() { this.prevented = true }, ...e }
+  for (const [type, fn] of app.added) if (type === 'keydown' && !app.removed.some(([t, f]) => t === type && f === fn)) (fn as (e: object) => void)(ev)
+  return ev
+}
+
+test('⌘S and Ctrl+S save; Ctrl with code KeyS and key "\u0456" saves; a repeat saves once; an MCP error blocks it', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  const c = counting()
+  expect(all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Save as')!.props.title).toBe('Save as (⌘S)')
+  expect(keydown(app, { metaKey: true }).prevented).toBe(true); await settle()
+  expect(puts(app)).toBe(1)
+  expect(keydown(app, { metaKey: true, repeat: true }).prevented).toBe(true); await settle()
+  expect(puts(app)).toBe(1)
+  keydown(app, { ctrlKey: true }); await settle()
+  expect(puts(app)).toBe(2)
+  keydown(app, { ctrlKey: true, key: '\u0456' }); await settle() // the S key on a Ukrainian layout
+  expect(puts(app)).toBe(3)
+  keydown(app, { metaKey: true, code: 'KeyO', key: 's' }); await settle() // Dvorak's s sits where QWERTY has O
+  expect(puts(app)).toBe(4)
+  expect(keydown(app, { ctrlKey: true, shiftKey: true }).prevented).toBe(false) // not ours: the browser keeps it
+  expect(keydown(app, { metaKey: true, altKey: true }).prevented).toBe(false)
+  expect(keydown(app, { key: 's' }).prevented).toBe(false)
+  await settle()
+  expect(puts(app)).toBe(4)
+  const mcp = all(app.root).find(n => n.props['aria-label'] === 'MCP servers (JSON)')!
+  mcp.props.onInput({ target: { value: '{ not json' } }); await settle()
+  expect(keydown(app, { metaKey: true }).prevented).toBe(true); await settle()
+  expect(puts(app)).toBe(4)
+  expect(c.asked).toEqual([])
+})
+
+test('leaving Workbench removes the same keydown function; a keydown after that sends no PUT', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  const on = app.added.filter(([type]) => type === 'keydown')
+  expect(on).toHaveLength(1)
+  tabButton(app.root).props.onClick(); await settle()
+  const off = app.removed.filter(([type]) => type === 'keydown')
+  expect(off).toHaveLength(1)
+  expect(off[0][1]).toBe(on[0][1])
+  keydown(app, { metaKey: true }); await settle()
+  expect(puts(app)).toBe(0)
 })
 
 // To Workbench from the open bench run's heading. Bench reads `document` (visibility, title), which this renderer has none of:
