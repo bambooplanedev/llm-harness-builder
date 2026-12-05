@@ -275,6 +275,21 @@ test('serve adds the shipped harnesses that are missing and keeps an edited copy
   } finally { p.kill() }
 }, 30_000)
 
+test('serve starts in the package root itself: the shipped harnesses are its own folder', async () => {
+  const p = spawnCli(['serve', '--port', '0', '--no-open'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'pipe'] })
+  let err = ''
+  try {
+    await new Promise<void>((res, rej) => {
+      p.stderr!.on('data', d => {
+        err += String(d)
+        if (err.includes('ERR_FS_CP_EINVAL')) rej(new Error(err))
+        if (err.includes('serving on')) res()
+      })
+      p.on('exit', () => rej(new Error(`serve exited first:\n${err}`)))
+    })
+  } finally { p.kill() }
+}, 30_000)
+
 test('bench against a server that does not answer stops before the first run, with no JSON written', async () => {
   const wd = await tmp('lhb-cli-'); const out = join(wd, 'b.json')
   const r = cli(['bench', '--n', '1', '--out', out, '--kind', 'openai', '--base-url', 'http://127.0.0.1:1/v1', harness('tuned')])
