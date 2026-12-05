@@ -309,6 +309,9 @@ const check = () => { verdict.value = ''; api.demoCheck(workdir.value, outbound(
 
 /** Loads a bench run's harness, its backend with it, into the form; the user presses Run themselves. The workdir stays:
  *  the run's was a temp folder, gone after the run. A copy: the form never writes into the bench's result. */
+const formRef = ref<InstanceType<typeof ConfigForm> | null>(null)
+/** New bench has no model to run on: the Workbench opens with its model field focused. */
+async function toModel() { tab.value = 'workbench'; await nextTick(); formRef.value?.focusModel() }
 function toWorkbench(c: HarnessConfig, from: string) {
   if (!discard()) return
   const was = config.value.backend
@@ -396,13 +399,13 @@ watch(() => config.value.backend.model, () => {
       <button class="settings" @click="settings?.showModal()">⚙ {{ t('settings.title') }}</button>
     </div>
     <!-- kept, not rebuilt: a trip to another tab leaves the open bench, run and Diff as they were. Two: yours and the example. -->
-    <KeepAlive :max="2"><Bench v-if="tab === 'bench'" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" /></KeepAlive>
+    <KeepAlive :max="2"><Bench v-if="tab === 'bench'" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" @to-model="toModel" /></KeepAlive>
     <Evolve v-if="tab === 'evolve'" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @workbench="openAdvanced" @use="useVersion" />
     <Proxy v-if="tab === 'proxy'" @open="r => { tab = 'workbench'; open(r.id, r.task, r.active) }" />
     <div class="layout wb" :class="{ folded: formFolded }" v-if="tab === 'workbench'">
       <div class="col left">
         <button class="fold" :aria-expanded="!formFolded" @click="formFolded = !formFolded">{{ formFolded ? 'Show form' : 'Hide form' }}</button>
-        <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" :loaded="loaded" :dirty="dirty()" :saved="saved" :saving="saving" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
+        <ConfigForm ref="formRef" v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" :loaded="loaded" :dirty="dirty()" :saved="saved" :saving="saving" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
       </div>
       <div class="col stage" ref="stage">
         <div v-if="restored" class="hint" role="status">{{ t('app.restored') }}<template v-if="strippedDraft">. {{ t('app.restoredStripped') }}</template> <button @click="discardDraft">Discard</button></div>

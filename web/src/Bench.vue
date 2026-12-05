@@ -3,7 +3,7 @@ import { ref, shallowRef, computed, onMounted, onUnmounted, onActivated, onDeact
 import { api, type BenchConsent, type ActiveTrace, type AnalysisCells, type BenchFile, type BenchHarness, type BenchResult, type BenchRun, type HarnessConfig, type HarnessEvent } from './api'
 import { formatTable, wideCells, WIDE_HEAD, pCells, pPass, P_HEAD, extraCols, rowNames, benchModels, median, mmss, wilson, benchTotal, runTitle, taskLabel, BENCH_TASKS, defaultSize, BENCH_MAX_HARNESSES, demoHarnesses } from '../../src/core/bench'
 import Trace from './Trace.vue'
-import { t, tn, T, lang } from './i18n'
+import { t, tn, T, lang, type Key } from './i18n'
 import Diff from './Diff.vue'
 import type { DiffSide } from '../../src/core/diff'
 import { shown, namesIn, film } from './film'
@@ -14,7 +14,7 @@ import { reasonTone, nearBottom, endCause, kindLabel } from './runInfo'
 import { benchState, vsBase, cardCells } from './benchInfo'
 
 /** `toWorkbench`: the open run's harness and the bench file it came from; never the run's workdir, a temp folder gone after the run. */
-const emit = defineEmits<{ toWorkbench: [config: HarnessConfig, from: string]; example: [on: boolean] }>()
+const emit = defineEmits<{ toWorkbench: [config: HarnessConfig, from: string]; example: [on: boolean]; toModel: [] }>()
 /** The Workbench form's model: New bench always runs on it. `example`: the shipped recorded bench, read-only — its backend is not yours. */
 const props = defineProps<{ backend: HarnessConfig['backend']; example: boolean }>()
 
@@ -126,6 +126,8 @@ const ci = (pass: number, n: number) => wilson(pass, n) ?? [0, 0]
 const hasPeak = computed(() => runs.value.some(r => r.peakTokens !== undefined))
 const peak = (h: BenchHarness) => Math.max(0, ...h.runs.map(r => r.peakTokens ?? 0)) || undefined
 const starting = ref(false)
+/** The lines a refused New bench came back with, shown at its Start. */
+const newErrors = ref<string[]>([])
 const again = () => start(accept => api.benchAgain(file.value, accept))
 /** The server's question before a start: what the harness files run without asking. Shown as it came — the yes is given to this text. */
 type Call = (accept?: string) => Promise<{ file: string } | BenchConsent>
@@ -133,7 +135,7 @@ const pending = ref<{ call: Call; text: string; hash: string; changed: boolean; 
 const accepted = ref(false)
 /** The question goes when what it was asked about goes; an answer still on its way is then not shown. */
 let asks = 0
-const drop = () => { pending.value = undefined; asks++ }
+const drop = () => { pending.value = undefined; newErrors.value = []; asks++ }
 /** Both Cancels take away the panel their button was in: focus goes back to New bench. */
 const newRef = shallowRef<HTMLElement | null>(null)
 const toNew = () => void nextTick(() => newRef.value?.focus())
@@ -141,7 +143,7 @@ const toNew = () => void nextTick(() => newRef.value?.focus())
 const own = ref('')
 const stopping = ref(false)
 async function start(call: Call, accept?: string, done?: () => void) {
-  starting.value = true; error.value = ''
+  starting.value = true; error.value = ''; newErrors.value = []
   const my = ++asks
   try {
     const r = await call(accept)
@@ -150,8 +152,10 @@ async function start(call: Call, accept?: string, done?: () => void) {
     if ('consent' in r) { if (my === asks) pending.value = { call, ...r.consent, changed: accept !== undefined, done }; return }
     pending.value = undefined; done?.()
     own.value = r.file; openFile(r.file)
-  } catch (e) { error.value = (e as Error).message }
-  finally { starting.value = false }
+  } catch (e) {
+    const errs = (e as { errors?: string[] }).errors
+    if (errs?.length && newOpen.value && !pending.value) newErrors.value = errs; else error.value = (e as Error).message
+  } finally { starting.value = false }
 }
 async function stop() {
   if (!confirm(t('bench.stopConfirm'))) return
@@ -416,16 +420,18 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <div class="row"><b>Model</b> <span class="muted">{{ shown(t('bench.modelFrom', { model: props.backend.model || '(none picked)' }), names) }} · {{ kindLabel(props.backend.kind) }} {{ shown(props.backend.baseUrl, names) }}<template v-if="KEY_ENV.test(props.backend.apiKeyEnv ?? '')"> · key {{ props.backend.apiKeyEnv }}</template></span></div>
         <div class="row">
           <label><b>Task</b> <select v-model="task"><option v-for="(_, name) in BENCH_TASKS" :key="name" :value="name">{{ name }}</option></select></label>
-          <label v-if="BENCH_TASKS[task]"><b>size</b> <input type="number" min="1" :max="BENCH_TASKS[task]" v-model.number="size"></label>
+          <label v-if="BENCH_TASKS[task]"><b>size</b> <input type="number" min="1" :max="BENCH_TASKS[task]" v-model.number="size"> <span class="muted">{{ t(`bench.size.${task.replace(/\d$/, '')}` as Key, { max: BENCH_TASKS[task] }) }}</span></label>
           <label><b>runs per harness</b> <input type="number" min="1" max="50" v-model.number="runsPer"></label>
         </div>
-        <div v-if="picked.length" class="warn">{{ tn('bench.runsWarn', picked.length * runsPer) }}</div>
-        <div class="hint">{{ t('bench.autoApproves') }}</div>
+        <div class="hint">{{ t(`bench.task.${task}` as Key) }}</div>
+        <div v-if="picked.length" class="warn">{{ tn('bench.runsWarn', picked.length * runsPer, { task }) }}</div>
+        <div class="warn block">{{ t('bench.autoApproves') }}</div>
         <div class="row">
           <button class="primary" :disabled="starting || !picked.length || !props.backend.model" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
           <button @click="toggleNew(); toNew()">Cancel</button>
-          <span v-if="!props.backend.model" class="muted">{{ t('bench.needModel') }}</span>
+          <button v-if="!props.backend.model" @click="emit('toModel')">Pick a model in Workbench</button>
           <span v-else-if="!picked.length" class="muted">{{ t('bench.needHarness') }}</span>
+          <ul v-if="newErrors.length" class="err" role="alert"><li v-for="e in newErrors" :key="e">{{ shown(e, names) }}</li></ul>
         </div>
       </div>
       <div v-if="!pending && !newOpen && !file" class="bench-intro">

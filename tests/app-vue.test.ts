@@ -2326,3 +2326,15 @@ test('a preset after qwen3 reads "minimal: system prompt replaced; /no_think rem
   expect(hint).toContain(`minimal: ${'system prompt replaced'}; ${en['family.removed'].replace('{line}', '/no_think')}`)
   expect(hint.split('minimal').length).toBe(2)
 })
+
+test('Pick a model in Workbench lands on Workbench with the model field focused', async () => {
+  const noModel = { ...llama, backend: { ...llama.backend, model: '' } }
+  const app = await mount({ '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': noModel, '/api/runs': [], '/api/models': [], '/api/bench?': { files: [] } })
+  await app.load('k')
+  ;(globalThis as { document?: unknown }).document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
+  await press(app.root, 'Bench')
+  await press(app.root, 'New bench')
+  await press(app.root, 'Pick a model in Workbench')
+  expect(all(app.root).some(n => n.props.placeholder === '/path/to/project')).toBe(true)
+  expect(focused?.props['aria-label']).toBe('Model id')
+})

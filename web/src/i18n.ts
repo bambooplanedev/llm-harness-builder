@@ -52,7 +52,6 @@ export const en = {
   'bench.empty': 'no benches yet: run {cmd} or New bench, or open the {examples}',
   'bench.what': 'Bench runs harnesses on the same task several times and tells you which one passes more often, and whether the difference is real.',
   'bench.readRuns': 'Click a run on the left to read its trace; ⇄ on another run compares the two.',
-  'bench.needModel': 'pick a model in Workbench first',
   'bench.emptyRuns': 'this page reads only {runs} — a bench written with {out} elsewhere will not show up here',
   'bench.round1': 'round 1 still running, no results yet',
   'bench.redTests': 'answered, but the check failed',
@@ -121,10 +120,23 @@ export const en = {
   'diff.ended': '— ended',
   'diff.tail': '{side} ended at t{n}; {other} went on to t{total}',
   'diff.truncated': 'output cut: the tool result was truncated',
-  'bench.runsWarn.one': '{n} runs; on an 8B model one slug run takes a few minutes',
-  'bench.runsWarn.few': '{n} runs; on an 8B model one slug run takes a few minutes',
-  'bench.runsWarn.many': '{n} runs; on an 8B model one slug run takes a few minutes',
-  'bench.runsWarn.other': '{n} runs; on an 8B model one slug run takes a few minutes',
+  'bench.runsWarn.one': '{n} run of {task}; on an 8B model even one slug run takes a few minutes',
+  'bench.runsWarn.few': '{n} runs of {task}, one after another; on an 8B model even one slug run takes a few minutes',
+  'bench.runsWarn.many': '{n} runs of {task}, one after another; on an 8B model even one slug run takes a few minutes',
+  'bench.runsWarn.other': '{n} runs of {task}, one after another; on an 8B model even one slug run takes a few minutes',
+  'bench.task.slug': 'the demo: find a bug report in a long log, fix src/slugify.js, make node --test pass',
+  'bench.task.pool': 'ten small buggy units, more of them with each size',
+  'bench.task.pool2': 'the same ten units, with chunk and paginate (which imports it) last',
+  'bench.task.pool3': 'pool2 with its two oracle holes closed; nothing measured on it yet',
+  'bench.task.sift': "split a screener's verdicts into two files, checked character by character",
+  'bench.task.triage': 'write KEEP or DROP for each new post into a file; the fixture carries the key',
+  'bench.task.judge': 'the same judgement as one request: posts in the task text, verdicts as the final answer',
+  'bench.task.polyglot': 'the first N of 47 Exercism JavaScript exercises, each checked by its own tests',
+  'bench.size.pool': 'number of buggy units, 1–{max}',
+  'bench.size.sift': 'number of screener verdicts, 1–{max}',
+  'bench.size.triage': 'number of posts to sort, 1–{max}',
+  'bench.size.judge': 'number of posts in the request, 1–{max}',
+  'bench.size.polyglot': 'number of Exercism exercises, 1–{max}',
   'bench.pickSummary.one': 'pick a bench · {n} bench',
   'bench.pickSummary.few': 'pick a bench · {n} benches',
   'bench.pickSummary.many': 'pick a bench · {n} benches',
@@ -327,9 +339,9 @@ export function t(key: Key, params?: Record<string, string | number>): string {
   return params ? s.replace(/\{(\w+)\}/g, (m, n) => (n in params ? String(params[n]) : m)) : s
 }
 /** `t` for a count: the form `Intl.PluralRules` picks for the language, else `.other`; `{n}` is the count. */
-export function tn(base: PluralKey, n: number): string {
+export function tn(base: PluralKey, n: number, params?: Record<string, string | number>): string {
   const k = `${base}.${new Intl.PluralRules(lang.value).select(n)}`
-  return t((k in en ? k : `${base}.other`) as Key, { n })
+  return t((k in en ? k : `${base}.other`) as Key, { n, ...params })
 }
 export const langName = (l: Lang): string => catalog[l]['lang.name'] ?? en['lang.name']
 

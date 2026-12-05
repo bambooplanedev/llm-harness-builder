@@ -17,10 +17,10 @@ import { readFileSync } from 'node:fs'
 
 // Runs in the `dom` project (vitest.config.ts). The renderer is the DOM-less one of app-vue.test.ts.
 type N = { tag: string; text: string; props: Record<string, any>; on: Record<string, ((e: object) => void)[]>; children: N[]; options: N[]; parent?: N; checked?: boolean; value?: unknown
-  addEventListener(type: string, fn: (e: object) => void): void; removeEventListener(): void; scrollHeight: number; scrollTop: number; clientHeight: number; calls: string[]; focus(): void; scrollIntoView(arg?: unknown): void
+  addEventListener(type: string, fn: (e: object) => void): void; removeEventListener(): void; getRootNode(): object; scrollHeight: number; scrollTop: number; clientHeight: number; calls: string[]; focus(): void; scrollIntoView(arg?: unknown): void
   readonly firstElementChild: N | null }
 const node = (tag: string, text = ''): N => ({ tag, text, props: {}, on: {}, children: [], options: [],
-  addEventListener(type, fn) { (this.on[type] ??= []).push(fn) }, removeEventListener() {}, scrollHeight: 0, scrollTop: 0, clientHeight: 0, calls: [],
+  addEventListener(type, fn) { (this.on[type] ??= []).push(fn) }, removeEventListener() {}, getRootNode: () => ({}), scrollHeight: 0, scrollTop: 0, clientHeight: 0, calls: [],
   get firstElementChild() { return this.children.find(c => !c.tag.startsWith('#')) ?? null },
   focus() { this.calls.push('focus'); (g.document as { activeElement?: N }).activeElement = this }, scrollIntoView() { this.calls.push('scrollIntoView') } })
 const all = (n: N): N[] => [n, ...n.children.flatMap(all)]
@@ -416,13 +416,57 @@ test('in example mode a run card has no empty actions strip; the workdir shows i
 test('New bench: a hand-ticked box and Clear set the harness list, the Start row says why it waits, runsWarn needs a pick', async () => {
   const m = await mount({}, false, files, { ...config.backend, model: '' })
   await m.click('New bench')
-  expect(textOf(m.root)).toContain('pick a model in Workbench first')
-  expect(textOf(m.root)).not.toContain('a few minutes')
+  expect(m.button('Pick a model in Workbench')).toBeDefined()
+  expect(textOf(m.root)).not.toContain('runs of')
   await m.pick('a')
   expect(m.find(n => n.tag === 'input' && n.props.value === 'a')!.checked).toBe(true)
-  expect(textOf(m.root)).toContain('a few minutes')
+  setTask(m, 'pool')
+  await settle()
+  expect(textOf(m.root)).toContain('runs of pool')
   await m.click('Clear')
-  expect(textOf(m.root)).not.toContain('a few minutes')
+  expect(textOf(m.root)).not.toContain('runs of')
+})
+
+/** The Task select's v-model reads the option the page marks selected. */
+const setTask = (m: Awaited<ReturnType<typeof mount>>, name: string) => {
+  const sel = m.find(n => n.tag === 'select')!
+  sel.options = [{ selected: true, value: name } as unknown as N]
+  sel.on.change.forEach(f => f({ target: sel }))
+}
+
+test('the task line and the size hint follow the select: polyglot says Exercism exercises, 1–47', async () => {
+  const m = await mount({}, false, files)
+  await m.click('New bench')
+  expect(textOf(m.root)).toContain(t('bench.task.slug'))
+  setTask(m, 'polyglot'); await settle()
+  expect(textOf(m.root)).toContain('Exercism JavaScript exercises')
+  expect(textOf(m.root)).toContain('number of Exercism exercises, 1–47')
+  setTask(m, 'pool3'); await settle()
+  expect(textOf(m.root)).toContain('number of buggy units, 1–10')
+  expect(textOf(m.root)).not.toContain('Exercism')
+})
+
+test('a 400 with errors lists them beside Start, as an alert, masked in film mode', async () => {
+  setFilm(true)
+  const bad = () => new Response(JSON.stringify({ errors: ['secret-model: not served', 'n must be an integer from 1 to 50'] }), { status: 400 })
+  const m = await mount({ '/api/bench/new': bad }, false, files)
+  await m.click('New bench')
+  await m.pick('a')
+  await m.click('Start')
+  const ul = m.find(n => n.tag === 'ul' && n.props.role === 'alert')!
+  expect(ul.props.class).toBe('err')
+  expect(ul.children.filter(n => n.tag === 'li').map(textOf)).toEqual(['model: not served', 'n must be an integer from 1 to 50'])
+  expect(all(m.root).filter(n => n.props.role === 'alert' && n.props.class === 'err' && n.tag === 'div')).toEqual([])
+  await m.pick('b')
+  expect(m.find(n => n.tag === 'ul' && n.props.role === 'alert')).toBeUndefined()
+})
+
+test('Pick a model in Workbench asks the page to move there', async () => {
+  const heard: string[] = []
+  const m = await mount({}, false, files, { ...config.backend, model: '' }, { props: { onToModel: () => heard.push('toModel') } })
+  await m.click('New bench')
+  await m.click('Pick a model in Workbench')
+  expect(heard).toEqual(['toModel'])
 })
 
 const many = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8', 'h9']

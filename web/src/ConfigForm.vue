@@ -8,9 +8,12 @@ import { advancedSet } from './advanced'
 import { KIND_LABEL } from './runInfo'
 
 const config = defineModel<HarnessConfig>({ required: true })
+const modelPick = ref<HTMLElement | null>(null), modelBox = ref<HTMLElement | null>(null)
 /** `saved`: the name the last Save as wrote, '' since a load; `saving`: a Save as is on its way. */
 const props = withDefaults(defineProps<{ models: string[]; modelsError: string; harnessNames: string[]; modelInfo?: ServerInfo; loaded?: string; dirty?: boolean; saved?: string; saving?: boolean }>(), { loaded: '', dirty: false, saved: '', saving: false })
 const emit = defineEmits<{ refreshModels: []; load: [name: string]; saveAs: [name: string] }>()
+/** Focus goes to the model: the list when the server gave one, else the box to type an id in. */
+defineExpose({ focusModel: () => (props.models.length ? modelPick : modelBox).value?.focus() })
 /** The select is a menu, not a state: its value snaps back to '' (the first option names what is loaded), so the same pick fires again. */
 const loadPicked = (el: HTMLSelectElement) => { const name = el.value; el.value = ''; emit('load', name) }
 
@@ -186,8 +189,8 @@ onUnmounted(() => globalThis.removeEventListener?.('keydown', onKey))
     <div v-if="keyLine() && !models.length" class="hint film-hide">{{ t('form.refreshKey') }}</div>
     <label class="section" for="model-pick" :title="t('h.model')">Model</label>
     <div class="row film-hide">
-      <select id="model-pick" :title="t('h.model')" v-model="config.backend.model"><option v-for="m in models" :key="m" :value="m">{{ m }}</option></select>
-      <input type="text" aria-label="Model id" v-model.lazy="config.backend.model" placeholder="or type a model id">
+      <select id="model-pick" ref="modelPick" :title="t('h.model')" v-model="config.backend.model"><option v-for="m in models" :key="m" :value="m">{{ m }}</option></select>
+      <input type="text" ref="modelBox" aria-label="Model id" v-model.lazy="config.backend.model" placeholder="or type a model id">
       <button aria-label="Refresh model list" title="Refresh model list" @click="emit('refreshModels')">↻</button>
     </div>
     <div v-if="modelsError" class="warn film-hide">{{ modelsError }}</div>

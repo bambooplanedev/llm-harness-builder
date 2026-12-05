@@ -28,8 +28,9 @@ async function send(url: string, init?: RequestInit) {
   const r = await fetch(url, { headers: { 'content-type': 'application/json' }, ...init })
   return { r, body: await r.json().catch(() => ({})) }
 }
-/** `status`: the HTTP status, for a caller that tells one failure from another (a gone harness is a 404; its message is any route's). */
-const failed = (r: Response, body: any) => Object.assign(new Error(body.error ?? body.errors?.join('; ') ?? `${r.status}`), { status: r.status })
+/** `status`: the HTTP status, for a caller that tells one failure from another (a gone harness is a 404; its message is any route's).
+ *  `errors`: the server's list, for a caller that shows each line; the message joins them. */
+const failed = (r: Response, body: any) => Object.assign(new Error(body.error ?? body.errors?.join('; ') ?? `${r.status}`), { status: r.status, errors: Array.isArray(body.errors) ? body.errors.map(String) as string[] : undefined })
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
   const { r, body } = await send(url, init)
   if (!r.ok) throw failed(r, body)
