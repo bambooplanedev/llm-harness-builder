@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, shallowRef, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from 'vue'
 import { api, type BenchConsent, type ActiveTrace, type AnalysisCells, type BenchFile, type BenchHarness, type BenchResult, type BenchRun, type HarnessConfig, type HarnessEvent } from './api'
-import { formatTable, wideCells, WIDE_HEAD, pCells, pPass, P_HEAD, extraCols, rowNames, benchModels, median, mmss, wilson, benchTotal, runTitle, taskLabel, BENCH_TASKS, defaultSize } from '../../src/core/bench'
+import { formatTable, wideCells, WIDE_HEAD, pCells, pPass, P_HEAD, extraCols, rowNames, benchModels, median, mmss, wilson, benchTotal, runTitle, taskLabel, BENCH_TASKS, defaultSize, BENCH_MAX_HARNESSES, demoHarnesses } from '../../src/core/bench'
 import Trace from './Trace.vue'
 import { t, tn, T, lang } from './i18n'
 import Diff from './Diff.vue'
@@ -165,6 +165,13 @@ watch(() => !starting.value && !own.value, idle => { if (idle) stopping.value = 
 const newOpen = ref(false)
 const list = ref<{ name: string; description?: string }[]>([])
 const picked = ref<string[]>([])
+const harnessFilter = ref('')
+/** The demo harnesses (the ones that exist) first, in demo order; the rest in server order. A picked box stays listed under any filter. */
+const ordered = computed(() => {
+  const demo = demoHarnesses(props.backend.kind, props.backend.apiKeyEnv), q = harnessFilter.value.toLowerCase()
+  const first = demo.flatMap(d => list.value.filter(h => h.name === d)), rest = list.value.filter(h => !demo.includes(h.name))
+  return [...first, ...rest].filter(h => picked.value.includes(h.name) || h.name.toLowerCase().includes(q))
+})
 const task = ref('slug')
 const size = ref(0)
 const runsPer = ref(3)
@@ -403,8 +410,9 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
       <!-- while the question is asked the form is hidden, so one Start is on screen; the question's Cancel brings the form back -->
       <div v-if="newOpen && !pending" class="table-wrap new-bench">
         <h2 class="head">New bench</h2>
-        <h3 class="group">Harnesses <span class="muted">· {{ t('bench.fromHarnesses') }}</span> <button @click="picked = list.map(h => h.name)">All</button> <button @click="picked = []">None</button></h3>
-        <label v-for="h in list" :key="h.name" class="check"><input type="checkbox" :value="h.name" v-model="picked"> <span>{{ h.name }}</span> <span v-if="h.description" class="muted film-hide">{{ shown(h.description, names) }}</span></label>
+        <h3 class="group">Harnesses <span class="muted">· {{ t('bench.fromHarnesses') }}</span> <span class="muted">· {{ t('bench.pickedOf', { n: picked.length, max: BENCH_MAX_HARNESSES }) }}</span> <button @click="picked = []">Clear</button></h3>
+        <input type="search" v-model="harnessFilter" aria-label="Filter harnesses" placeholder="name">
+        <label v-for="h in ordered" :key="h.name" class="check"><input type="checkbox" :value="h.name" v-model="picked" :disabled="picked.length >= BENCH_MAX_HARNESSES && !picked.includes(h.name)"> <span>{{ h.name }}</span> <span v-if="h.description" class="muted film-hide">{{ shown(h.description, names) }}</span></label>
         <div class="row"><b>Model</b> <span class="muted">{{ shown(t('bench.modelFrom', { model: props.backend.model || '(none picked)' }), names) }} · {{ kindLabel(props.backend.kind) }} {{ shown(props.backend.baseUrl, names) }}<template v-if="KEY_ENV.test(props.backend.apiKeyEnv ?? '')"> · key {{ props.backend.apiKeyEnv }}</template></span></div>
         <div class="row">
           <label><b>Task</b> <select v-model="task"><option v-for="(_, name) in BENCH_TASKS" :key="name" :value="name">{{ name }}</option></select></label>

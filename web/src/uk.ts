@@ -53,6 +53,7 @@ export const uk: Record<Key, string> = {
   'bench.redTests': 'модель відповіла, але перевірка не пройшла',
   'bench.noTrace': 'трейс не записано (JSON старіший за v2.0.3)',
   'bench.compareTitle': 'порівняти з відкритим прогоном',
+  'bench.pickedOf': '{n} з {max}',
   'bench.fromHarnesses': 'з ./harnesses',
   'bench.modelFrom': 'з форми Workbench: {model}',
   'bench.wilsonNote': '95% інтервал — інтервал Вілсона для частки PASS; два харнеси, чиї інтервали перекриваються, цей бенч не розрізняє.',

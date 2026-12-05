@@ -13,7 +13,7 @@ import { createBackend, type Backend } from '../core/backends/index.js'
 import { keyRedactor } from '../core/redact.js'
 import { unreachable } from '../core/preflight.js'
 import type { HarnessEvent } from '../core/events.js'
-import { benchFileName, BENCH_TASKS, benchConsent, unaskedLines, backendLines } from '../core/bench.js'
+import { benchFileName, BENCH_MAX_HARNESSES, BENCH_TASKS, benchConsent, unaskedLines, backendLines } from '../core/bench.js'
 import { TASKS, checkSlug } from '../core/tasks.js'
 import { childEnv } from '../core/tools/env.js'
 import { loadRepoTasks, consentText, consentHash, hasConsent, saveConsent } from '../core/repo-tasks.js'
@@ -172,7 +172,7 @@ export async function startServer(opts: ServerOpts) {
           const name = f.slice(0, -5)
           try { const d = JSON.parse(await readFile(path.join(opts.harnessesDir, f), 'utf8')).description; return typeof d === 'string' ? { name, description: d } : { name } } catch { return { name } }
         }))
-        return json(res, 200, list)
+        return json(res, 200, list.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
       }
       if ((mm = m('GET', /^\/api\/harnesses\/([^/]+)$/))) {
         if (!safeName(mm[1])) return json(res, 400, { error: 'bad name' })
@@ -240,7 +240,7 @@ export async function startServer(opts: ServerOpts) {
         if (busy()) return json(res, 409, { error: busy() }) // before the consent question: nobody accepts while the slot is taken
         const errors: string[] = []
         const names = Array.isArray(body.harnesses) ? [...new Set(body.harnesses)] : []
-        if (names.length < 1 || names.length > 8) errors.push('harnesses: pick 1 to 8')
+        if (names.length < 1 || names.length > BENCH_MAX_HARNESSES) errors.push('harnesses: pick 1 to 8')
         const { size, n } = body
         errors.push(...sizeErrors(body.task, size))
         if (!(Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 50)) errors.push('n must be an integer from 1 to 50')

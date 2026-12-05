@@ -47,7 +47,7 @@ const files = [{ file: 'b1.json', date: result.date, model: ['secret-model'], co
 const TEXT = '"tuned":\n  model "secret-model", "openai" at "http://10.1.2.3:8080/v1"\n  no key\ntask "slug", 1 harnesses × 1 runs = 1 runs'
 
 /** Mounts Bench against a fetch that answers by URL; a POST answer is a function of the body. */
-type Opts = { result?: unknown; own?: unknown; active?: unknown; files?: typeof files; events?: Record<string, HarnessEvent[]>; example?: boolean; props?: Record<string, unknown>; search?: string }
+type Opts = { result?: unknown; own?: unknown; active?: unknown; files?: typeof files; events?: Record<string, HarnessEvent[]>; example?: boolean; props?: Record<string, unknown>; search?: string; harnesses?: string[] }
 /**
  * `opts` (5th, all optional) sets what /api/bench answers (`result`, `own`, `active`, `files`) and the events
  * an EventSource on /api/runs/<id>/events delivers. Events arrive in a microtask after the stream opens, so
@@ -74,7 +74,7 @@ async function mount(posts: Record<string, (body: any) => Response | Promise<Res
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     if (init?.method === 'POST') { calls.push({ url, body }); return posts[url](body) }
     gets.push(url)
-    if (url === '/api/harnesses') return new Response(JSON.stringify([{ name: 'a' }, { name: 'b' }]))
+    if (url === '/api/harnesses') return new Response(JSON.stringify((opts.harnesses ?? ['a', 'b']).map(name => ({ name }))))
     const extra = { ...('own' in opts ? { own: opts.own } : {}), ...('active' in opts ? { active: opts.active } : {}) }
     return new Response(JSON.stringify(url.includes('file=') || 'result' in opts ? { files: shown, result: res, analysis: {}, ...extra } : { files: shown, ...extra }))
   }) as typeof fetch
@@ -413,16 +413,48 @@ test('in example mode a run card has no empty actions strip; the workdir shows i
   expect(where.props.title).toBe('/tmp/wd')
 })
 
-test('New bench: All and None set the harness list, the Start row says why it waits, runsWarn needs a pick', async () => {
+test('New bench: a hand-ticked box and Clear set the harness list, the Start row says why it waits, runsWarn needs a pick', async () => {
   const m = await mount({}, false, files, { ...config.backend, model: '' })
   await m.click('New bench')
   expect(textOf(m.root)).toContain('pick a model in Workbench first')
   expect(textOf(m.root)).not.toContain('a few minutes')
-  await m.click('All')
+  await m.pick('a')
   expect(m.find(n => n.tag === 'input' && n.props.value === 'a')!.checked).toBe(true)
   expect(textOf(m.root)).toContain('a few minutes')
-  await m.click('None')
+  await m.click('Clear')
   expect(textOf(m.root)).not.toContain('a few minutes')
+})
+
+const many = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8', 'h9']
+const boxes = (m: Awaited<ReturnType<typeof mount>>) => all(m.root).filter(n => n.tag === 'input' && n.props.type === 'checkbox' && typeof n.props.value === 'string')
+
+test('New bench stops at 8: the ninth box is disabled and the heading says 8 of 8', async () => {
+  const m = await mount({}, false, files, config.backend, { harnesses: many })
+  await m.click('New bench')
+  expect(textOf(m.root)).toContain(t('bench.pickedOf', { n: 0, max: 8 }))
+  for (const h of many.slice(0, 8)) await m.pick(h)
+  expect(textOf(m.root)).toContain(t('bench.pickedOf', { n: 8, max: 8 }))
+  expect(boxes(m).filter(b => b.props.disabled).map(b => b.props.value)).toEqual(['h9'])
+  expect(boxes(m).filter(b => b.checked).every(b => !b.props.disabled)).toBe(true)
+})
+
+test('the harness filter narrows the list but keeps picked boxes', async () => {
+  const m = await mount({}, false, files, config.backend, { harnesses: ['alpha', 'beta', 'gamma'] })
+  await m.click('New bench')
+  await m.pick('gamma')
+  const q = m.find(n => n.tag === 'input' && n.props.type === 'search' && n.props['aria-label'] === 'Filter harnesses')!
+  q.value = 'ALP'; q.on.input.forEach(f => f({ target: q })); await settle()
+  expect(boxes(m).map(b => b.props.value)).toEqual(['alpha', 'gamma'])
+})
+
+test('demo harnesses come first: bare, tuned-nothink, tuned-hermes; on a keyed openai backend tuned replaces tuned-nothink', async () => {
+  const names = ['a', 'bare', 'tuned', 'tuned-hermes', 'tuned-nothink', 'z']
+  let m = await mount({}, false, files, config.backend, { harnesses: names })
+  await m.click('New bench')
+  expect(boxes(m).map(b => b.props.value)).toEqual(['bare', 'tuned-nothink', 'tuned-hermes', 'a', 'tuned', 'z'])
+  m = await mount({}, false, files, { ...config.backend, apiKeyEnv: 'OPENAI_API_KEY' }, { harnesses: names })
+  await m.click('New bench')
+  expect(boxes(m).map(b => b.props.value)).toEqual(['bare', 'tuned', 'tuned-hermes', 'a', 'tuned-nothink', 'z'])
 })
 
 test('the files filter leaves the files whose name or model matches', async () => {

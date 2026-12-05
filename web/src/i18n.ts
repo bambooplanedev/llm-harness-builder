@@ -58,6 +58,7 @@ export const en = {
   'bench.redTests': 'answered, but the check failed',
   'bench.noTrace': 'no trace written (JSON predates v2.0.3)',
   'bench.compareTitle': 'compare with the open run',
+  'bench.pickedOf': '{n} of {max}',
   'bench.fromHarnesses': 'from ./harnesses',
   'bench.modelFrom': "the Workbench form's: {model}",
   'bench.wilsonNote': '95% interval = Wilson interval of the PASS rate; two harnesses whose intervals overlap are not told apart by this bench.',

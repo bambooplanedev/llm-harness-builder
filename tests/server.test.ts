@@ -188,6 +188,14 @@ test('the Vite dev proxy keeps the browser\'s Host, or serve would refuse every 
   expect(viteConfig.server?.proxy?.['/api']).toMatchObject({ target: 'http://127.0.0.1:7331', changeOrigin: false })
 })
 
+test('GET /api/harnesses lists by name: tuned before tuned-hermes', async () => {
+  const dir = await tmp('lhb-hs-')
+  for (const n of ['tuned-hermes', 'tuned', 'bare']) await writeFile(join(dir, `${n}.json`), JSON.stringify(config({ name: n })))
+  const s = await startServer({ port: 0, runsDir, harnessesDir: dir, backendFactory: () => fake([]) })
+  try { expect((await (await fetch(`http://127.0.0.1:${s.port}/api/harnesses`)).json()).map((h: { name: string }) => h.name)).toEqual(['bare', 'tuned', 'tuned-hermes']) }
+  finally { await s.close() }
+})
+
 test('harnesses and models', async () => {
   await writeFile(join(harnessesDir, 'x.json'), JSON.stringify(config({ name: 'x' })))
   expect(await (await fetch(`${base}/api/harnesses`)).json()).toEqual([{ name: 'x' }])
