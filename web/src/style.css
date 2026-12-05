@@ -180,6 +180,7 @@ table.bench td.reasons { white-space: normal; } table.bench td.reasons .chip { m
 /* The verdict against the base in two even lines (lower · / p 0.008), so the default table fits beside the runs at 1280.
    5.4em = 9 characters of the mono: ch falls back to .5em with this font. */
 table.bench td.vs { white-space: normal; text-wrap: balance; min-width: 5.4em; }
+table.bench td.vs small.vs-need { display: block; }
 .chip { display: inline-block; padding: 1px 7px; border-radius: 4px; font: 500 12px var(--mono); white-space: nowrap; background: var(--sunk); color: var(--text); }
 .chip.ok { background: var(--ok-bg); color: var(--ok); } .chip.err { background: var(--err-bg); color: var(--err); } .chip.warn { background: var(--warn-bg); color: var(--warn); }
 .chip.solid.ok { background: var(--ok); color: var(--bg); } .chip.solid.err { background: var(--err); color: var(--bg); }

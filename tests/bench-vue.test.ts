@@ -266,7 +266,7 @@ test('the default table has a vs base column', async () => {
   const at = names(m).indexOf('vs base')
   expect(at).toBe(names(m).indexOf('rate · 95% interval') + 1)
   expect(heads(m)[at].props.title).toBe(t('h.vsBase'))
-  expect(cells(m).map(c => c[at])).toEqual(['base', 'not told apart', 'lower · p 0.008'])
+  expect(cells(m).map(c => c[at])).toEqual(['base', 'not told apart ~33 runs each', 'lower · p 0.008'])
   // a harness alone on its model has no base: no column of dashes
   expect(names(await mounted(fives(5)))).not.toContain('vs base')
 })
@@ -444,6 +444,19 @@ test('the task line and the size hint follow the select: polyglot says Exercism 
   setTask(m, 'pool3'); await settle()
   expect(textOf(m.root)).toContain('number of buggy units, 1–10')
   expect(textOf(m.root)).not.toContain('Exercism')
+})
+
+test('New bench starts at 5 and says what 5 can tell; 3 and 10 change the line', async () => {
+  const m = await mount({}, false, files)
+  await m.click('New bench')
+  const line = () => textOf(all(m.root).find(n => n.tag === 'div' && n.props['aria-live'] === 'polite' && n.props.class === 'hint')!)
+  expect(line()).toBe('5 runs per harness: only 5/5 against 0/5 tells two harnesses apart.')
+  const input = () => all(m.root).find(n => n.tag === 'input' && n.props.max === '50')!
+  for (const [v, want] of [[3, '3 runs per harness: no two harnesses can be told apart, whatever they score; it takes at least 4.'],
+    [10, '10 runs per harness: a PASS gap of 6 can tell two harnesses apart at the ends (6/10 against 0/10); a gap of 7 or more always does.']] as const) {
+    const i = input(); i.value = String(v); i.on.input.forEach(f => f({ target: i })); await settle()
+    expect(line()).toBe(want)
+  }
 })
 
 test('a 400 with errors lists them beside Start, as an alert, masked in film mode', async () => {

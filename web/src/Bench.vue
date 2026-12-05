@@ -11,7 +11,7 @@ import { readUrlState, patchUrl, type UrlState } from './urlState'
 import { showable } from '../../src/core/events'
 import { KEY_ENV } from '../../src/core/config'
 import { reasonTone, nearBottom, endCause, kindLabel } from './runInfo'
-import { benchState, vsBase, cardCells } from './benchInfo'
+import { benchState, vsBase, cardCells, nSays } from './benchInfo'
 
 /** `toWorkbench`: the open run's harness and the bench file it came from; never the run's workdir, a temp folder gone after the run. */
 const emit = defineEmits<{ toWorkbench: [config: HarnessConfig, from: string]; example: [on: boolean]; toModel: [] }>()
@@ -178,7 +178,7 @@ const ordered = computed(() => {
 })
 const task = ref('slug')
 const size = ref(0)
-const runsPer = ref(3)
+const runsPer = ref(5)
 watch(task, t => { size.value = defaultSize(t) })
 // The question was about one job: any change to the form is another job, asked about afresh.
 watch(() => [picked.value.join('\n'), task.value, size.value, runsPer.value, props.backend.kind, props.backend.baseUrl, props.backend.model, props.backend.apiKeyEnv], drop)
@@ -218,6 +218,10 @@ const passP = computed(() => {
 })
 /** Each harness's verdict against its base; the column shows when one harness has one. */
 const vs = computed(() => vsBase(result.value?.harnesses ?? [], passP.value))
+/** What n runs per harness can tell apart, as one sentence ('' for a count the server would refuse). */
+const nSaysLine = (n: number) => { const s = nSays(n); return s ? tn(s.k, n, s.p) : '' }
+/** The vs cell's hover: how far the intervals overlap, then what this bench's n can tell apart. */
+const vsTitle = (v: NonNullable<(typeof vs.value)[number]>) => [v.overlap && t('bench.vs.overlap', { x: v.overlap }), nSaysLine(result.value?.n ?? 0)].filter(Boolean).join(' ')
 /** The files filter: file name or (film-masked) model, case-insensitive. */
 const fileFilter = ref('')
 const shownFiles = computed(() => {
@@ -424,6 +428,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           <label><b>runs per harness</b> <input type="number" min="1" max="50" v-model.number="runsPer"></label>
         </div>
         <div class="hint">{{ t(`bench.task.${task}` as Key) }}</div>
+        <div class="hint" aria-live="polite">{{ nSaysLine(runsPer) }}</div>
         <div v-if="picked.length" class="warn">{{ tn('bench.runsWarn', picked.length * runsPer, { task }) }}</div>
         <div class="warn block">{{ t('bench.autoApproves') }}</div>
         <div class="row">
@@ -463,7 +468,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                     <small class="muted ci-num">{{ ci(h.pass, h.runs.length).map(x => x.toFixed(2)).join('–') }}</small></template>
                   <span v-else class="muted">-</span>
                 </td>
-                <td v-if="vs.some(Boolean)" class="vs"><template v-if="vs[hi]">{{ t(vs[hi]!.k, vs[hi]!.p) }}</template><span v-else class="muted">-</span></td>
+                <td v-if="vs.some(Boolean)" class="vs"><template v-if="vs[hi]"><span :title="vsTitle(vs[hi]!) || undefined">{{ t(vs[hi]!.k, vs[hi]!.p) }}<template v-if="vs[hi]!.need !== undefined">{{ ' ' }}<small class="vs-need">{{ vs[hi]!.need === 'same' ? t('bench.vs.sameRate') : vs[hi]!.need === 'past' ? t('bench.vs.past') : tn('bench.vs.needs', vs[hi]!.need as number) }}</small></template></span></template><span v-else class="muted">-</span></td>
                 <td class="reasons"><span v-for="(v, k) in h.reasons" :key="k" :class="['chip', reasonTone(String(k))]">{{ k }} ×{{ v }}</span></td>
                 <td class="n">{{ h.median.turns }}</td>
                 <td class="n">{{ mmss(h.median.ms) }}</td>
