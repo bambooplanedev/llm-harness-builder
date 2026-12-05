@@ -334,6 +334,12 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 /* A jump to a turn or its inspector lands below a stuck head, even one wrapped to three lines. */
 .turn, details.inspector { scroll-margin-top: 120px }
 .compose-bar .task-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 12px var(--mono) }
+.ev details.think { position: static; }
+.ev details.think::before { content: 'think'; position: absolute; left: 0; top: 6px; font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ev details.think summary { cursor: pointer; color: var(--muted); }
+details.inspector h4 { margin: 8px 0 4px; font: 600 11px var(--sans); color: var(--muted); }
+@keyframes turn-flash { from { background: var(--accent-bg); } to { background: transparent; } }
+@media (prefers-reduced-motion: no-preference) { .turn.flash { animation: turn-flash 1.2s ease-out; } }
 .turn-head { margin: 12px 0 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font: 12px var(--mono); }
 .table-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; margin-top: 14px; }
 .table-tools details[open] { flex-basis: 100%; }

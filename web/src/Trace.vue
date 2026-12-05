@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import Anatomy from './Anatomy.vue'
 import ReqDiff from './ReqDiff.vue'
 import Sources from './Sources.vue'
@@ -85,7 +85,15 @@ const knobsOff = computed(() => shownEvents.value.flatMap(e => e.type === 'knobs
 const anat = computed(() => anatomies(props.events))
 /** Strip column click: open that turn's inspector (view A) and scroll to it. */
 const turnEls = new Map<number, HTMLElement>()
+const strip = ref<{ $el?: HTMLElement }>()
+/** The turn a jump landed on, lit for 1.2 s. */
+const flashTurn = ref<number>()
+let flashTimer: ReturnType<typeof setTimeout> | undefined
+onBeforeUnmount(() => clearTimeout(flashTimer))
 function pick(turn: number) {
+  flashTurn.value = turn
+  clearTimeout(flashTimer)
+  flashTimer = setTimeout(() => { flashTurn.value = undefined }, 1200)
   const el = turnEls.get(turn)
   const d = el?.querySelector('details.inspector') as HTMLDetailsElement | null
   if (d) d.open = true
@@ -155,14 +163,14 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
   <div v-if="bars && summary" class="analysis" :title="t('h.analysis')">{{ summary }}</div>
   <div v-for="(k, i) in bars ? knobsOff : []" :key="i" class="warn"><T k="trace.notSent"><template #knob>{{ k.knob }}</template><template #value>{{ k.value }}</template><template #reason><code>{{ k.reason }}</code></template></T></div>
   <div v-if="compareEvents && requestCount && (differing.length || versusBySeqM.size === requestCount)" class="vs-summary muted">{{ differing.length ? t('trace.vsSummary', { id: compareId ?? '', n: differing.length, m: requestCount, turn: eventBySeq.get(differing[0])?.turn ?? 0 }) : t('trace.vsSame', { id: compareId ?? '' }) }}</div>
-  <Anatomy v-if="bars" :items="anat" @pick="pick" />
+  <Anatomy v-if="bars" ref="strip" :items="anat" @pick="pick" />
   <div v-if="task" class="ev user">{{ shown(task, names) }}</div>
-  <div v-for="[turn, evs] in turns" :key="turn" class="turn" :ref="(el: any) => { el ? turnEls.set(turn, el) : turnEls.delete(turn) }">
+  <div v-for="[turn, evs] in turns" :key="turn" class="turn" :class="{ flash: flashTurn === turn }" :ref="(el: any) => { el ? turnEls.set(turn, el) : turnEls.delete(turn) }">
     <div v-if="turn > 0" class="turn-head">{{ turnHead(turn, evs) }} <button v-if="differTurns.has(turn)" class="chip warn" @click="pick(turn)">differs</button></div>
     <template v-for="e in evs" :key="e.seq">
       <div v-if="e.type === 'llm_response'" class="ev assistant">
-        <div v-if="e.reasoning" class="muted">thinking: {{ fold(e.seq, e.reasoning).text }} <button v-if="fold(e.seq, e.reasoning).total" class="link" @click="toggle(e.seq)">show all ({{ e.reasoning.split('\n').length }} lines)</button></div>{{ e.content || t('trace.emptyContent') }}
-        <small class="muted"> · {{ e.latencyMs }}ms<template v-if="e.costUsd !== undefined"> · ${{ Number(e.costUsd.toPrecision(4)) }}</template></small>
+        <details v-if="e.reasoning" class="think"><summary>thinking · {{ tn('count.lines', e.reasoning.split('\n').length) }}</summary><div class="muted">{{ e.reasoning }}</div></details>{{ e.content.trim() || t('trace.emptyContent') }}
+        <small v-if="e.costUsd !== undefined" class="muted"> · ${{ Number(e.costUsd.toPrecision(4)) }}</small>
       </div>
       <div v-else-if="e.type === 'parse_error'" class="ev parse_error">parse error: {{ e.message }}<span v-if="e.droppedChars"> · {{ tn('trace.dropped', e.droppedChars) }}</span></div>
       <div v-else-if="e.type === 'tool_call'" class="ev tool_call">{{ e.call.name }} {{ pretty(e.call.args) }}</div>
@@ -197,16 +205,17 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
       <div v-if="live.reasoning" class="muted">thinking: {{ shown(live.reasoning, names) }}</div>{{ shown(live.content ?? '', names) }}<span v-if="!done">▍</span>
     </div>
     <details class="inspector" @toggle="onToggle(turn, $event)"><summary>{{ turn === 0 ? 'setup' : `turn ${turn}` }} — raw request / response</summary>
+      <button v-if="bars" class="link" @click="strip?.$el?.scrollIntoView?.()">↑ overview</button>
       <template v-for="e in evs" :key="'raw' + e.seq">
         <template v-if="e.type === 'llm_request'"><template v-if="anatBySeq.get(e.seq)"><div class="hint" :title="t('trace.anatomySplit')">{{ anatomyLine(anatBySeq.get(e.seq)!) }}</div>
           <div v-if="!anatBySeq.get(e.seq)!.exact" class="hint">{{ t('trace.anatomyEstimate') }}</div>
           <div v-if="anatBySeq.get(e.seq)!.toolsInSystem" class="hint">{{ t('trace.anatomyToolsInSystem') }}</div>
-          <div v-if="anatBySeq.get(e.seq)!.thinkingBlocks" class="hint">{{ t('trace.anatomyThinking') }}</div></template><Sources v-if="openTurns.has(turn) && sourcesAt(e.seq)?.length" :sources="sourcesAt(e.seq)!" />
-          <ReqDiff v-if="diffBySeq.get(e.seq)" :diff="diffBySeq.get(e.seq)!" title="changes since the previous request"
+          <div v-if="anatBySeq.get(e.seq)!.thinkingBlocks" class="hint">{{ t('trace.anatomyThinking') }}</div></template>          <ReqDiff v-if="diffBySeq.get(e.seq)" :diff="diffBySeq.get(e.seq)!" title="changes since the previous request"
             :labels-a="openTurns.has(turn) ? labelsAt(prevReq.get(e.seq)) : undefined" :labels-b="openTurns.has(turn) ? labelsAt(e.seq) : undefined" />
           <template v-if="versusBySeqM.get(e.seq)"><div v-if="versusBySeqM.get(e.seq)!.missing" class="muted">no request {{ versusBySeqM.get(e.seq)!.k }} there</div>
-            <ReqDiff v-else :diff="versusBySeqM.get(e.seq)!.diff!" :title="`vs ${compareId} request ${versusBySeqM.get(e.seq)!.k}`" :hint="t('trace.reqDiffVs')" /></template><pre>{{ raw(e) }}</pre></template>
-        <pre v-if="e.type === 'llm_response'">{{ raw(e) }}</pre>
+            <ReqDiff v-else :diff="versusBySeqM.get(e.seq)!.diff!" :title="`vs ${compareId} request ${versusBySeqM.get(e.seq)!.k}`" :hint="t('trace.reqDiffVs')" /></template><details v-if="openTurns.has(turn) && sourcesAt(e.seq)?.length"><summary :title="t('trace.sources')">sources ({{ sourcesAt(e.seq)!.length }})</summary><Sources :sources="sourcesAt(e.seq)!" /></details>
+          <h4>request</h4><pre>{{ raw(e) }}</pre></template>
+        <template v-if="e.type === 'llm_response'"><h4>response</h4><pre>{{ raw(e) }}</pre></template>
       </template>
     </details>
   </div>

@@ -1,4 +1,4 @@
-import { test, expect, afterEach } from 'vitest'
+import { test, expect, afterEach, vi } from 'vitest'
 import { createSSRApp, createRenderer, nextTick, type App as VueApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
@@ -408,8 +408,11 @@ test('film: a filmed diff is built once per diff object, not per render', async 
 })
 
 // Sources need an open inspector, so these mount Trace on a DOM-less renderer (as app-vue.test.ts) and fire `toggle`.
-type N = { tag: string; text: string; props: Record<string, any>; children: N[]; parent?: N; open?: boolean }
-const node = (tag: string, text = ''): N => ({ tag, text, props: {}, children: [] })
+type N = { tag: string; text: string; props: Record<string, any>; children: N[]; parent?: N; open?: boolean; scrollIntoView(): void; querySelector(sel: string): N | null }
+/** Every node that was scrolled to, in order. */
+const scrolled: N[] = []
+const node = (tag: string, text = ''): N => ({ tag, text, props: {}, children: [], scrollIntoView() { scrolled.push(this) },
+  querySelector(sel) { const [tg, cls] = sel.split('.'); return all(this).find(x => x !== this && x.tag === tg && String(x.props.class).split(' ').includes(cls)) ?? null } })
 const all = (n: N): N[] => [n, ...n.children.flatMap(all)]
 const textOf = (n: N): string => n.tag === '#comment' ? '' : n.text + n.children.map(textOf).join('')
 const { createApp } = createRenderer<N, N>({
@@ -421,7 +424,7 @@ const { createApp } = createRenderer<N, N>({
   patchProp: (n, k, _, v) => { n.props[k] = v },
 })
 const apps: VueApp[] = []
-afterEach(() => { apps.splice(0).forEach(a => a.unmount()) })
+afterEach(() => { apps.splice(0).forEach(a => a.unmount()); scrolled.length = 0; vi.useRealTimers() })
 /** Mounts Trace and opens every inspector, as a click on its summary would. */
 async function opened(evs: HarnessEvent[]) {
   const root = node('root'), app = createApp(Trace, { events: evs, task: 'x', approvable: false, bars: false }); apps.push(app); app.mount(root)
@@ -430,7 +433,7 @@ async function opened(evs: HarnessEvent[]) {
   const sources = () => all(root).find(n => n.props.class === 'sources')
   const row = (label: string) => all(sources()!).find(n => n.tag === 'button' && textOf(n).includes(label))!
   const click = async (label: string) => { row(label).props.onClick({}); await nextTick() }
-  return { text: () => textOf(root), sources, click, row }
+  return { root, text: () => textOf(root), sources, click, row }
 }
 const cc = JSON.parse(readFileSync('tests/fixtures/cc-request.json', 'utf8'))
 /** A user message that carries project files the way Claude Code does, then the person's words. */
@@ -443,7 +446,10 @@ test('sources: an open inspector lists where each part of a readable request cam
   const v = await opened([reqEv(0, 1, cc)])
   expect(v.sources()).toBeDefined()
   const s = textOf(v.sources()!)
-  for (const x of ['sources', '.claude/CLAUDE.md', 'you', 'billing header']) expect(s).toContain(x)
+  for (const x of ['.claude/CLAUDE.md', 'you', 'billing header']) expect(s).toContain(x)
+  const sum = all(v.root).find(n => n.tag === 'summary' && textOf(n).startsWith('sources ('))!
+  expect(sum.props.title).toBe(en['trace.sources'])
+  expect(textOf(sum.parent!).split('sources')).toHaveLength(2) // the word once, in the summary
   expect(s).not.toMatch(/you\s+you/) // a label equal to its kind is said once
   expect((await opened([reqEv(0, 1, { model: 'm1' })])).sources()).toBeUndefined()
   expect((await opened([reqEv(0, 1, { model: 'm1', messages: [] })])).sources()).toBeUndefined() // no parts, no block
@@ -548,4 +554,48 @@ test('the Diff close is Close comparison; an errored call reads ✗ (hidden) and
   const text = html.replace(/<!--.*?-->/g, '')
   expect(text).toContain('<span aria-hidden="true">✗ </span><span class="sr-only">failed </span>error')
   expect(text.split('failed </span>')).toHaveLength(2)
+})
+
+// M6: a trace reads in order.
+const resp = (seq: number, turn: number, content: string, reasoning?: string): HarnessEvent => ({ seq, turn, ts: seq, type: 'llm_response', raw: {}, content, reasoning, latencyMs: 1900 })
+
+test('latency once per turn', async () => {
+  const html = plain(await render({ events: [resp(0, 1, 'hi')] }))
+  expect(html.split('1900ms')).toHaveLength(2) // the turn head only, not the model line
+})
+
+test('thinking is folded in its own block; the answer is trimmed', async () => {
+  const html = plain(await render({ events: [resp(0, 1, '\n  the answer  \n', 'a\nb\nc'), resp(1, 2, 'x', 'one')] }))
+  expect(html).toContain('<details class="think"><summary>thinking · 3 lines</summary>')
+  expect(html).toContain('thinking · 1 line</summary>')
+  expect(html).toMatch(/<\/details>the answer\s*<\/div>/)
+  expect(html).not.toContain('thinking:')
+})
+
+test('the inspector captions request and response; the diff comes before sources', async () => {
+  const a = files([['/home/u/proj/CLAUDE.md', 'keep it short']]), b = files([['/home/u/proj/CLAUDE.md', 'keep it short\nuse tabs']])
+  const v = await opened([reqEv(0, 1, a), resp(1, 1, 'ok'), reqEv(2, 2, b), resp(3, 2, 'ok')])
+  const root = v.root
+  const h4 = all(root).filter(n => n.tag === 'h4').map(textOf)
+  expect(h4).toEqual(['request', 'response', 'request', 'response'])
+  const t = v.text(), turn2 = t.slice(t.indexOf('turn 2 —'))
+  expect(turn2.indexOf('changes since the previous request')).toBeGreaterThan(-1)
+  expect(turn2.indexOf('changes since the previous request')).toBeLessThan(turn2.indexOf('sources ('))
+})
+
+test('a jump flashes the turn, the flash goes after 1.2 s, and ↑ overview scrolls back', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const root = node('root'), app = createApp(Trace, { events: [reqEv(0, 1, body('a')), resp(1, 1, 'ok')], task: 'x', approvable: false }); apps.push(app); app.mount(root)
+  const turn = () => all(root).find(n => String(n.props.class).split(' ').includes('turn'))!
+  const flashing = () => String(turn().props.class).split(' ').includes('flash')
+  expect(flashing()).toBe(false)
+  all(root).find(n => n.tag === 'button' && String(n.props.class).includes('acol'))!.props.onClick({}); await nextTick()
+  expect(flashing()).toBe(true)
+  expect(scrolled.at(-1)!.tag).toBe('details') // the inspector of that turn
+  await vi.advanceTimersByTimeAsync(1200); await nextTick()
+  expect(flashing()).toBe(false)
+  const strip = all(root).find(n => String(n.props.class) === 'anatomy')!
+  scrolled.length = 0
+  all(root).find(n => n.tag === 'button' && textOf(n) === '↑ overview')!.props.onClick({})
+  expect(scrolled).toEqual([strip])
 })

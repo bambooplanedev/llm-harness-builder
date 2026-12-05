@@ -482,7 +482,7 @@ watch(() => config.value.backend.model, () => {
         </div>
         <template v-else>
         <div v-if="!runs.length" class="start">
-          <h2 class="group head">Start here</h2>
+          <h2 class="head">Start here</h2>
           <p class="muted">{{ t('start.lede') }}</p>
           <ol>
             <li><T k="start.example"><template #pass><button class="link" @click="openExample('059867d3', 'PASS')">PASS</button></template><template #fail><button class="link" @click="openExample('d63e9548', 'FAIL')">FAIL</button></template></T></li>

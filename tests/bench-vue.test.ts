@@ -677,7 +677,7 @@ test('the live run row is a button a keyboard reaches; group and trace headings 
   expect(textOf(row)).toContain('tuned #2')
   expect(all(m.root).some(n => n.tag === 'h5')).toBe(false)
   const heads = all(m.root).filter(n => /^h\d$/.test(n.tag)).map(n => `${n.tag} ${textOf(n).trim()}`)
-  expect(heads).toEqual(['h2 Bench', 'h3 tuned · runs', 'h2 b1.json', `h3 tuned #2 · ${t('bench.liveTrace')}`])
+  expect(heads).toEqual(['h2 Bench', 'h3 tuned · runs', 'h2 b1.json', `h3 tuned #2 · ${t('bench.liveTrace')}`, 'h4 request'])
   await m.click('New bench')
   expect(m.find(n => textOf(n).startsWith('Harnesses') && /^h\d$/.test(n.tag))!.tag).toBe('h3')
 })
