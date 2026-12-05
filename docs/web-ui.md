@@ -64,9 +64,11 @@ bench, and each card in it shows the bench's task and each harness's result. Ben
 place across tabs and stops polling while another tab of the page is shown; a hidden browser page
 still polls every 30 s.
 
-A bench head is the file's name. A file that stopped before its last run says "not finished" and
-"Ended at {done} of {n} runs", and **Open latest bench** opens the newest file. **Run bench again**
-has an n box inside the consent; n is sent only when it differs from the bench's own. Where two
+A bench head is the file's name. A file that stopped before its last run says "not finished" (or
+"stopped" when it was stopped) and "Ended at {done} of {n} runs", and **Open latest bench** opens
+the newest file. **Run bench again** has an n box beside it in the head; n goes into the consent's
+text, so a yes to one n does not start another, and is sent only when it differs from the bench's
+own. Where two
 harnesses are not told apart, the vs column says how many runs each would need ("~N runs each").
 A finished run shows its answer and its check line under its head. The context bar is labelled
 with the history, last request and budget, is 4 px tall, turns warn-coloured from 90 % of the
@@ -120,8 +122,9 @@ the Runs list, and **Examples** on the Bench tab, open the bench that ships with
   server's list in order. The task has a one-line description and, for tasks with a size, a size
   hint (such as "number of buggy units, 1-N"). With no model picked it says "Pick a model in
   Workbench". Runs default to 5 per harness, and a live line says what that n can tell apart:
-  3 runs tell two harnesses apart only at 3/3 against 0/3, 5 runs when the PASS counts differ by
-  4 or more at the ends, 10 runs by 7 or more; below that it says no two can be told apart. A
+  3 runs cannot tell two harnesses apart whatever they score (it takes at least 4), 5 runs only
+  5/5 against 0/5, and 10 runs a PASS gap of 6 at the ends (6/10 against 0/10) or 7 or more
+  anywhere. A
   warning names the task and the number of runs, and a failed start lists its errors.
 
 Every run, from the UI or the CLI, is kept in `./runs/*.jsonl`. Start `serve` from the same
