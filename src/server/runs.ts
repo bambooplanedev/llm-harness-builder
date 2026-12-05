@@ -5,9 +5,9 @@ import { withNotes } from '../core/notes-run.js'
 import { notesKey, notesPath } from '../core/notes.js'
 import type { RunParams } from '../core/config.js'
 import { keyRedactor } from '../core/redact.js'
-import type { HarnessEvent, ToolCall } from '../core/events.js'
+import { showable, type HarnessEvent, type ToolCall } from '../core/events.js'
 import type { Backend, Delta } from '../core/backends/types.js'
-import { benchModels, type BenchResult, type BenchFile, type ActiveTrace } from '../core/bench.js'
+import { benchModels, taskLabel, cut, type BenchResult, type BenchFile, type ActiveTrace } from '../core/bench.js'
 import { analyzeTrace, analysisCells, type AnalysisCells } from '../core/analyze.js'
 
 export type RunSummary = { id: string; harness: string; task: string; workdir: string; started: number; reason?: string; turns?: number; toolCallCount?: number; active: boolean; session?: string; agent?: string; parent?: string; agentType?: string }
@@ -208,9 +208,9 @@ export class RunStore {
         let hit = this.benches.get(f)
         if (hit?.size !== size || hit.mtimeMs !== mtimeMs) {
           const result = JSON.parse(await readFile(file, 'utf8'))
-          // A harness entry with no config is garbage, not a bench: skipping it here keeps such a file
-          // out of the list, so nothing downstream has to survive opening one (§3.1).
-          const ok = result?.version === 1 && Array.isArray(result.harnesses) && result.harnesses[0]?.config?.backend
+          // A harness entry with no config, or a date that is not a string, is garbage, not a bench: skipping it here keeps
+          // such a file out of the list and out of ?file= alike, so nothing downstream has to survive opening one (§3.1).
+          const ok = result?.version === 1 && typeof result.date === 'string' && Array.isArray(result.harnesses) && result.harnesses.length > 0 && result.harnesses.every((h: any) => h?.config?.backend)
           this.benches.set(f, hit = { size, mtimeMs, result: ok ? result : null })
         }
         if (hit.result) out.push({ file: f, result: hit.result })
@@ -220,10 +220,18 @@ export class RunStore {
   }
 
   async benchList(): Promise<BenchFile[]> {
-    const files = (await this.benchFiles()).map(({ file, result }) => ({
-      file, date: result.date, complete: result.complete,
-      model: benchModels(result.harnesses),
-    }))
+    const files: BenchFile[] = []
+    // The JSON is untrusted: whatever in one file throws skips that file, never the whole list.
+    for (const { file, result } of await this.benchFiles()) {
+      try {
+        const hs = result.harnesses, multi = benchModels(hs).length > 1, num = (x: unknown) => Number.isFinite(x) ? x as number : 0
+        files.push({ file, date: result.date, complete: result.complete, model: benchModels(hs), ...result.stopped ? { stopped: true } : {},
+          task: showable(taskLabel(result)),
+          rows: hs.slice(0, 8).map(h => ({ name: cut(showable(String(h.name)), 64), ...multi ? { model: showable(String(h.config.backend.model ?? '')) } : {},
+            pass: num(h.pass), runs: Array.isArray(h.runs) ? h.runs.length : 0 })),
+          ...hs.length > 8 ? { more: hs.length - 8 } : {} })
+      } catch { continue }
+    }
     return files.sort((a, b) => b.date.localeCompare(a.date))
   }
 

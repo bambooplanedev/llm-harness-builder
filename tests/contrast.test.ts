@@ -37,3 +37,17 @@ test('primary button text (--bg on --accent) meets 4.5:1 in both themes', () => 
   expect(contrast(tok(light, 'bg'), tok(light, 'accent'))).toBeGreaterThanOrEqual(4.5)
   expect(contrast(tok(dark, 'bg'), tok(dark, 'accent'))).toBeGreaterThanOrEqual(4.5)
 })
+
+test('the interval band meets 3:1 on the surface in both themes', () => {
+  expect(contrast(tok(light, 'ci'), tok(light, 'surface'))).toBeGreaterThanOrEqual(3)
+  expect(contrast(tok(dark, 'ci'), tok(dark, 'surface'))).toBeGreaterThanOrEqual(3)
+  // the band is drawn in it as it is: an opacity would undo the ratio
+  const band = css.match(/\.ci \.range \{([^}]*)\}/)?.[1] ?? ''
+  expect(band).toContain('background: var(--ci)')
+  expect(band).not.toContain('opacity')
+})
+
+test('a stubbed mark on an error line meets 4.5:1 in both themes', () => {
+  expect(contrast(tok(light, 'stub'), tok(light, 'err-bg'))).toBeGreaterThanOrEqual(4.5)
+  expect(contrast(tok(dark, 'stub'), tok(dark, 'err-bg'))).toBeGreaterThanOrEqual(4.5)
+})

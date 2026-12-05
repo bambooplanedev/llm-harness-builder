@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { analyzeTrace, editKind, normPath, describeCall, analysisCells, cellsLine, summaryLine, formatAnalysisTable, type TraceAnalysis } from '../src/core/analyze.js'
+import { analyzeTrace, editKind, normPath, describeCall, analysisCells, summaryLine, formatAnalysisTable, type TraceAnalysis } from '../src/core/analyze.js'
 import type { HarnessEvent } from '../src/core/events.js'
 
 let seq = 0
@@ -67,8 +67,7 @@ test('cells: first stub only, same-name items collapsed, kinds by count', () => 
   expect(analysisCells(A({ stubs: [{ turn: 3, chars: 50, status: 'unmatched', items: [] }] })).ate).toBe('50 chars, unmatched')
 })
 
-test('cellsLine and summaryLine', () => {
-  expect(cellsLine(analysisCells(looped))).toBe('stub t5 · edit t4 · loop src/b.js ×7 (identical 5, zero 1) · reread t6 src/b.js +1')
+test('summaryLine', () => {
   expect(summaryLine(looped)).toBe('first stub t5 (ate: list_dir src/; bash node --test) · first edit t4 · loop on src/b.js ×7 (identical 5, zero 1) · reread t6 src/b.js +1')
   expect(summaryLine(A())).toBe('no stub · no edit · no loop')
   expect(summaryLine(A({ unanswered: 1710 }))).toBe('no stub · no edit · no loop · unanswered last request: 1710 s')

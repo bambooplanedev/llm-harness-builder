@@ -1,5 +1,12 @@
 import type { HarnessEvent } from './api'
 import type { Key } from './i18n'
+import type { BackendKind } from '../../src/core/config'
+import { showable } from '../../src/core/events'
+
+/** A backend kind as the form's picker names it. */
+export const KIND_LABEL: Record<BackendKind, string> = { openai: 'openai-compatible', ollama: 'ollama (native)', anthropic: 'anthropic (native)' }
+/** `KIND_LABEL` for a kind read from a file (a bench JSON is untrusted): anything else as it came, printable. */
+export const kindLabel = (k: unknown): string => Object.hasOwn(KIND_LABEL, k as PropertyKey) ? KIND_LABEL[k as BackendKind] : showable(String(k))
 
 const lastIndex = (events: HarnessEvent[], type: string): number => {
   for (let i = events.length - 1; i >= 0; i--) if (events[i].type === type) return i

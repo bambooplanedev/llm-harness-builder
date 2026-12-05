@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { ref, shallowRef, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { api, type Delta, type EvolveStatus, type HarnessConfig, type HarnessEvent, type RunSummary, type ServerInfo } from './api'
 import { DEMO_TASK } from '../../src/core/prompts'
-import { isLoopbackUrl, listsModelsByItself } from '../../src/core/config'
+import { isLoopbackUrl, listsModelsByItself, KEY_ENV } from '../../src/core/config'
 import { knobsOff } from '../../src/core/knobs'
 import { stable } from '../../src/core/diff'
 import { NEW_HARNESS, outbound } from './advanced'
@@ -16,7 +16,7 @@ import Groups from './Groups.vue'
 import Preview from './Preview.vue'
 import { t, T, lang, LANGS, langName, setLang } from './i18n'
 import { shown, namesIn } from './film'
-import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause } from './runInfo'
+import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel } from './runInfo'
 
 const tab = ref<'workbench' | 'bench' | 'evolve' | 'proxy'>('workbench')
 /** The Bench tab shows the recorded bench shipped with the package instead of ./runs: read-only, no model. */
@@ -31,8 +31,24 @@ const rebase = () => { baseConfig.value = JSON.parse(JSON.stringify(config.value
 /** Edits not yet loaded or saved. `sameBackend` leaves the backend out: a load that keeps it does not throw it away. */
 const dirty = (sameBackend = false) => stable(sameBackend ? { ...config.value, backend: 0 } : config.value) !== stable(sameBackend ? { ...baseConfig.value, backend: 0 } : baseConfig.value)
 const discard = (sameBackend = false) => !dirty(sameBackend) || confirm(t('app.discard'))
-/** Film mode hides the picked model and server. */
-const names = computed(() => ({ models: [config.value.backend.model], urls: [config.value.backend.baseUrl] }))
+/** What To Workbench put in the form, said at the top of the stage until ×, a load or a Save as. `backend`: the bench's,
+ *  when it differs from the one the form had. Kept as facts: the text follows the language and film mode. */
+type BenchBackend = Pick<HarnessConfig['backend'], 'kind' | 'baseUrl' | 'model' | 'apiKeyEnv'>
+const fromBench = ref<{ harness: string; bench: string; backend?: BenchBackend }>()
+/** Film mode hides the picked model and server, and the bench's while the notice names them. */
+const names = computed(() => {
+  const b = config.value.backend, f = fromBench.value?.backend
+  return { models: [b.model, ...f ? [f.model] : []], urls: [b.baseUrl, ...f ? [f.baseUrl] : []] }
+})
+const hostOf = (u: string) => { try { return new URL(u).host || u } catch { return u } }
+const fromBenchText = computed(() => {
+  const f = fromBench.value, b = f?.backend
+  if (!f) return ''
+  return shown([t('app.fromBench', { harness: f.harness, bench: f.bench }),
+    b && t('app.fromBenchBackend', { backend: `${kindLabel(b.kind)} ${b.model}`, host: hostOf(b.baseUrl) }),
+    // a key pasted in place of the name never matches KEY_ENV, and so is never printed back (as keyNote in the form)
+    typeof b?.apiKeyEnv === 'string' && KEY_ENV.test(b.apiKeyEnv) && t('app.fromBenchKey', { env: b.apiKeyEnv })].filter(Boolean).join(' '), names.value)
+})
 const harnessNames = ref<string[]>([])
 const models = ref<string[]>([]); const modelsError = ref('')
 /** What the server says the picked model takes; undefined is unknown, and nothing is locked. */
@@ -160,14 +176,14 @@ async function load(name: string, keepBackend = false) {
   if (!discard(keeps)) return false
   const c = await api.harness(name)
   config.value = { ...c, backend: keeps ? config.value.backend : c.backend }
-  rebase()
+  rebase(); fromBench.value = undefined; formFolded.value = false
   return true
 }
 /** Evolve's Load vN: the tab changes only once the form holds the version, so a refused discard keeps the review. */
 const useVersion = async (name: string, keep: boolean) => { if (await load(name, keep)) tab.value = 'workbench' }
 async function saveAs(name: string) {
   if (harnessNames.value.some(n => n.toLowerCase() === name.toLowerCase()) && !confirm(t('app.overwrite', { name }))) return
-  error.value = ''; try { config.value.name = name; const saved = JSON.stringify(config.value); await api.saveHarness(name, outbound(config.value)); baseConfig.value = JSON.parse(saved); await refreshLists() } catch (e) { error.value = (e as Error).message } }
+  error.value = ''; try { config.value.name = name; const saved = JSON.stringify(config.value); await api.saveHarness(name, outbound(config.value)); baseConfig.value = JSON.parse(saved); fromBench.value = undefined; await refreshLists() } catch (e) { error.value = (e as Error).message } }
 /** The recorded run on screen from Start here: its summary and PASS/FAIL, since `runs` lists only the page's own. */
 const exampleHead = ref<RunSummary>(); const exampleVerdict = ref<'' | 'PASS' | 'FAIL'>('')
 /** The summary of the open run; none yet for a run just started (the header then falls back to the form's harness name). */
@@ -180,9 +196,15 @@ const endText = computed(() => {
   const c = endCause(events.value)
   return c ? shown(t(c.k, c.p), { ...names.value, models: [...names.value.models, runModelName.value, ...namesIn(events.value).models] }) : ''
 })
+/** Task and the bar's Edit next run: focus that sat on a control the page takes away goes to the one that takes its place. */
+const taskRef = shallowRef<HTMLElement | null>(null), editRef = shallowRef<HTMLElement | null>(null)
+const focusOn = (el: typeof taskRef) => void nextTick(() => el.value?.focus())
+/** The composer comes back in the run's place: focus goes into Task. */
 function close() {
   compareWith(''); unsub?.(); unsub = null; runId.value = ''; events.value = []; exampleOpen.value = false; exampleVerdict.value = ''; exampleHead.value = undefined
+  focusOn(taskRef)
 }
+function editNext() { composing.value = true; formFolded.value = false; focusOn(taskRef) }
 function open(id: string, runTaskText: string, active = false, example = false) {
   compareWith(''); showGroups(false); exampleOpen.value = example; exampleVerdict.value = ''; exampleHead.value = undefined; unsub?.(); events.value = []; live.value = {}; verdict.value = ''; runId.value = id; runTask.value = runTaskText; openActive.value = active; composing.value = false; browse.value = null
   unsub = api.events(id,
@@ -198,7 +220,8 @@ const openExample = (id: string, v: 'PASS' | 'FAIL') => api.runs(true).then(rs =
 }).catch(e => (error.value = e.message))
 /** Run's one enabled condition: the button and ⌘↵ / Ctrl+↵ in Task share it. */
 const canRun = () => !running() && !mcpError.value && !runBlock.value
-const runKey = () => { if (canRun()) start() }
+/** The run folds the composer away under the keys: focus goes to the bar, where Esc still closes the finished run. */
+const runKey = async () => { if (canRun()) { await start(); focusOn(editRef) } }
 /** Esc inside the run view closes a finished run. It never aborts: an abort is not undone. */
 const escClose = () => { if (runId.value && !running()) close() }
 async function start() {
@@ -218,8 +241,17 @@ const canCheck = () => isDone() && runId.value === ownRun.value && !!demoDir.val
 const check = () => { verdict.value = ''; api.demoCheck(workdir.value, outbound(config.value)).then(r => (verdict.value = r.verdict)).catch(e => (error.value = e.message)) }
 
 
-/** Loads a bench run's harness and workdir into the form; the user presses Run themselves. */
-function toWorkbench(c: HarnessConfig, wd: string) { if (!discard()) return; config.value = c; rebase(); workdir.value = wd; tab.value = 'workbench' }
+/** Loads a bench run's harness, its backend with it, into the form; the user presses Run themselves. The workdir stays:
+ *  the run's was a temp folder, gone after the run. A copy: the form never writes into the bench's result. */
+function toWorkbench(c: HarnessConfig, from: string) {
+  if (!discard()) return
+  const was = config.value.backend
+  config.value = JSON.parse(JSON.stringify(c)); rebase()
+  const { kind, baseUrl, model, apiKeyEnv } = config.value.backend
+  const changed = kind !== was.kind || baseUrl !== was.baseUrl || model !== was.model || apiKeyEnv !== was.apiKeyEnv
+  fromBench.value = { harness: c.name, bench: from, ...changed ? { backend: { kind, baseUrl, model, apiKeyEnv } } : {} }
+  composing.value = true; formFolded.value = false; tab.value = 'workbench'
+}
 
 const evolve = ref<EvolveStatus>({})
 let evolveAsk = 0, evolveTimer: ReturnType<typeof setTimeout> | undefined, gone = false
@@ -272,15 +304,17 @@ watch(() => config.value.backend.model, () => {
       <button :class="{ on: tab === 'proxy' }" @click="tab = 'proxy'">Proxy</button>
       <button class="settings" @click="settings?.showModal()">⚙ {{ t('settings.title') }}</button>
     </div>
-    <Bench v-if="tab === 'bench'" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" />
-    <Evolve v-else-if="tab === 'evolve'" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @workbench="openAdvanced" @use="useVersion" />
-    <Proxy v-else-if="tab === 'proxy'" @open="r => { tab = 'workbench'; open(r.id, r.task, r.active) }" />
-    <div class="layout wb" :class="{ folded: formFolded }" v-else>
+    <!-- kept, not rebuilt: a trip to another tab leaves the open bench, run and Diff as they were. Two: yours and the example. -->
+    <KeepAlive :max="2"><Bench v-if="tab === 'bench'" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" /></KeepAlive>
+    <Evolve v-if="tab === 'evolve'" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @workbench="openAdvanced" @use="useVersion" />
+    <Proxy v-if="tab === 'proxy'" @open="r => { tab = 'workbench'; open(r.id, r.task, r.active) }" />
+    <div class="layout wb" :class="{ folded: formFolded }" v-if="tab === 'workbench'">
       <div class="col left">
         <button class="fold" :aria-expanded="!formFolded" @click="formFolded = !formFolded">{{ formFolded ? 'Show form' : 'Hide form' }}</button>
         <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
       </div>
       <div class="col stage" ref="stage">
+        <div v-if="fromBench" class="hint from-bench" role="status">{{ fromBenchText }} <button aria-label="Dismiss" @click="fromBench = undefined">×</button></div>
         <template v-if="!runId || composing">
         <label for="workdir" class="film-hide" :title="t('h.workdir')">Workdir</label>
         <div class="browse film-hide" @keydown.esc="browse = null">
@@ -300,15 +334,15 @@ watch(() => config.value.backend.model, () => {
         </div>
         </div>
         <label for="task" :title="t('h.task')">Task</label>
-        <textarea id="task" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
+        <textarea id="task" ref="taskRef" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
         </template>
-        <div v-else class="row compose-bar"><button @click="composing = true; formFolded = false">Edit next run</button> <span class="task-line">{{ shown(task.split('\n')[0], names) }}</span></div>
+        <div v-else class="row compose-bar" @keydown.esc="escClose"><button ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ shown(task.trim().split('\n')[0], names) }}</span></div>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }}</div>
-        <div class="row run-row" :class="{ stuck: canAbort() }">
+        <div class="row run-row" :class="{ stuck: !runId || canAbort() }">
           <button class="primary" @click="start" :disabled="!canRun()">Run</button>
           <button @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
-          <span class="muted">{{ t('app.runKeys') }}</span>
+          <span v-if="!runId || composing" class="muted">{{ t('app.runKeys') }}</span>
           <span v-if="runBlock" class="muted">{{ runBlock }}</span>
           <span class="err" role="alert">{{ shown(error, names) }}</span>
         </div>
@@ -359,7 +393,7 @@ watch(() => config.value.backend.model, () => {
               <span class="line muted">{{ shown(r.task, names).slice(0, 60) }}</span>
             </button>
             <div v-if="(runId && !exampleOpen && r.id !== runId && !groupsOpen) || !r.agent || r.agent === 'main'" class="actions">
-              <button v-if="runId && !exampleOpen && r.id !== runId && !groupsOpen" :title="t('trace.compare')" :aria-pressed="compareId === r.id" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
+              <button v-if="runId && !exampleOpen && r.id !== runId && !groupsOpen" :title="t('trace.compare')" :aria-pressed="compareId === r.id" aria-label="Compare with the open run" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
               <template v-if="!r.agent || r.agent === 'main'"><button v-for="g in (['A', 'B'] as const)" :key="g" :class="{ on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :title="t(`runs.mark${g}`)" @click="mark(r.id, g)">{{ g }}</button></template>
             </div>
           </div>

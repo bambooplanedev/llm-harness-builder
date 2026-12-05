@@ -57,8 +57,11 @@ export type BenchResult = { version: 1; date: string; task: string; taskName?: s
   /** Set by Ctrl-C (or Stop bench on the page): no run of it is live any more, though its last .part stays. */
   stopped?: boolean; harnesses: BenchHarness[] }
 
-/** One row of the Bench tab's file list. `model` (every model of the file) and the file name tell two bench files apart. */
-export type BenchFile = { file: string; date: string; model: string[]; complete: boolean }
+/** One row of the Bench tab's file list. `model` (every model of the file) and the file name tell two bench files apart.
+ *  `task` is taskLabel, showable; `rows` the first 8 harnesses' PASS counts by harness name (showable, 64 code points at most)
+ *  and, when the file holds more than one model, the row's model (showable, whole, so film mode can mask it); `more` the harnesses left out. */
+export type BenchFile = { file: string; date: string; model: string[]; complete: boolean; stopped?: boolean
+  task: string; rows: { name: string; model?: string; pass: number; runs: number }[]; more?: number }
 /** The run a `bench` process is executing right now, read from its still-unrenamed runs/<id>.jsonl.part. */
 export type ActiveTrace = { id: string; harness: string; round: number; started: number; events: HarnessEvent[] }
 
@@ -169,18 +172,22 @@ export const P_HEAD = ['p PASS', 'p turns', 'p s', 'p tok', 'p calls', 'p lines'
 /** Per harness, one cell per number: "p (permutations)" of a two-sided test of the mean against the first harness on the same model, runs shuffled inside their task only.
  *  '-' for the base, a harness alone on its model, and a number no pair of tasks has on both sides. Computed here, never stored, so an old JSON has it too. */
 export function pCells(harnesses: BenchHarness[]): string[][] {
-  return harnesses.map(h => {
-    const base = harnesses.find(b => b.config.backend?.model === h.config.backend?.model)!
-    return P_NUMBERS.map(f => {
-      if (base === h) return '-'
-      const by = (x: BenchHarness) => groupBy(x.runs, r => r.task ?? 'task', f)
-      const a = by(base), b = by(h)
-      const strata = [...b].filter(([t]) => a.has(t)).map(([t, bs]) => ({ a: a.get(t)!, b: bs }))
-      if (!strata.length) return '-'
-      const { p, perms } = permP(strata, 'two')
-      return `${p.toFixed(3)} (${perms})`
-    })
-  })
+  return harnesses.map(h => P_NUMBERS.map(f => pCell(harnesses, h, f)))
+}
+
+/** Only the PASS p of each harness, as pCells has it: what the page's vs base needs without the other six tests. */
+export const pPass = (harnesses: BenchHarness[]): string[] => harnesses.map(h => pCell(harnesses, h, P_NUMBERS[0]))
+
+/** One cell of pCells: the p of one number of `h` against its base. */
+function pCell(harnesses: BenchHarness[], h: BenchHarness, f: (r: BenchRun) => number | undefined): string {
+  const base = harnesses.find(b => b.config.backend?.model === h.config.backend?.model)!
+  if (base === h) return '-'
+  const by = (x: BenchHarness) => groupBy(x.runs, r => r.task ?? 'task', f)
+  const a = by(base), b = by(h)
+  const strata = [...b].filter(([t]) => a.has(t)).map(([t, bs]) => ({ a: a.get(t)!, b: bs }))
+  if (!strata.length) return '-'
+  const { p, perms } = permP(strata, 'two')
+  return `${p.toFixed(3)} (${perms})`
 }
 
 /** The models of a bench, in the order the harnesses name them. */
@@ -192,17 +199,34 @@ export const rowNames = (harnesses: BenchHarness[]): string[] => {
   return harnesses.map(h => multi ? showable(`${h.name} · ${h.config.backend?.model ?? ''}`) : h.name)
 }
 
-/** `wide` adds the tool-use and per-success columns; without it the table is what it always was. */
-export function formatTable(harnesses: BenchHarness[], opts: { wide?: boolean } = {}): string {
-  // The tool columns only earn their width when a run measured them: a bench of built-in harnesses
-  // prints exactly the table it printed before mcp existed.
+/** The columns that only earn their width when a run measured them (tool chars and errors, med $, guard, editMiss, tests): the CLI table's, and the page's More columns. */
+export function extraCols(harnesses: BenchHarness[]): { head: string[]; rows: string[][] } {
+  // A bench of built-in harnesses prints exactly the table it printed before mcp existed.
   const tools = harnesses.some(h => h.runs.some(r => r.toolChars))
   const cost = harnesses.some(h => h.runs.some(r => r.costUsd !== undefined))
   const guard = harnesses.some(h => h.runs.some(r => r.guardBlocks !== undefined))
   const miss = harnesses.some(h => h.runs.some(r => r.editMiss !== undefined))
   const tests = harnesses.some(h => h.tests)
   const sum = (xs: (number | undefined)[]) => xs.reduce<number>((a, x) => a + (x ?? 0), 0)
-  const head = ['harness', 'PASS', '95% CI', 'reasons', 'med turns', 'med s', ...tools ? ['toolChars', 'med errs'] : [], ...cost ? ['med $'] : [], ...guard ? ['guard'] : [], ...miss ? ['editMiss'] : [], ...tests ? ['tests'] : [], ...opts.wide ? [...WIDE_HEAD, ...P_HEAD] : []]
+  return {
+    head: [...tools ? ['toolChars', 'med errs'] : [], ...cost ? ['med $'] : [], ...guard ? ['guard'] : [], ...miss ? ['editMiss'] : [], ...tests ? ['tests'] : []],
+    rows: harnesses.map(h => [
+      // toolChars is the same in every run of a harness, so it is taken, not averaged.
+      ...tools ? [String(h.runs.find(r => r.toolChars)?.toolChars ?? '-'), String(median(h.runs.map(r => r.toolErrors ?? 0)))] : [],
+      ...cost ? [h.runs.some(r => r.costUsd !== undefined) ? String(Number(median(h.runs.flatMap(r => r.costUsd ?? [])).toPrecision(4))) : '-'] : [],
+      // Sums, not medians: a median of five small integers is 0 and hides the signal. An arm whose
+      // runs never defined guardBlocks had the guard off and could not produce one — "-", not 0.
+      ...guard ? [h.runs.some(r => r.guardBlocks !== undefined) ? String(sum(h.runs.map(r => r.guardBlocks))) : '-'] : [],
+      ...miss ? [String(sum(h.runs.map(r => r.editMiss)))] : [],
+      ...tests ? [h.tests ? `${h.tests.passed}/${h.tests.total}` : '-'] : [],
+    ]),
+  }
+}
+
+/** `wide` adds the tool-use and per-success columns; without it the table is what it always was. */
+export function formatTable(harnesses: BenchHarness[], opts: { wide?: boolean } = {}): string {
+  const extra = extraCols(harnesses), tests = harnesses.some(h => h.tests)
+  const head = ['harness', 'PASS', '95% CI', 'reasons', 'med turns', 'med s', ...extra.head, ...opts.wide ? [...WIDE_HEAD, ...P_HEAD] : []]
   const ps = opts.wide ? pCells(harnesses) : []
   const wide = opts.wide ? wideCells(harnesses).map((c, i) => [...c, ...ps[i]]) : []
   const names = rowNames(harnesses)
@@ -211,14 +235,7 @@ export function formatTable(harnesses: BenchHarness[], opts: { wide?: boolean } 
     wilson(h.pass, h.runs.length)?.map(x => x.toFixed(2)).join('–') ?? '-',
     Object.entries(h.reasons).map(([k, v]) => `${k}×${v}`).join(' ') || '-',
     String(h.median.turns), String(Math.round(h.median.ms / 1000)),
-    // toolChars is the same in every run of a harness, so it is taken, not averaged.
-    ...tools ? [String(h.runs.find(r => r.toolChars)?.toolChars ?? '-'), String(median(h.runs.map(r => r.toolErrors ?? 0)))] : [],
-    ...cost ? [h.runs.some(r => r.costUsd !== undefined) ? String(Number(median(h.runs.flatMap(r => r.costUsd ?? [])).toPrecision(4))) : '-'] : [],
-    // Sums, not medians: a median of five small integers is 0 and hides the signal. An arm whose
-    // runs never defined guardBlocks had the guard off and could not produce one — "-", not 0.
-    ...guard ? [h.runs.some(r => r.guardBlocks !== undefined) ? String(sum(h.runs.map(r => r.guardBlocks))) : '-'] : [],
-    ...miss ? [String(sum(h.runs.map(r => r.editMiss)))] : [],
-    ...tests ? [h.tests ? `${h.tests.passed}/${h.tests.total}` : '-'] : [],
+    ...extra.rows[i],
     ...wide[i] ?? [],
   ])
   const w = head.map((c, i) => Math.max(c.length, ...rows.map(r => r[i].length)) + 2)
@@ -233,6 +250,16 @@ export function formatTable(harnesses: BenchHarness[], opts: { wide?: boolean } 
 
 /** How many runs a bench makes: n per harness, per task of a tasks bench. */
 export const benchTotal = (r: Pick<BenchResult, 'n' | 'harnesses' | 'taskCount'>): number => r.n * r.harnesses.length * (r.taskCount ?? 1)
+
+/** `s` cut to n code points, … included, so no surrogate pair is split. */
+export const cut = (s: string, n: number): string => { const cp = [...s]; return cp.length > n ? cp.slice(0, n - 1).join('') + '…' : s }
+
+/** A bench's name on the page: its taskName, else the first line of its task, cut to 40 code points. The JSON is untrusted:
+ *  a name or task that is not a string, or is blank, reads 'bench'. */
+export const taskLabel = (r: Pick<BenchResult, 'taskName' | 'task'>): string => {
+  const name = typeof r.taskName === 'string' ? r.taskName.trim() : ''
+  return cut(name || (typeof r.task === 'string' ? r.task.trim().split('\n')[0].trim() : '') || 'bench', 40)
+}
 
 /** A run's heading on the Bench page: its round, and its task in a tasks bench. */
 export const runTitle = (r: Pick<BenchRun, 'round' | 'task'>): string => `#${r.round}${r.task ? ` ${r.task}` : ''}`

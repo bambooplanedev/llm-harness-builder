@@ -1,4 +1,4 @@
-import { test, expect, afterEach } from 'vitest'
+import { test, expect, afterEach, vi } from 'vitest'
 import { createRenderer, nextTick, type App as VueApp } from 'vue'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
 import App from '../web/src/App.vue'
@@ -14,10 +14,12 @@ const llama = harness({ backend: { kind: 'openai', baseUrl: 'http://127.0.0.1:80
 
 /** A DOM-less renderer, enough to mount App, press its buttons and type into v-model boxes: no component-testing dependency. */
 type N = { tag: string; text: string; value?: unknown; props: Record<string, any>; on: Record<string, ((e: object) => void)[]>; children: N[]; parent?: N; options: N[]
-  addEventListener(type: string, fn: (e: object) => void): void; removeEventListener(): void; getRootNode(): object; showModal(): void; close(): void; open?: boolean }
+  addEventListener(type: string, fn: (e: object) => void): void; removeEventListener(): void; getRootNode(): object; showModal(): void; close(): void; open?: boolean; focus(): void; scrollIntoView(): void }
+/** The node a page's focus() last landed on: the renderer has no document of its own. */
+let focused: N | null = null
 const node = (tag: string, text = ''): N => ({ tag, text, props: {}, on: {}, children: [], options: [],
   addEventListener(type, fn) { (this.on[type] ??= []).push(fn) }, removeEventListener() {}, getRootNode: () => ({}),
-  showModal() { this.open = true }, close() { this.open = false } })
+  showModal() { this.open = true }, close() { this.open = false }, focus() { focused = this }, scrollIntoView() {} })
 const all = (n: N): N[] => [n, ...n.children.flatMap(all)]
 const textOf = (n: N): string => n.tag === '#comment' ? '' : n.text + n.children.map(textOf).join('')
 /** A class token, as a browser's classList: `run-head stuck` still has `run-head`. */
@@ -34,7 +36,7 @@ const { createApp } = createRenderer<N, N>({
 const saved = globalThis.fetch, savedConfirm = globalThis.confirm
 const apps: VueApp[] = []
 // Unmounted, so a poll App keeps while evolve runs never outlives its test.
-afterEach(() => { apps.splice(0).forEach(a => a.unmount()); delete (globalThis as { document?: unknown }).document; globalThis.fetch = saved; globalThis.confirm = savedConfirm; lang.value = 'en'; setFilm(false) })
+afterEach(() => { apps.splice(0).forEach(a => a.unmount()); focused = null; delete (globalThis as { document?: unknown }).document; globalThis.fetch = saved; globalThis.confirm = savedConfirm; lang.value = 'en'; setFilm(false) })
 const settle = async () => { for (let i = 0; i < 5; i++) { await new Promise(r => setTimeout(r, 0)); await nextTick() } }
 /** Mounts App against a fetch that answers by URL (a function answer gets the body and may return a Response); `infos` counts what the form asked of /api/model-info. */
 async function mount(answers: Record<string, unknown>) {
@@ -1240,7 +1242,7 @@ test('the Run row sticks while a run can be aborted; a finished run\'s header st
   const es = streamsOf()
   const row = () => all(app.root).find(n => hasClass(n, 'run-row'))!
   try {
-    expect(hasClass(row(), 'stuck')).toBe(false) // nothing to abort
+    expect(hasClass(row(), 'stuck')).toBe(true) // no run open: the row sticks, as it always did
     await runHere(app.root, answers)
     expect(byId(app.root, 'task')).toBeUndefined()
     expect(hasClass(row(), 'stuck')).toBe(true); expect(hasClass(headOf(app.root)!, 'stuck')).toBe(false)
@@ -1384,21 +1386,27 @@ test('Save as under a new name saves without asking', async () => {
   expect(app.calls.find(c => c.url === '/api/harnesses/fresh' && c.body)).toBeDefined()
 })
 
-// To Workbench from a bench run card. Bench reads `document` (visibility, title), which this renderer has none of:
+// To Workbench from the open bench run's heading. Bench reads `document` (visibility, title), which this renderer has none of:
 // a stub, removed by afterEach once the app (and the Bench a failed test leaves open) is unmounted.
 const benchDate = '2026-09-13T10:00:00.000Z'
 const benchAnswers = (config: ReturnType<typeof harness>) => {
-  const files = [{ file: 'b1.json', date: benchDate, model: ['bench-model'], complete: true }]
+  const files = [{ file: 'b1.json', date: benchDate, model: ['bench-model'], complete: true, task: 't', rows: [{ name: config.name, pass: 1, runs: 1 }] }]
   const result = { version: 1, date: benchDate, task: 't', n: 1, timeoutS: 60, complete: true, harnesses: [{ name: config.name, config, pass: 1, reasons: { final: 1 },
     median: { turns: 1, toolCalls: 1, ms: 1 }, runs: [{ round: 1, verdict: 'PASS', reason: 'final', turns: 1, toolCalls: 1, parseErrors: 0, ms: 1, workdir: '/tmp/bench-wd', trace: 'aabbccdd' }] }] }
   return { '/api/bench?': { files }, '/api/bench?file=b1.json': { files, result, analysis: {} } }
 }
 async function viaBench(root: N) {
   (globalThis as { document?: unknown }).document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
-  button(root, 'Bench')!.props.onClick(); await settle()
-  all(root).find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes('b1.json'))!.props.onClick(); await settle()
-  button(root, 'To Workbench')!.props.onClick(); await settle()
+  const es = streamsOf() // the run's trace stream: opened, never fed
+  try {
+    button(root, 'Bench')!.props.onClick(); await settle()
+    all(root).find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes('b1.json'))!.props.onClick(); await settle()
+    all(root).find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes('aabbccdd'))!.props.onClick(); await settle()
+    button(root, 'To Workbench')!.props.onClick(); await settle()
+  } finally { es.restore() }
 }
+const noticeOf = (root: N) => all(root).find(n => hasClass(n, 'from-bench'))
+const workdirBox = (root: N) => all(root).find(n => n.props.placeholder === '/path/to/project')!
 
 test('To Workbench on a fresh page replaces the form without asking: the model the page picked by itself is not an edit', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': ['qwen3:8b'], ...benchAnswers(harness({ name: 'bench-h' })) })
@@ -1408,7 +1416,7 @@ test('To Workbench on a fresh page replaces the form without asking: the model t
   await viaBench(app.root)
   expect(asked).toBe(0)
   expect(nameBox(app.root).value).toBe('bench-h')
-  expect(all(app.root).find(n => n.props.placeholder === '/path/to/project')!.value).toBe('/tmp/bench-wd')
+  expect(all(app.root).find(n => n.props.placeholder === '/path/to/project')!.value).toBe('') // the run's temp workdir is gone after the run
 })
 
 test('To Workbench over a real edit asks; a no leaves the form, the workdir and the tab as they were', async () => {
@@ -1426,6 +1434,208 @@ test('To Workbench over a real edit asks; a no leaves the form, the workdir and 
   expect(prompt().value).toBe('MINE')
   expect(nameBox(app.root).value).not.toBe('bench-h')
   expect(all(app.root).find(n => n.props.placeholder === '/path/to/project')!.value).toBe('/tmp/mine')
+})
+
+// The fresh page's backend: Ollama on this machine, with the model it picked from the list.
+const mine = { kind: 'ollama' as const, baseUrl: 'http://localhost:11434', model: 'qwen3:8b', temperature: 0.2 }
+const fromBench = (backend: object, over: Record<string, unknown> = {}) =>
+  mount({ '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': harness({ name: 'k' }), '/api/runs': [], '/api/models': ['qwen3:8b'], ...benchAnswers(harness({ name: 'bench-h', backend: backend as never })), ...over })
+
+test('To Workbench keeps your workdir and says what it loaded', async () => {
+  const app = await fromBench(mine)
+  const wd = workdirBox(app.root); wd.value = '/tmp/mine'; wd.on.input?.forEach(f => f({ target: wd })); await settle()
+  await viaBench(app.root)
+  expect(workdirBox(app.root).value).toBe('/tmp/mine')
+  const n = noticeOf(app.root)!
+  expect(n.props.role).toBe('status')
+  expect(hasClass(n, 'hint')).toBe(true)
+  // the same backend as yours: nothing about it is said
+  expect(textOf(n).trim()).toBe(`${t('app.fromBench', { harness: 'bench-h', bench: 'b1.json' })} ×`)
+  expect(all(n).find(c => c.tag === 'button')!.props['aria-label']).toBe('Dismiss')
+})
+
+test('a backend differing only in host is named, with its host', async () => {
+  const app = await fromBench({ ...mine, baseUrl: 'http://10.0.0.9:11434' })
+  await viaBench(app.root)
+  // no key on either side: no word about one
+  expect(textOf(noticeOf(app.root)!).trim()).toBe(`${t('app.fromBench', { harness: 'bench-h', bench: 'b1.json' })} ${t('app.fromBenchBackend', { backend: 'ollama (native) qwen3:8b', host: '10.0.0.9:11434' })} ×`)
+})
+
+test('the key\'s env name is named when set', async () => {
+  const app = await fromBench({ ...mine, kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', model: 'some/model', apiKeyEnv: 'OPENROUTER_API_KEY' })
+  await viaBench(app.root)
+  const text = textOf(noticeOf(app.root)!)
+  expect(text).toContain(t('app.fromBenchBackend', { backend: 'openai-compatible some/model', host: 'openrouter.ai' }))
+  expect(text).toContain(t('app.fromBenchKey', { env: 'OPENROUTER_API_KEY' }))
+})
+
+test('a key pasted in place of the env name is never printed back: no key line, the value nowhere in the notice', async () => {
+  const pasted = 'sk-abc123def456ghi789jkl'
+  const app = await fromBench({ ...mine, kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', model: 'some/model', apiKeyEnv: pasted })
+  await viaBench(app.root)
+  const text = textOf(noticeOf(app.root)!)
+  // still a backend difference: the line about the backend is there, the key's is not
+  expect(text.trim()).toBe(`${t('app.fromBench', { harness: 'bench-h', bench: 'b1.json' })} ${t('app.fromBenchBackend', { backend: 'openai-compatible some/model', host: 'openrouter.ai' })} ×`)
+  expect(text).not.toContain(pasted)
+})
+
+test('film mode masks the bench\'s model and host in the notice', async () => {
+  const app = await fromBench({ ...mine, kind: 'openai', baseUrl: 'http://10.1.2.3:8080/v1', model: 'bench-secret-model' })
+  setFilm(true)
+  await viaBench(app.root)
+  expect(textOf(noticeOf(app.root)!)).toContain(t('app.fromBenchBackend', { backend: 'openai-compatible model', host: 'server' }))
+  // another model and server picked in the form: the notice still hides the bench's
+  await app.type('other-model', true)
+  const url = all(app.root).find(n => n.props['aria-label'] === 'Server address')!
+  url.value = 'http://127.0.0.1:9/v1'; url.on.change?.forEach(f => f({ target: url })); await settle()
+  const text = textOf(noticeOf(app.root)!)
+  expect(text).not.toContain('bench-secret-model'); expect(text).not.toContain('10.1.2.3')
+})
+
+test('the form holds a copy: editing it leaves the bench\'s config as it was', async () => {
+  const bench = benchAnswers(harness({ name: 'bench-h', systemPrompt: 'BENCH' }))
+  const held = bench['/api/bench?file=b1.json']
+  // the page gets this very object, so an edit through a shared reference would show in it
+  const app = await fromBench(mine, { ...bench, '/api/bench?file=b1.json': () => Object.assign(new Response('{}'), { json: async () => held }) })
+  await viaBench(app.root)
+  const b = all(app.root).find(n => n.props['aria-label'] === 'System prompt')!
+  expect(b.value).toBe('BENCH')
+  b.value = 'MINE'; b.on.input?.forEach(f => f({ target: b })); await settle()
+  expect(all(app.root).find(n => n.props['aria-label'] === 'System prompt')!.value).toBe('MINE')
+  expect(held.result.harnesses[0].config.systemPrompt).toBe('BENCH')
+})
+
+test('the notice goes with ×, and with a load', async () => {
+  const app = await fromBench(mine)
+  await viaBench(app.root)
+  all(noticeOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Dismiss')!.props.onClick(); await settle()
+  expect(noticeOf(app.root)).toBeUndefined()
+  await viaBench(app.root)
+  expect(noticeOf(app.root)).toBeDefined()
+  // a load also opens a folded form column: the harness it puts there is seen
+  all(app.root).find(n => n.tag === 'button' && hasClass(n, 'fold'))!.props.onClick(); await settle()
+  await app.load('k')
+  expect(noticeOf(app.root)).toBeUndefined()
+  expect(hasClass(all(app.root).find(n => hasClass(n, 'layout'))!, 'folded')).toBe(false)
+  // and with a Save as
+  await viaBench(app.root)
+  expect(noticeOf(app.root)).toBeDefined()
+  await press(app.root, 'Save as')
+  expect(app.calls.some(c => c.url === '/api/harnesses/bench-h' && c.body)).toBe(true)
+  expect(noticeOf(app.root)).toBeUndefined()
+})
+
+test('To Workbench while a run is open and the form is folded shows #task and the form column', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [], ...benchAnswers(harness({ name: 'bench-h' })) })
+  const es = streamsOf()
+  try {
+    await openFirst(app)
+    all(app.root).find(n => n.tag === 'button' && hasClass(n, 'fold'))!.props.onClick(); await settle()
+    expect(byId(app.root, 'task')).toBeUndefined()
+    await viaBench(app.root)
+    expect(byId(app.root, 'task')).toBeDefined()
+    expect(hasClass(all(app.root).find(n => hasClass(n, 'layout'))!, 'folded')).toBe(false)
+  } finally { es.restore() }
+})
+
+// Bench kept across tabs: your benches (b1.json) and the shipped example, each its own page; asleep while another tab shows.
+const doc = () => (globalThis as { document?: { title: string } }).document!
+async function onBench(over: Record<string, unknown> = {}) {
+  const own = benchAnswers(harness({ name: 'bench-h' })), b1 = own['/api/bench?file=b1.json']
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], ...own,
+    '/api/bench?file=bench-example.json&example=1': { ...b1, result: { ...b1.result, taskName: 'example-task' } }, ...over })
+  ;(globalThis as { document?: unknown }).document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
+  await press(app.root, 'Bench')
+  return app
+}
+const openCard = async (root: N, text: string) => { all(root).find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes(text))!.props.onClick(); await settle() }
+const benchHead = (root: N) => { const h = all(root).find(n => hasClass(n, 'bench-head')); return h && textOf(h) }
+const runHeading = (root: N) => { const h = all(root).find(n => n.tag === 'h3' && hasClass(n, 'run-head')); return h && textOf(h) }
+const polls = (app: { calls: { url: string }[] }) => app.calls.filter(c => c.url.startsWith('/api/bench?')).length
+
+test('Bench keeps the open bench and run across a trip to Workbench', async () => {
+  const es = streamsOf()
+  try {
+    const app = await onBench()
+    await openCard(app.root, 'b1.json'); await openCard(app.root, 'aabbccdd')
+    const head = benchHead(app.root), run = runHeading(app.root)
+    expect(run).toContain('bench-h #1 PASS')
+    await press(app.root, 'Workbench')
+    expect(benchHead(app.root)).toBeUndefined()
+    await press(app.root, 'Bench')
+    expect([benchHead(app.root), runHeading(app.root)]).toEqual([head, run])
+  } finally { es.restore() }
+})
+
+test('no poll while hidden; exactly one chain after return', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const app = await onBench()
+    await openCard(app.root, 'b1.json')
+    await press(app.root, 'Workbench')
+    const away = polls(app)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(polls(app)).toBe(away)
+    await press(app.root, 'Bench')
+    const back = polls(app)
+    expect(back).toBe(away + 1) // back in view: polled at once, not after 2 s
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(Math.abs(polls(app) - back - 5)).toBeLessThanOrEqual(1) // one chain every 2 s; two would be ~10
+  } finally { apps.splice(0).forEach(a => a.unmount()); vi.useRealTimers() }
+})
+
+test('a poll in flight when Bench hides does not change the title', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    let hold = false, release = (_: unknown) => {}
+    const b1 = benchAnswers(harness({ name: 'bench-h' }))['/api/bench?file=b1.json']
+    const app = await onBench({ '/api/bench?file=b1.json': () => hold ? new Promise(r => { release = r }) : b1 })
+    await openCard(app.root, 'b1.json')
+    expect(doc().title).toBe('1/1 done · bench')
+    hold = true
+    const n = polls(app)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(polls(app)).toBe(n + 1) // the poll is out, its answer held
+    await press(app.root, 'Workbench')
+    expect(doc().title).toBe('llm-harness-builder')
+    release(b1); await settle()
+    expect(doc().title).toBe('llm-harness-builder')
+    expect(vi.getTimerCount()).toBe(0)
+  } finally { apps.splice(0).forEach(a => a.unmount()); vi.useRealTimers() }
+})
+
+test('the first mount polls once, not twice', async () => {
+  const app = await onBench()
+  expect(polls(app)).toBe(1)
+})
+
+test('Examples and back: each shows its own bench', async () => {
+  const app = await onBench()
+  await openCard(app.root, 'b1.json')
+  const own = benchHead(app.root)
+  expect(own).not.toContain('example-task')
+  await press(app.root, 'Examples')
+  expect(benchHead(app.root)).toContain('example-task')
+  await press(app.root, 'your benches')
+  expect(benchHead(app.root)).toBe(own)
+  await press(app.root, 'Examples')
+  expect(benchHead(app.root)).toContain('example-task')
+})
+
+test('a consent question is dropped by a trip away', async () => {
+  const app = await onBench({ '/api/bench/again': () => new Response(JSON.stringify({ consent: { text: 'runs bash', hash: 'h1' } }), { status: 409 }) })
+  const box = () => all(app.root).find(n => n.tag === 'input' && n.props.type === 'checkbox' && textOf(n.parent!).includes('I accept'))
+  const consent = () => all(app.root).find(n => n.tag === 'pre' && n.props.class === 'consent')
+  await openCard(app.root, 'b1.json')
+  await press(app.root, 'Run bench again')
+  expect(textOf(consent()!)).toBe('runs bash')
+  box()!.props.onChange({ target: { checked: true } }); await settle()
+  expect(box()!.props.checked).toBe(true)
+  await press(app.root, 'Workbench'); await press(app.root, 'Bench')
+  expect(consent()).toBeUndefined()
+  expect(box()).toBeUndefined()
+  await press(app.root, 'Run bench again') // asked afresh: the box starts unticked
+  expect(box()!.props.checked).toBe(false)
 })
 
 test('the load select goes back to "— load —" after every pick', async () => {
@@ -1523,4 +1733,74 @@ test('an info error clears on the next good answer; a models-list error stays', 
   answers['/api/models'] = new Response('no', { status: 500 })
   await app.refresh()
   expect(textOf(app.root)).toContain('cannot list models')
+})
+
+test('the rail\'s ⇄ is named the same', async () => {
+  const savedES = globalThis.EventSource
+  globalThis.EventSource = class { static CLOSED = 2; set onmessage(_: unknown) {} set onerror(_: unknown) {} addEventListener() {} close() {} } as unknown as typeof EventSource
+  try {
+    await railName()
+  } finally { globalThis.EventSource = savedES }
+})
+async function railName() {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', task: 'first task', active: false }, { id: 'r2', task: 'second task', active: false }], '/api/models': [] })
+  all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
+  const card = all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes('second task'))!
+  expect(all(card).find(n => n.tag === 'button' && textOf(n) === '⇄')!.props['aria-label']).toBe('Compare with the open run')
+}
+
+// Final fix wave: focus that sat on a control the page removes goes where the next step is, never to the page.
+test('⌘↵ lands focus on Edit next run, and Esc from there closes the finished run into Task', async () => {
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': ['m'], '/api/demo': { workdir: '/tmp/lhb-demo-x' } }
+  const app = await mount(answers)
+  const es = streamsOf()
+  try {
+    await press(app.root, 'Create demo project')
+    const key = (n: N | undefined, e: object) => { for (; n; n = n.parent) [n.props.onKeydown].flat().filter(Boolean).forEach(f => f({ preventDefault() {}, ...e })) }
+    focused = byId(app.root, 'task')!
+    answers['/api/runs'] = { runId: 'r1' }
+    key(byId(app.root, 'task'), { key: 'Enter', metaKey: true }); await settle()
+    answers['/api/runs'] = []
+    expect(byId(app.root, 'task')).toBeUndefined()
+    const edit = button(app.root, 'Edit next run')!
+    expect(focused).toBe(edit)
+    es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle()
+    key(edit, { key: 'Escape' }); await settle()
+    expect(headOf(app.root)).toBeUndefined()
+    expect(focused).toBe(byId(app.root, 'task'))
+  } finally { es.restore() }
+})
+
+test('Edit next run moves focus into Task: the button it sat on is gone', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await openFirst(app)
+    focused = button(app.root, 'Edit next run')!
+    await press(app.root, 'Edit next run')
+    expect(focused).toBe(byId(app.root, 'task'))
+  } finally { es.restore() }
+})
+
+test('the ⌘↵ hint shows only while Task is on screen', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
+  const es = streamsOf()
+  const hint = () => textOf(app.root).includes(en['app.runKeys'])
+  try {
+    expect(hint()).toBe(true)
+    await openFirst(app)
+    expect(hint()).toBe(false)
+    await press(app.root, 'Edit next run')
+    expect(hint()).toBe(true)
+  } finally { es.restore() }
+})
+
+test('the bar shows the task\'s first line with text: leading blank lines are skipped', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await typeInto(app.root, 'task', '\n  \nfix the slug\nthen test it')
+    await openFirst(app)
+    expect(textOf(all(barOf(app.root)!).find(n => hasClass(n, 'task-line'))!)).toBe('fix the slug')
+  } finally { es.restore() }
 })

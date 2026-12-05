@@ -5,6 +5,7 @@ import { PRESETS, FAMILIES, applyFamily, DEFAULT_PROMPTED_TEMPLATE, DEFAULT_PARS
 import { TOOL_NAMES, REASONING_EFFORTS, keyNote, type ReasoningEffort } from '../../src/core/config'
 import { t, type Key } from './i18n'
 import { advancedSet } from './advanced'
+import { KIND_LABEL } from './runInfo'
 
 const config = defineModel<HarnessConfig>({ required: true })
 const props = defineProps<{ models: string[]; modelsError: string; harnessNames: string[]; modelInfo?: ServerInfo }>()
@@ -155,7 +156,7 @@ function editMcp(text: string) {
 
     <label class="section film-hide" for="f-backend-kind" :title="t('h.backend')">Backend</label>
     <div class="row film-hide">
-      <select id="f-backend-kind" :title="t('h.backend')" v-model="config.backend.kind"><option value="openai">openai-compatible</option><option value="ollama">ollama (native)</option><option value="anthropic">anthropic (native)</option></select>
+      <select id="f-backend-kind" :title="t('h.backend')" v-model="config.backend.kind"><option v-for="(label, k) in KIND_LABEL" :key="k" :value="k">{{ label }}</option></select>
       <input type="text" aria-label="Server address" v-model.lazy="config.backend.baseUrl">
     </div>
     <div v-if="ollamaViaV1()" class="warn">{{ t('form.ollamaV1') }}</div>

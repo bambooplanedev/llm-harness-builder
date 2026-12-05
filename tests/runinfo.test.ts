@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { endCause, nearBottom, reasonTone, runModel, runWindow, summaryCause } from '../web/src/runInfo'
+import { endCause, kindLabel, nearBottom, reasonTone, runModel, runWindow, summaryCause } from '../web/src/runInfo'
 import type { HarnessEvent } from '../web/src/api'
 
 const ev = (...e: object[]) => e as unknown as HarnessEvent[]
@@ -43,5 +43,12 @@ describe('run facts', () => {
     expect(summaryCause('parse_failed')).toEqual({ k: 'end.parse' })
     expect(summaryCause('proxy_stopped')).toEqual({ k: 'end.proxyStopped' })
     for (const r of ['final', 'aborted', 'backend_error', 'mcp_error', undefined]) expect(summaryCause(r, 3)).toBeUndefined()
+  })
+  it('kindLabel: a known kind as the form names it; anything else (a bench JSON is untrusted) as it came, printable', () => {
+    expect(['openai', 'ollama', 'anthropic'].map(kindLabel)).toEqual(['openai-compatible', 'ollama (native)', 'anthropic (native)'])
+    expect(kindLabel('toString')).toBe('toString')
+    expect(kindLabel('__proto__')).toBe('__proto__')
+    expect(kindLabel('x\u001b[2J')).not.toContain('\u001b')
+    expect(kindLabel(undefined)).toBe('undefined')
   })
 })

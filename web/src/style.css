@@ -3,7 +3,7 @@
   --bg: #F5F5F2; --surface: #FFFFFF; --sunk: #EEEEEA; --line: #DADBD5; --text: #1B1D21; --muted: #575D66;
   --accent: #1F4FB8; --accent-bg: #E7EEFB; --warn: #7A4E00; --warn-bg: #FCF0D2; --err: #A3221A; --err-bg: #FBE7E4;
   --l-system: var(--muted); --l-tools: var(--accent); --l-history: var(--ok); --l-results: var(--warn);
-  --ok: #17663A; --ok-bg: #E2F2E7; --stub: #6B6F76; --faint: #6B6F76;
+  --ok: #17663A; --ok-bg: #E2F2E7; --stub: #666A71; --faint: #6B6F76; --ci: #8A9099;
   --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   font: 14px/1.45 var(--sans); color: var(--text); background: var(--bg);
 }
@@ -11,7 +11,7 @@
   :root {
     --bg: #0F1114; --surface: #161A1F; --sunk: #1D2229; --line: #2B3139; --text: #E5E8EC; --muted: #9EA6B0;
     --accent: #8AB0FF; --accent-bg: #17243D; --warn: #F0BC5A; --warn-bg: #2A2010; --err: #FF9A90; --err-bg: #2F1614;
-    --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099; --faint: #8A9099;
+    --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099; --faint: #8A9099; --ci: #636A74;
   }
 }
 body { margin: 0; }
@@ -94,10 +94,12 @@ label[title], .label[title], .label > span[title], th[title], summary[title] { t
 .ev.parse_error, .ev.approval { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding-right: 8px; }
 .ev.parse_error::before, .ev.approval::before, .ev.error::before, .ev.err::before { left: 8px; }
 .ev.error, .ev.err { background: var(--err-bg); color: var(--err); border-radius: 6px; padding-right: 8px; }
-.ev.approval.live { cursor: pointer; }
-/* Bench's live run row is a button that keeps the look of the trace line it was: full width, no button frame or hover. */
+/* Bench's live run row: a line of the trace in the accent, not a question (that is .ev.approval, in the warn colour). */
+.ev.live { background: var(--accent-bg); border-radius: 6px; padding-right: 8px; }
+.ev.live::before { content: 'live'; left: 8px; color: var(--accent); }
+/* It is a button that keeps the look of the trace line: full width, no button frame or hover. */
 button.ev.live { display: block; width: 100%; min-height: 0; border: 0; text-align: left; }
-button.ev.live:hover:not(:disabled) { background: var(--warn-bg); }
+button.ev.live:hover:not(:disabled) { background: var(--accent-bg); }
 .ev small { font-size: 12px; }
 .turn { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); }
 .turn summary { cursor: pointer; color: var(--muted); font: 12px var(--mono); padding: 4px 0; }
@@ -114,7 +116,7 @@ button.ev.live:hover:not(:disabled) { background: var(--warn-bg); }
 .runs .card.sub { margin-left: 18px; }
 .runs .card.on { border-color: var(--accent); background: var(--accent-bg); }
 .runs button.open { display: block; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 4px; white-space: normal; overflow-wrap: anywhere; min-height: 0; }
-.runs .open > :not(.split) { display: block; }
+.runs .open > :not(.split), .runs .open > .details > :not(.split) { display: block; }
 button.open:focus-visible, button.turnrow:focus-visible, button.dir:focus-visible, button.live:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .runs .split { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
 .runs .split > :last-child { margin-left: auto; color: var(--muted); white-space: nowrap; }
@@ -142,26 +144,53 @@ details.inspector pre { max-height: 300px; overflow: auto; background: var(--sun
 .hint { font-size: 12px; color: var(--muted); margin: 8px 0; }
 .bench-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
 .bench-head .muted { font: 12px var(--mono); }
+/* The line breaks between its · segments, never inside one: a date or an address stays whole. */
+.bench-head .meta > span { white-space: nowrap; }
+/* but the models: a long --models list wraps between its names, and the pane never scrolls sideways. */
+.bench-head .meta > span.models { white-space: normal; overflow-wrap: anywhere; }
 .bench-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .new-bench { padding: 4px 14px 12px; }
+.new-bench > h2.head { margin: 10px 0 0; }
+/* The page's name alone in its heading; the Examples link beside it. */
+.bench-title { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; } .bench-title > h2.head { margin: 0; }
+/* No bench open: what Bench answers, then the ways in. */
+.bench-intro { max-width: 60ch; }
 .table-wrap { margin: 14px 0 6px; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 table.bench { border-collapse: collapse; width: 100%; font: 13px var(--mono); }
-table.bench th { text-align: left; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+/* A header wraps between its words when the table would not fit otherwise ("med / turns"): at 1280 the default table fits its pane. */
+table.bench th { text-align: left; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: normal; vertical-align: bottom; }
 table.bench td { padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
 table.bench tr:last-child td { border-bottom: 0; }
 table.bench .n { text-align: right; }
 table.bench td:first-child, table.bench th:first-child { position: sticky; left: 0; background: var(--surface); }
 table.bench tr.on td, table.bench tr.on td:first-child { background: var(--accent-bg); }
-table.bench td .chip + .chip { margin-left: 4px; }
-/* The PASS rate as a point on 0..1, its 95% interval as the band around it. */
+table.bench tr.b td { outline: 1px dashed var(--accent); outline-offset: -1px }
+/* How runs ended wraps between its chips, never inside one, and a wrapped chip starts flush: with vs base the default table fits at 1280. */
+table.bench td.reasons { white-space: normal; } table.bench td.reasons .chip { margin-right: 4px; }
+/* The PASS rate as a point on 0..1, its 95% interval as the band around it, ticks at 0, 1/2 and 1; the interval's numbers under it. */
 .ci { position: relative; width: 140px; height: 14px; }
-.ci .axis { position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: var(--sunk); }
-.ci .range { position: absolute; top: 3px; height: 8px; border-radius: 4px; background: var(--muted); opacity: .35; }
+.ci .axis { position: absolute; left: 0; right: 0; top: 7px; height: 1px; background: var(--muted); }
+.ci .range { position: absolute; top: 3px; height: 8px; border-radius: 4px; background: var(--ci); }
+.ci .tick { position: absolute; left: 0; top: 4px; width: 1px; height: 6px; background: var(--muted); }
+.ci .tick.mid { left: 50%; } .ci .tick.end { left: auto; right: 0; }
 .ci .pt { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 5px; background: var(--text); }
+.ci-num { display: block; }
+/* The verdict against the base in two even lines (lower · / p 0.008), so the default table fits beside the runs at 1280.
+   5.4em = 9 characters of the mono: ch falls back to .5em with this font. */
+table.bench td.vs { white-space: normal; text-wrap: balance; min-width: 5.4em; }
 .chip { display: inline-block; padding: 1px 7px; border-radius: 4px; font: 500 12px var(--mono); white-space: nowrap; background: var(--sunk); color: var(--text); }
 .chip.ok { background: var(--ok-bg); color: var(--ok); } .chip.err { background: var(--err-bg); color: var(--err); } .chip.warn { background: var(--warn-bg); color: var(--warn); }
 .chip.solid.ok { background: var(--ok); color: var(--bg); } .chip.solid.err { background: var(--err); color: var(--bg); }
 .group { margin: 16px 0 4px; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+/* The bench list folds once a bench is open: its summary is a control, like a button. Not .picker: that is the folder dropdown's overlay. */
+.bench-picker > summary { padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font: 500 13px var(--sans); cursor: pointer; overflow-wrap: anywhere; }
+.bench-picker > summary:hover { background: var(--sunk); }
+.bench-picker[open] > summary { margin-bottom: 8px; }
+/* A harness's runs fold under its name: the h3 stays on the marker's line. */
+.runs > details > summary { margin: 16px 0 4px; color: var(--muted); cursor: pointer; }
+.runs > details > summary > .group { display: inline; margin: 0; }
+/* A harness name in the table goes to its runs: a link in the table's own type. */
+table.bench button.link { font: inherit; }
 .runs div.on { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
 /* A bench run card: where it ran, then its buttons in a strip of their own below a line. */
 .runs small.where { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
@@ -174,20 +203,25 @@ table.bench td .chip + .chip { margin-left: 4px; }
 /* Diff: A and B in two columns, the turn number in a gutter; the turns both runs took alike are muted, the split is amber. */
 .diff { --cols: 44px repeat(2, minmax(0, 1fr)); }
 .diff .mono { font: 12px var(--mono); }
-.diff .sides { display: grid; grid-template-columns: var(--cols) auto; column-gap: 16px; align-items: start; padding: 0 14px; }
+/* The sides stay in view while the path scrolls under them: -16px is the pane's top padding, so they stick flush. */
+.diff .sides { display: grid; grid-template-columns: var(--cols) auto; column-gap: 16px; align-items: start; padding: 8px 14px; position: sticky; top: -16px; z-index: 1; background: var(--bg); }
 .diff .who { display: flex; gap: 8px; align-items: center; font-size: 16px; }
 .diff .who b { font-weight: 600; }
-.diff .summary { margin: 12px 14px; }
+.diff .summary, .diff .cfg-fold > summary { margin: 12px 14px; } .diff .cfg-fold > summary { cursor: pointer; }
 .diff table.cfg { border-collapse: collapse; width: 100%; font: 12px var(--mono); }
 .diff table.cfg td { border-top: 1px solid var(--line); padding: 6px 12px; vertical-align: top; overflow-wrap: anywhere; }
 .diff table.cfg tr:first-child td { border-top: 0; }
 .diff table.cfg td:first-child { white-space: nowrap; width: 1% }
-.diff .onlyA { color: var(--err); } .diff .onlyB { color: var(--ok); }
+/* A and B are two sides, not wrong and right: A in the text colour, B in the accent, each cell tagged. */
+.diff .onlyA { color: var(--text) } .diff .onlyB { color: var(--accent) }
 .diff pre { white-space: pre-wrap; background: var(--sunk); padding: 8px 10px; border-radius: 6px; }
 .diff .turnrow { display: grid; grid-template-columns: var(--cols); column-gap: 16px; align-items: center; width: 100%; min-height: 0; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; font: inherit; color: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .diff .path > :first-child { border-top: 0; }
 .diff .turnrow:hover, .diff .turnrow.on { background: var(--sunk); }
 .diff .turnrow.same { color: var(--muted); }
+/* The turns one side took after the other ended, folded into one row. */
+.diff .turnrow.tail { color: var(--muted); font: 12px var(--mono); }
+.diff .turnrow.tail > span { grid-column: 2 / -1; }
 .diff .turnrow.same .chip:not(.err) { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
 .diff .turnrow.split { background: var(--warn-bg); }
 .diff .tn { font: 600 13px var(--mono); color: var(--muted); }
@@ -254,6 +288,9 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .preview pre { max-height: 320px; overflow: auto; margin: 6px 0; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; font: 12px var(--mono); }
 .run-head > :last-child { margin-left: auto; }
+/* What To Workbench loaded: the text in a column of its own, so × never stretches a line of it. */
+.from-bench { display: flex; align-items: flex-start; gap: 12px; margin-top: 0; }
+.from-bench > button { margin-left: auto; flex: none; }
 /* While a run can be aborted, Run, Abort and what the run waits for stay in view while the trace scrolls under them;
  * otherwise the run's header does. Edge to edge over the stage's 20px padding, on the stage's own background. The 8px
  * the row had as margin is padding now, so a stuck row is not cut at its buttons; the -8px below gives the next
@@ -266,3 +303,8 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .turn, details.inspector { scroll-margin-top: 120px }
 .compose-bar .task-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 12px var(--mono) }
 .turn-head { margin: 12px 0 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font: 12px var(--mono); }
+.table-tools { display: flex; justify-content: flex-end; margin-top: 14px; }
+.plain-notes { white-space: pre-wrap; font: 12px var(--mono); color: var(--muted); }
+dl.columns-mean { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 6px 0; font-size: 12px; }
+dl.columns-mean dt { font-family: var(--mono); }
+dl.columns-mean dd { margin: 0; color: var(--muted); white-space: pre-line; }

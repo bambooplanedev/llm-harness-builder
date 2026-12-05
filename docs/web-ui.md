@@ -10,7 +10,7 @@ Running the package with no command does the same. The page has two tabs:
   `<think>` and the answer appear as they are generated, with a rough `~N tok` counter. The trace
   keeps one `llm_response` per turn; the live text is not saved. An open run's header names its harness, its model and
   why it ended, with PASS or FAIL after Check or on an example; the bar under it shows the run's own context window,
-  **Load … into the form** puts its harness back in the form, and × or Esc closes a finished run. The reason `final` is neutral grey: green is for PASS only, and `final` says the model stopped, not that the work is right. The header says why a run ended (for example, aborted while waiting for the model at turn 3), and on a card in the Runs list the chip of `max_turns`, `repeat_loop`, `parse_failed` or `proxy_stopped` explains itself on hover; for an abort or an error, read the trace. While a run is open, Workdir and Task fold into one bar with **Edit next run**; **Hide form** folds the form column to a narrow strip, so the trace gets the room. The Run row stays in view while a run can be aborted. **Save as** asks before it overwrites a harness of the same name, ignoring case. `⇄` on another
+  **Load … into the form** puts its harness back in the form, and × or Esc closes a finished run. `⇄` on another
   run's card in the Runs list sets each request of the open run against the same-numbered request of that run. A step
   that needs your yes (bash under "ask before running bash", an MCP server, a prompt hook, `loop.untilBash`) waits in
   the trace with **Allow** and **Deny**. ⌘↵ or Ctrl+↵ in Task runs, as Run does. Names on the form carry hover hints, in English or
@@ -24,6 +24,16 @@ Running the package with no command does the same. The page has two tabs:
   `~ tool bash` with no detail; the whole request below the diff has it. The preview reads no key,
   so a key's value typed into a prompt shows as typed. A run sends it the same way: the
   `[redacted]` in a trace is about the trace.
+  - **Reading a run.** The reason `final` is neutral grey: green is for PASS only, and `final` says
+    the model stopped, not that the work is right. The header says why a run ended (for example,
+    aborted while waiting for the model at turn 3), and so does the heading of a run opened on the
+    Bench tab; on a card in the Runs list the chip of `max_turns`, `repeat_loop`, `parse_failed` or
+    `proxy_stopped` explains itself on hover. For an abort or an error, read the trace. While a run
+    is open, Workdir and Task fold into one bar with **Edit next run**, and closing the run brings
+    them back. **Hide form** folds the form column to a narrow strip, so the trace gets the room;
+    the button then reads **Show form**. The Run row stays in view while no run is open or a run can
+    be aborted; otherwise the run's header does. **Save as** asks before it overwrites a harness of
+    the same name, ignoring case.
 - **Bench** shows a `bench` run, whether it is still going in another terminal or finished long ago:
   its table, the live trace of the run in flight, and **Run bench again**, which repeats it into a
   new JSON. Before it starts, the page shows what the recorded harnesses run without asking (MCP
@@ -32,6 +42,28 @@ Running the package with no command does the same. The page has two tabs:
   per-turn path of both with the first divergence marked, and the time and tokens each turn cost.
 
 ![The Bench tab on the example bench shipped with the package: two harnesses on one task, and a passing run compared with a failing one](screenshot.png)
+
+A bench says whether it is alive: running (the server's own bench, or a file written within the
+timeout plus a minute), stopped, or no run in progress. **Stop bench** asks first, and the live row
+is a status line, not a question. Errors show at the top of the right pane. With no bench open,
+the page offers the example bench and your newest one. The bench list closes once you pick a
+bench, and each card in it shows the bench's task and each harness's result. Bench keeps your
+place across tabs and stops polling while another tab of the page is shown; a hidden browser page
+still polls every 30 s.
+
+The open run has a heading with its verdict, why it ended, **To Workbench** and ×. **To Workbench**
+loads that run's harness and backend as a copy and keeps your workdir; a notice names what was
+loaded and what replaced your backend (kind, host, model, and the key's env name when it is a valid
+name: a pasted key is never shown). The table has a **vs base** column: base is the first harness on
+the same model, and a row reads base, not told apart, or higher/lower with a p-value. The rate cell
+prints its interval under the band. **More columns** adds the plain table's columns and drops those
+that are all `-`; **What the columns mean** lists every visible header with its hint and the Wilson
+note.
+
+`⇄`, named "Compare with the open run", opens the Diff and scrolls it into view. The Diff leads with
+the turn-by-turn path, folds the config past 3 knobs, calls the sides A and B and keeps them in view
+while you scroll, and folds the rest into one row once one side has ended. Esc closes the Diff
+first, then the open run; a second click on the open card unpins it.
 
 Above every trace a strip shows one column per request, its height the prompt tokens and its
 colours the layers; a click opens that turn. Each request in the trace carries the same split as a

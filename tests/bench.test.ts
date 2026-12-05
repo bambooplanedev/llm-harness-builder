@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest'
-import { median, formatTable, mmss, wilson, benchTotal, runTitle, defaultSize, unaskedLines, backendLines, benchConsent, autoApproves, type BenchHarness, type BenchRun } from '../src/core/bench'
+import { median, formatTable, extraCols, pCells, pPass, mmss, wilson, benchTotal, runTitle, taskLabel, defaultSize, unaskedLines, backendLines, benchConsent, autoApproves, type BenchHarness, type BenchRun } from '../src/core/bench'
 import type { HarnessConfig } from '../src/core/config'
 import { NEW_HARNESS } from '../web/src/advanced'
 
@@ -112,6 +112,20 @@ test('benchTotal counts the tasks of a tasks bench; runTitle names the task', ()
   expect(benchTotal({ ...r, taskCount: undefined })).toBe(6)
   expect(runTitle({ round: 2, task: 'limit' } as any)).toBe('#2 limit')
   expect(runTitle({ round: 2 } as any)).toBe('#2')
+})
+
+test('taskLabel: the task name; else the first line of the task, cut at 40 code points; a task that is not a string reads bench', () => {
+  expect(taskLabel({ taskName: 'slug', task: 'Write slugify' })).toBe('slug')
+  expect(taskLabel({ task: 'Fix the bug\nin src/a.js' })).toBe('Fix the bug')
+  expect(taskLabel({ task: '\n  Fix it \r\nthen test' })).toBe('Fix it')
+  expect(taskLabel({ task: 'x'.repeat(40) })).toBe('x'.repeat(40))
+  // 38 x, an emoji (two UTF-16 units), then more: cut by code points the emoji stays whole
+  const cut = taskLabel({ task: 'x'.repeat(38) + '\u{1F600}' + 'yyy' })
+  expect(cut).toBe('x'.repeat(38) + '\u{1F600}…')
+  expect([...cut]).toHaveLength(40)
+  for (const task of [42, undefined, null, { a: 1 }, '', ' \n ']) expect(taskLabel({ task } as any), String(task)).toBe('bench')
+  // a taskName that is not a string is no name
+  expect(taskLabel({ taskName: 7, task: 'Do it' } as any)).toBe('Do it')
 })
 
 test('formatTable: a tests column only when a run carries tests, with its footer and no interval', () => {
@@ -235,6 +249,11 @@ test('formatTable --wide: a harness alone on its model has no p, and a bare old 
   const old = { ...gold('old', three({})), config: {} as BenchHarness['config'] }
   expect(() => formatTable([old, { ...old, name: 'old2' }], { wide: true })).not.toThrow()
 })
+test('pPass equals pCells\' PASS column', () => {
+  const hs = [gold('a', three({ verdict: 'FAIL' })), gold('b', three({ verdict: 'PASS' })), gold('c', [{ verdict: 'PASS' }, {}, {}])]
+  expect(pPass(hs)).toEqual(pCells(hs).map(c => c[0]))
+  expect(pPass(hs)[1]).toBe('0.100 (20)')
+})
 test('formatTable --wide: the caption says what p is and that chance hits happen; plain stays without it', () => {
   const hs = [gold('a', three({})), gold('b', three({}))]
   expect(formatTable(hs, { wide: true })).toMatch(/p = two-sided permutation test/)
@@ -291,4 +310,16 @@ test('benchConsent: harness blocks first, then the job with its product, the app
   expect(benchConsent({ task: 'slug', n: 1, timeoutS: 60 }, hs, true)).toContain('"b":\n  model ')
   // polyglot runs every task of its size for each n.
   expect(benchConsent({ task: 'polyglot', size: 5, n: 3 }, hs, false)).toContain('task "polyglot", size 5, 2 harnesses × 15 runs = 30 runs')
+})
+
+test("extraCols holds formatTable's conditional columns: none for a plain bench, all six in their order otherwise", () => {
+  const h = (name: string, runs: Partial<BenchRun>[], tests?: { passed: number; total: number }): BenchHarness =>
+    ({ name, config: {} as BenchHarness['config'], pass: 0, reasons: {}, median: { turns: 0, toolCalls: 0, ms: 0 }, runs: runs as BenchRun[], ...tests ? { tests } : {} })
+  expect(extraCols([h('a', [{}])])).toEqual({ head: [], rows: [[]] })
+  const hs = [h('a', [{ toolChars: 7, toolErrors: 2, costUsd: 0.5, guardBlocks: 1, editMiss: 2 }], { passed: 3, total: 10 }), h('b', [{}])]
+  const x = extraCols(hs)
+  expect(x.head).toEqual(['toolChars', 'med errs', 'med $', 'guard', 'editMiss', 'tests'])
+  expect(x.rows).toEqual([['7', '2', '0.5', '1', '2', '3/10'], ['-', '0', '-', '-', '0', '-']])
+  // formatTable prints them right after med s, in the same order
+  expect(formatTable(hs).split('\n')[0]).toMatch(/med s\s+toolChars\s+med errs\s+med \$\s+guard\s+editMiss\s+tests$/)
 })

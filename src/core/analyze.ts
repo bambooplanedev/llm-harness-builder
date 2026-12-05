@@ -171,9 +171,6 @@ export function analysisCells(a: TraceAnalysis): AnalysisCells {
   }
 }
 
-/** One line for a Bench-tab run row. */
-export const cellsLine = (c: AnalysisCells): string => `stub ${c.stub} · edit ${c.edit} · loop ${c.loop} · reread ${c.reread}`
-
 /** One line above a trace. */
 export function summaryLine(a: TraceAnalysis): string {
   const c = analysisCells(a)
