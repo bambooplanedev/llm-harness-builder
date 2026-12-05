@@ -123,7 +123,7 @@ const deleteNote = (id: string) => { if (confirm(t('evolve.deleteConfirm'))) voi
 <template>
   <!-- Leaving the tab unmounts this page: the job lives in serve, not here. -->
   <div class="evolve page">
-    <h2 class="head">Evolve <span class="chip">{{ state }}</span></h2>
+    <div class="head-row"><h2 class="head">Evolve</h2><span class="chip">{{ state }}</span></div>
     <p class="lede muted">{{ t('evolve.lede') }}</p>
     <div class="row"><label for="evolve-harness">Harness</label><select id="evolve-harness" :value="running?.harness ?? harness" :disabled="!!running" @change="harness = ($event.target as HTMLSelectElement).value"><option v-for="n in harnessNames" :key="n" :value="n">{{ n }}</option><option v-if="running && !harnessNames.includes(running.harness)" :value="running.harness">{{ running.harness }}</option></select></div>
     <div class="hint">{{ t('evolve.saved') }}</div>

@@ -2525,3 +2525,51 @@ test('pick a model is said once, in the Run row', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/preview': fakePreview })
   expect(textOf(app.root).split(en['app.pickModel']).length - 1).toBe(1)
 })
+
+test('the active tab is aria-current page; landmarks exist', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
+  const tabs = all(app.root).find(n => n.tag === 'nav')!
+  expect(tabs.props['aria-label']).toBe('Tabs')
+  const cur = () => all(tabs).filter(n => n.props['aria-current'] === 'page').map(textOf)
+  expect(cur()).toEqual(['Workbench'])
+  tabButton(app.root).props.onClick(); await settle()
+  expect(cur().map(s => s.replace(/running$/, ''))).toEqual(['Evolve'])
+  workbench(app.root).props.onClick(); await settle()
+  const lm = (tag: string, label?: string) => all(app.root).filter(n => n.tag === tag && (!label || n.props['aria-label'] === label))
+  expect(lm('section', 'Harness')).toHaveLength(1)
+  expect(lm('main')).toHaveLength(1)
+  expect(lm('aside', 'Runs')[0].props.id).toBe('runs')
+})
+
+test('every skip link\'s target id is in the tree, with a run open and with none', async () => {
+  const es = streamsOf()
+  try {
+    const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
+    const skips = () => all(app.root).filter(n => n.tag === 'a' && hasClass(n, 'skip'))
+    const resolves = () => skips().every(a => all(app.root).some(n => n.props.id === String(a.props.href).slice(1)))
+    expect(skips().map(textOf)).toEqual(['Skip to task', 'Skip to runs'])
+    expect(skips().map(a => a.props.href)).toEqual(['#task', '#runs']); expect(resolves()).toBe(true)
+    await openFirst(app)
+    es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle()
+    expect(skips().map(a => a.props.href)).toEqual(['#edit-next', '#runs']); expect(resolves()).toBe(true)
+    all(app.root).find(n => n.props.class === 'fold')?.props.onClick?.(); await settle()
+    expect(resolves()).toBe(true)
+  } finally { es.restore() }
+})
+
+test('focus on a field shows its hint in the sticky foot; focusout clears it', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
+  const cfg = all(app.root).find(n => hasClass(n, 'cfg'))!
+  const foot = () => all(cfg).find(n => hasClass(n, 'field-hint'))!
+  expect(textOf(foot())).toBe('')
+  cfg.props.onFocusin({ target: { title: 'the hint' } }); await settle()
+  expect(textOf(foot())).toBe('the hint')
+  cfg.props.onFocusout(); await settle()
+  expect(textOf(foot())).toBe('')
+})
+
+test('the Evolve h2 holds the tab name only', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [] })
+  await openWindow(app)
+  expect(all(app.root).filter(n => n.tag === 'h2' && hasClass(n, 'head')).map(textOf)).toEqual(['Evolve'])
+})

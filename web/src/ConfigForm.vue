@@ -17,6 +17,8 @@ defineExpose({ focusModel: () => (props.models.length ? modelPick : modelBox).va
 /** The select is a menu, not a state: its value snaps back to '' (the first option names what is loaded), so the same pick fires again. */
 const loadPicked = (el: HTMLSelectElement) => { const name = el.value; el.value = ''; emit('load', name) }
 
+/** The focused control's own title, kept in view under the fold of a long form. */
+const hint = ref('')
 const saveName = ref(config.value.name)
 watch(() => config.value.name, n => (saveName.value = n))
 /** Text a knob cannot take: the value stays, the box goes back to it, and the form says so (a silent drop looks like it worked).
@@ -163,7 +165,7 @@ onUnmounted(() => globalThis.removeEventListener?.('keydown', onKey))
 </script>
 
 <template>
-  <div class="cfg">
+  <div class="cfg" @focusin="hint = ($event.target as HTMLElement).title ?? ''" @focusout="hint = ''">
     <label class="section" for="f-harness-load" :title="t('h.harness')">Harness</label>
     <div class="row">
       <select id="f-harness-load" :title="t('h.harness')" @change="loadPicked($event.target as HTMLSelectElement)">
@@ -263,5 +265,6 @@ onUnmounted(() => globalThis.removeEventListener?.('keydown', onKey))
       <div v-if="invalid && invalidAdv" class="warn" role="alert">{{ invalid }}</div>
     </div>
     </details>
+    <div class="field-hint">{{ hint }}</div>
   </div>
 </template>

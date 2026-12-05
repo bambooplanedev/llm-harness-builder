@@ -1162,7 +1162,7 @@ test('a run card is named short and described by its details', async () => {
   expect(details[0].tag).toBe('span')
   for (const s of ['2 turns · 1 tool call', 'tr12']) expect(textOf(details[0]), s).toContain(s)
   // one id per card
-  const ids = all(m.root).filter(n => n.props['aria-describedby']).map(n => n.props['aria-describedby'])
+  const ids = all(m.root).filter(n => n.tag !== 'th' && n.props['aria-describedby']).map(n => n.props['aria-describedby'])
   expect(ids).toHaveLength(4)
   expect(new Set(ids).size).toBe(4)
   // the analysis line, spelled out, is part of the details; a card with nothing to say has none
@@ -1643,4 +1643,17 @@ test('a deactivated Bench writes nothing when film goes off; coming back catches
   show.value = true; await settle(); m.replaced.length = 0
   film.value = false; await settle()
   expect(m.replaced).toEqual(['?bench=b1.json'])
+})
+
+test('every bench th is described by a dd that exists; Skip to results lands on the table wrap, folded or not', async () => {
+  const m = await mounted(duo())
+  const ids = all(m.root).filter(n => n.tag === 'dd').map(n => n.props.id)
+  expect(ids.length).toBeGreaterThan(0)
+  for (const th of heads(m)) expect(ids, textOf(th)).toContain(th.props['aria-describedby'])
+  const skip = m.find(n => n.tag === 'a' && n.props.class === 'skip')!
+  expect(textOf(skip)).toBe('Skip to results'); expect(skip.props.href).toBe('#results')
+  expect(m.find(n => n.props.id === 'results')!.props.class).toContain('table-wrap')
+  m.find(n => n.props.class === 'fold')!.props.onClick(); await settle()
+  expect(m.find(n => n.props.id === 'results')).toBeDefined()
+  expect(m.find(n => n.tag === 'aside')!.props['aria-label']).toBe('Benches and runs'); expect(m.find(n => n.tag === 'main')).toBeDefined()
 })

@@ -278,6 +278,7 @@ const legend = computed(() => {
   for (const c of heads.value) by.set(c.hint, [...by.get(c.hint) ?? [], c.head])
   return [...by].map(([hint, hs]) => ({ head: hs.join(', '), hint }))
 })
+const legendIx = computed(() => new Map(legend.value.map((l, i) => [l.hint, i])))
 const tracedRuns = computed(() => runs.value.filter(r => r.trace).length)
 const medCost = (h: BenchHarness) => { const c = h.runs.flatMap(r => r.costUsd ?? []); return c.length ? `$${Number(median(c).toPrecision(3))}` : '-' }
 
@@ -388,7 +389,8 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
 
 <template>
   <div class="layout bench" :class="{ folded: listFolded }" @keydown.esc="esc">
-    <div class="col left">
+    <a v-if="runs.length" class="skip" href="#results">Skip to results</a>
+    <aside class="col left" aria-label="Benches and runs">
       <button class="fold" :aria-expanded="!listFolded" @click="listFolded = !listFolded">{{ listFolded ? 'Show runs' : 'Hide runs' }}</button>
       <div class="bench-title"><h2 class="head">Bench</h2> <button class="link" @click="emit('example', !example)">{{ example ? 'your benches' : 'Examples' }}</button></div>
       <div v-if="example" class="hint">{{ t('bench.exampleNote') }}</div>
@@ -444,8 +446,8 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           </details></template>
         </div>
       </template>
-    </div>
-    <div class="col" ref="pane">
+    </aside>
+    <main class="col" ref="pane">
       <div v-if="error" class="err" role="alert">{{ shown(error, names) }}</div>
       <div v-if="killedCmd" class="row"><code>{{ killedCmd }}</code> <button @click="copy">Copy</button></div>
       <div v-if="pending" class="table-wrap new-bench">
@@ -499,9 +501,9 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </div>
         <div v-if="state === 'idle' || state === 'stopped'" class="warn block">{{ tn('bench.endedAt', total, { done: runs.length }) }}</div>
         <div v-if="!example" class="hint" aria-live="polite">{{ nSaysLine(Number(againN)) }}</div>
-        <div v-if="runs.length" class="table-wrap">
+        <div v-if="runs.length" id="results" class="table-wrap">
           <table class="bench">
-            <thead><tr><th v-for="c in heads" :key="c.head" :class="c.cls || undefined" :title="c.hint">{{ c.head }}</th></tr></thead>
+            <thead><tr><th v-for="c in heads" :key="c.head" :class="c.cls || undefined" :title="c.hint" :aria-describedby="`colmean-${legendIx.get(c.hint)}`">{{ c.head }}</th></tr></thead>
             <tbody>
               <tr v-for="(h, hi) in result.harnesses" :key="labels[hi]" :class="{ on: labels[hi] === openHarness, b: labels[hi] === diff?.name }">
                 <td><button v-if="h.runs.length" class="link" @click="toGroup(labels[hi])">{{ shown(labels[hi], names) }}</button><template v-else>{{ shown(labels[hi], names) }}</template></td>
@@ -528,7 +530,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </div>
         <div v-if="runs.length" class="table-tools"><button :aria-pressed="more" @click="more = !more">More columns</button>
           <details class="inspector"><summary class="hint">What the columns mean</summary>
-            <dl class="columns-mean"><template v-for="c in legend" :key="c.head"><dt>{{ c.head }}</dt><dd>{{ c.hint }}</dd></template></dl>
+            <dl class="columns-mean"><template v-for="(c, i) in legend" :key="c.head"><dt>{{ c.head }}</dt><dd :id="`colmean-${i}`">{{ c.hint }}</dd></template></dl>
             <p class="hint">{{ t('bench.wilsonNote') }}</p>
           </details>
           <details class="inspector"><summary class="hint">CLI output (copy as text)</summary><pre>{{ shown(plainTable.grid, names) }}</pre><div class="plain-notes">{{ plainTable.notes }}</div></details>
@@ -548,6 +550,6 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
       <h3 v-else-if="result && events.length && !sideA" class="group">{{ active ? `${active.harness} #${active.round} · ${t(live ? 'bench.liveTrace' : 'bench.staleTrace')}` : t('bench.trace') }}</h3>
       <Diff v-if="sideA && sideB" ref="diffRef" :a="sideA" :b="sideB" @close="leaveDiff" />
       <Trace v-else-if="result && events.length" :events="events" :task="result.task" :approvable="false" :names="names" />
-    </div>
+    </main>
   </div>
 </template>

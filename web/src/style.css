@@ -38,6 +38,13 @@ dialog label { display: flex; gap: 6px; font: 400 14px var(--sans); color: var(-
 dialog { padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
 dialog::backdrop { background: rgb(0 0 0 / .4); }
 .col { overflow: auto; padding: 16px 20px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; top: 4px; left: 4px; z-index: 20; padding: 6px 10px; border-radius: 6px; background: var(--surface); color: var(--text); border: 1px solid var(--line); transform: translateY(-200%); }
+.skip:nth-of-type(2) { left: 140px; }
+.skip:focus { transform: none; }
+.field-hint { position: sticky; bottom: -16px; margin: 12px -20px -16px; padding: 8px 20px; min-height: 2.6em; background: var(--surface); border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.field-hint:empty { visibility: hidden; }
+.head-row { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; } .head-row > h2.head { margin: 0; }
 .col.left { border-right: 1px solid var(--line); background: var(--surface); }
 .col.rail { border-left: 1px solid var(--line); }
 /* .label: a heading with buttons in it. A <label> hands any click on it to its first button, so a click on the name would apply a preset. */

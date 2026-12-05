@@ -396,24 +396,26 @@ watch(() => config.value.backend.model, () => {
 
 <template>
   <div class="app">
-    <div class="tabs">
+    <nav class="tabs" aria-label="Tabs">
       <h1 class="brand">llm-harness-builder</h1>
-      <button :class="{ on: tab === 'workbench' }" @click="tab = 'workbench'">Workbench</button>
-      <button :class="{ on: tab === 'bench' }" @click="tab = 'bench'">Bench</button>
-      <button :class="{ on: tab === 'evolve' }" @click="tab = 'evolve'">Evolve<span v-if="evolve.running" class="chip">running</span></button>
-      <button :class="{ on: tab === 'proxy' }" @click="tab = 'proxy'">Proxy</button>
+      <button :class="{ on: tab === 'workbench' }" :aria-current="tab === 'workbench' ? 'page' : undefined" @click="tab = 'workbench'">Workbench</button>
+      <button :class="{ on: tab === 'bench' }" :aria-current="tab === 'bench' ? 'page' : undefined" @click="tab = 'bench'">Bench</button>
+      <button :class="{ on: tab === 'evolve' }" :aria-current="tab === 'evolve' ? 'page' : undefined" @click="tab = 'evolve'">Evolve<span v-if="evolve.running" class="chip">running</span></button>
+      <button :class="{ on: tab === 'proxy' }" :aria-current="tab === 'proxy' ? 'page' : undefined" @click="tab = 'proxy'">Proxy</button>
       <button class="settings" @click="settings?.showModal()">⚙ {{ t('settings.title') }}</button>
-    </div>
+    </nav>
     <!-- kept, not rebuilt: a trip to another tab leaves the open bench, run and Diff as they were. Two: yours and the example. -->
     <KeepAlive :max="2"><Bench v-if="tab === 'bench'" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" @to-model="toModel" /></KeepAlive>
     <Evolve v-if="tab === 'evolve'" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @workbench="openAdvanced" @use="useVersion" />
     <Proxy v-if="tab === 'proxy'" @open="r => { tab = 'workbench'; open(r.id, r.task, r.active) }" />
     <div class="layout wb" :class="{ folded: formFolded }" v-if="tab === 'workbench'">
-      <div class="col left">
+      <a v-if="composerOn || (runId && !groupsOpen)" class="skip" :href="composerOn ? '#task' : '#edit-next'">Skip to task</a><a class="skip" href="#runs">Skip to runs</a>
+      <section class="col left" aria-label="Harness">
         <button class="fold" :aria-expanded="!formFolded" @click="formFolded = !formFolded">{{ formFolded ? 'Show form' : 'Hide form' }}</button>
         <ConfigForm ref="formRef" v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" :loaded="loaded" :dirty="dirty()" :saved="saved" :saving="saving" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
-      </div>
-      <div class="col stage" ref="stage">
+      </section>
+      <main class="col stage" ref="stage">
+        <h2 class="head sr-only">Workbench</h2>
         <div v-if="restored" class="hint" role="status">{{ t('app.restored') }}<template v-if="strippedDraft">. {{ t('app.restoredStripped') }}</template> <button @click="discardDraft">Discard</button></div>
         <div v-if="fromBench" class="hint from-bench" role="status">{{ fromBenchText }} <button aria-label="Dismiss" @click="fromBench = undefined">×</button></div>
         <template v-if="composerOn">
@@ -437,7 +439,7 @@ watch(() => config.value.backend.model, () => {
         <label for="task" :title="t('h.task')">Task</label>
         <textarea id="task" ref="taskRef" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
         </template>
-        <div v-else-if="runId && !groupsOpen" class="row compose-bar" @keydown.esc="escClose"><button ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ showableText(shown(task.trim().split('\n')[0], names)) }}</span></div>
+        <div v-else-if="runId && !groupsOpen" class="row compose-bar" @keydown.esc="escClose"><button id="edit-next" ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ showableText(shown(task.trim().split('\n')[0], names)) }}</span></div>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }} <button v-if="refusalFix" @click="refusalFix.go()">{{ refusalFix.text }}</button></div>
         <div class="row run-row" :class="{ stuck: !runId || canAbort() }">
           <button class="primary" :title="composerOn ? t('app.runKeys') : undefined" @click="start" :disabled="!canRun()">{{ runId ? 'Run next' : 'Run' }}</button>
@@ -486,8 +488,8 @@ watch(() => config.value.backend.model, () => {
           </ol>
         </div>
         </template>
-      </div>
-      <div class="col rail">
+      </main>
+      <aside id="runs" class="col rail" aria-label="Runs">
         <h2 class="head">Runs <button class="link" @click="openExamples">Example bench →</button></h2>
         <input type="search" v-model="runFilter" aria-label="Filter runs" placeholder="harness, task, reason, id">
         <div v-if="groupA.length || groupB.length" class="abbar"><span>A: {{ groupA.length }} · B: {{ groupB.length }}</span><button v-if="!groupsOpen && groupA.length && groupB.length" :title="t('runs.compareGroups')" @click="showGroups(true)">Compare groups</button></div>
@@ -505,7 +507,7 @@ watch(() => config.value.backend.model, () => {
             </div>
           </div>
         </div>
-      </div>
+      </aside>
     </div>
     <dialog ref="settings" aria-labelledby="settings-title">
       <form method="dialog">
