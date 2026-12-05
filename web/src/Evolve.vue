@@ -5,6 +5,7 @@ import { t, lang, type Key } from './i18n'
 import { configDiff, lineDiff, text } from '../../src/core/diff'
 import { FIELD_LABEL, flagLines, outcomeOf } from '../../src/core/evolve-labels'
 import { nearBottom } from './runInfo'
+import { shown } from './film'
 
 const props = defineProps<{ harnessNames: string[]; current: string; workdir: string; notesOn: boolean; status: EvolveStatus }>()
 /** `poll`: ask App for the status now (shown, started, stopped); App keeps polling while a job runs, tab open or not.
@@ -128,7 +129,7 @@ const deleteNote = (id: string) => { if (confirm(t('evolve.deleteConfirm'))) voi
     <div class="hint">{{ t('evolve.saved') }}</div>
     <div class="row film-hide"><label for="evolve-repo">Repo</label><input id="evolve-repo" type="text" v-model="repo" placeholder="/path/to/repo" :disabled="!!running" @change="loadNotes()"></div>
     <div class="hint">{{ t('evolve.repo') }}</div>
-    <div v-if="checkError" class="err" role="alert">{{ checkError }}<template v-if="checkError.includes('lhb-tasks.json')"><br>{{ t('evolve.tasksHow') }}</template></div>
+    <div v-if="checkError" class="err" role="alert">{{ shown(checkError, { models: [], urls: [] }) }}<template v-if="checkError.includes('lhb-tasks.json')"><br>{{ t('evolve.tasksHow') }}</template></div>
     <div class="row"><label for="evolve-mode">Mode</label><select id="evolve-mode" :value="mode" :disabled="!!running" @change="mode = ($event.target as HTMLSelectElement).value"><option value="" disabled>choose a mode</option><option v-for="m in MODES" :key="m" :value="m">{{ m }} · {{ t(`evolve.modeShort.${m}` as Key) }}</option></select><span class="muted">{{ mode ? t(`evolve.mode.${mode}` as Key) : '' }}</span></div>
     <div v-if="needsUsd" class="row"><label for="evolve-usd">Max $</label><input id="evolve-usd" type="number" min="0" step="any" v-model="maxUsd" :disabled="!!running" required><span class="muted">{{ t('evolve.usd') }}</span></div>
     <section v-if="plan && !running">
@@ -197,7 +198,7 @@ const deleteNote = (id: string) => { if (confirm(t('evolve.deleteConfirm'))) voi
 
     <h3 class="head">Notes</h3>
     <p class="muted">{{ t(notesOn ? 'evolve.notesOn' : 'evolve.notesOff', { harness: current }) }} <button v-if="!notesOn" class="link" @click="emit('workbench')">Open Workbench</button></p>
-    <div v-if="notesError" class="err" role="alert">{{ notesError }}</div>
+    <div v-if="notesError" class="err" role="alert">{{ shown(notesError, { models: [], urls: [] }) }}</div>
     <div v-else-if="!notes.length" class="muted">{{ t('evolve.noNotes') }}</div>
     <ul class="notes">
       <li v-for="n in notes" :key="n.id">

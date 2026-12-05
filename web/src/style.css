@@ -128,7 +128,7 @@ button.open:focus-visible, button.turnrow:focus-visible, button.dir:focus-visibl
 .runs .split.one { flex-wrap: nowrap; }
 .runs .split.one > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .runs span.line:not(.split) { display: block; }
-.runs .open > span.line.meta { display: flex; }
+.runs .open > span.line.meta, .runs .open > span.line.segs { display: flex; }
 .runs .open > span.line.chips { text-align: right; }
 /* The whole task, two lines at most; its title holds the rest. */
 .runs .open > span.line.task { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -155,8 +155,8 @@ details.inspector pre { max-height: 300px; overflow: auto; background: var(--sun
 .bench-head .muted { font: 12px var(--mono); }
 .bench-head .muted.task { font: 14px var(--sans); }
 /* The line breaks between its · segments, never inside one: a date or an address stays whole. */
-.rail .meta > span, .bench-head .meta > span { white-space: nowrap; }
-.rail .meta, .bench-head .meta { display: flex; flex-wrap: wrap; column-gap: 10px; }
+.rail .segs > *, .rail .meta > span, .bench-head .meta > span { white-space: nowrap; }
+.rail .meta, .bench-head .meta, .rail .segs { display: flex; flex-wrap: wrap; column-gap: 10px; }
 /* but the models: a long --models list wraps between its names, and the pane never scrolls sideways. */
 .bench-head .meta > span.models { white-space: normal; overflow-wrap: anywhere; }
 .bench-head .again { display: flex; align-items: center; gap: 8px; }

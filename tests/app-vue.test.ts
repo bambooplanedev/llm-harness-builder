@@ -312,6 +312,17 @@ const pickMode = async (root: N, m: string) => { const sel = all(root).find(n =>
 const planOf = (over: object = {}) => ({ mode: 'hours', sets: { train: 5, gate: 4, test: 3 }, declarable: true, needed: 6, runs: 9, priced: false, ...over })
 const base = { '/api/runs': [], '/api/models': [], '/api/notes': { notes: [] }, '/api/evolve/check': planOf() }
 
+test('evolve in film mode: the check error masks a machine path', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/evolve/check': () => new Response(JSON.stringify({ error: 'workdir does not exist: /private/tmp/x' }), { status: 400 }) })
+  setFilm(true)
+  await openWindow(app)
+  const sel = all(app.root).find(n => n.tag === 'select' && n.props.id === 'evolve-harness')!
+  sel.props.onChange({ target: { value: 'tuned' } }); await settle()
+  await pickMode(app.root, 'hours')
+  const err = textOf(all(app.root).find(n => n.props.role === 'alert' && textOf(n).includes('workdir does not exist'))!)
+  expect(err).toContain('…/'); expect(err).not.toContain('/private/tmp')
+})
+
 test('evolve running on another harness than the form: the button names its round', async () => {
   const app = await mount({ ...base, '/api/harnesses': [{ name: 'bare' }, { name: 'tuned' }], '/api/harnesses/bare': harness({ name: 'bare' }),
     '/api/evolve': { running: { harness: 'tuned', round: [2, 3], err: '--- round 2/3\nproposing' }, last: { harness: 'old', code: 0, signal: null, err: '', out: 'STALE REPORT' } } })
@@ -830,6 +841,19 @@ test('runs rail: cards are buttons with a date, mark the open run, filter, and t
     all(cards()[0]).find(n => n.tag === 'button' && textOf(n) === 'A')!.props.onClick({ stopPropagation() {} }); await settle()
     expect(textOf(app.root)).toContain('A: 1 · B: 0')
   } finally { es.restore() }
+})
+
+test('a session card\'s first line is spans, with no " · " glyph between segments', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [
+    { id: 'm1', harness: 'oc', task: 't', workdir: '', started: 1, active: false, session: 'aaaa1111-0000', agent: 'main' },
+    { id: 's1', harness: 'oc', task: 't', workdir: '', started: 0, active: false, session: 'aaaa1111-0000', agent: 'a1', parent: 'main', agentType: 'Explore' }] })
+  const line = all(app.root).filter(n => hasClass(n, 'segs'))
+  expect(line.length).toBe(2)
+  for (const l of line) {
+    expect(l.children.filter(c => c.tag === 'span').length).toBeGreaterThanOrEqual(1)
+    expect(all(l).some(n => n.text.includes('·'))).toBe(false)
+  }
+  expect(textOf(line[0])).toContain('main'); expect(textOf(line[1])).toContain('↳ subagent Explore')
 })
 
 test('runs rail: in film mode the filter matches the masked task, not the hidden name', async () => {
