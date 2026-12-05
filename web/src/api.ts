@@ -63,7 +63,7 @@ export const api = {
   bench: (file?: string, example?: boolean) => j<{ files: BenchFile[]; own?: string; result?: BenchResult; active?: ActiveTrace; analysis?: Record<string, AnalysisCells> }>(
     `/api/bench?${new URLSearchParams({ ...file ? { file } : {}, ...example ? { example: '1' } : {} })}`),
   /** Like evolveStart: a 409 that carries a consent is an answer — nothing started, the user has to say yes to its text first. */
-  benchAgain: (file: string, accept?: string) => startOrAsk('/api/bench/again', { file, accept }),
+  benchAgain: (file: string, accept?: string, n?: number) => startOrAsk('/api/bench/again', { file, accept, n }),
   benchNew: (body: { harnesses: string[]; task: string; size?: number; n: number; backend: { kind: string; baseUrl: string; model: string; apiKeyEnv?: string }; accept?: string }) =>
     startOrAsk('/api/bench/new', body),
   benchStop: () => j<{ ok: true }>('/api/bench/stop', { method: 'POST' }),

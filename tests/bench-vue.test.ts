@@ -271,6 +271,15 @@ test('the default table has a vs base column', async () => {
   expect(names(await mounted(fives(5)))).not.toContain('vs base')
 })
 
+test('only the "not told apart" vs cell carries the hover', async () => {
+  const m = await mounted(fives(5, 4, 0))
+  const at = names(m).indexOf('vs base')
+  const title = (row: number) => all(all(table(m)).filter(n => n.tag === 'tr').slice(1)[row]).filter(n => n.tag === 'td')[at]
+  const spans = (row: number) => all(title(row)).filter(n => n.tag === 'span').map(n => n.props.title)
+  expect([spans(0), spans(2)]).toEqual([[undefined], [undefined]])
+  expect(spans(1)[0]).toContain('5 runs per harness')
+})
+
 test('the rate cell prints its interval', async () => {
   const m = await mounted(fives(5, 0))
   const at = names(m).indexOf('rate · 95% interval')
@@ -1326,4 +1335,57 @@ test('in film mode the URL gets no bench, and the picker masks a model in a file
   runCard(m, 'aabbccdd').props.onClick(); await settle()
   expect(m.location.search).toBe('?film=1&trace=aabbccdd')
   expect(m.replaced.join(' ')).not.toContain('bench=')
+})
+
+const n3 = { ...result, n: 3 }
+const againBox = (m: { root: N }) => all(m.root).find(n => n.tag === 'input' && n.props['aria-label'] === 'Runs per harness')!
+const typeAgain = async (m: { root: N }, v: string) => { const i = againBox(m); i.value = v; i.on.input.forEach(f => f({ target: i })); await settle() }
+const openAgain = async (res: unknown = n3, more: Opts = {}) => { const m = await mount({ '/api/bench/again': ask('h1') }, false, files, config.backend, { result: res, ...more }); await m.open(); return m }
+
+test('the box starts at the bench\'s n; Run bench again sends n only when it differs', async () => {
+  const m = await openAgain()
+  expect([againBox(m).props.min, againBox(m).props.max, Number(againBox(m).value)]).toEqual(['1', '50', 3])
+  await m.click('Run bench again')
+  expect(m.calls[0].body).toEqual({ file: 'b1.json' })
+  await typeAgain(m, '7')
+  await m.click('Run bench again')
+  expect(m.calls[1].body).toEqual({ file: 'b1.json', n: 7 })
+})
+
+test('changing n drops the question', async () => {
+  const m = await openAgain()
+  await m.click('Run bench again')
+  expect(m.consent()).toBeDefined()
+  await typeAgain(m, '4')
+  expect(m.consent()).toBeUndefined()
+})
+
+test('an n-100 bench runs again without n', async () => {
+  const m = await openAgain({ ...result, n: 100 })
+  await m.click('Run bench again')
+  expect(m.calls[0].body).toEqual({ file: 'b1.json' })
+})
+
+test('opening another bench resets the box', async () => {
+  const m = await openAgain()
+  await typeAgain(m, '9')
+  await m.open()
+  expect(Number(againBox(m).value)).toBe(3)
+})
+
+test('a poll that brings a new result object with the same n keeps an edited box and its pending question', async () => {
+  const live = { id: 'l1', harness: 'tuned', round: 1, started: Date.now(), events: [] }
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const m = await openAgain({ ...n3, complete: false }, { active: live })
+    await m.click('Run bench again')
+    await typeAgain(m, '8')
+    await m.click('Run bench again')
+    expect(m.consent()).toBeDefined()
+    const polled = m.gets.length
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(m.gets.length).toBeGreaterThan(polled)
+    expect(Number(againBox(m).value)).toBe(8)
+    expect(m.consent()).toBeDefined()
+  } finally { vi.useRealTimers() }
 })

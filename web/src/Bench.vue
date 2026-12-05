@@ -128,7 +128,9 @@ const peak = (h: BenchHarness) => Math.max(0, ...h.runs.map(r => r.peakTokens ??
 const starting = ref(false)
 /** The lines a refused New bench came back with, shown at its Start. */
 const newErrors = ref<string[]>([])
-const again = () => start(accept => api.benchAgain(file.value, accept))
+/** The box beside Run bench again: the bench's own n until changed. Sent only when it differs, so an older n over 50 still runs as recorded. */
+const againN = ref<number | ''>(5)
+const again = () => { const n = againN.value; return start(accept => api.benchAgain(file.value, accept, n === result.value?.n ? undefined : n as number)) }
 /** The server's question before a start: what the harness files run without asking. Shown as it came — the yes is given to this text. */
 type Call = (accept?: string) => Promise<{ file: string } | BenchConsent>
 const pending = ref<{ call: Call; text: string; hash: string; changed: boolean; done?: () => void }>()
@@ -136,6 +138,9 @@ const accepted = ref(false)
 /** The question goes when what it was asked about goes; an answer still on its way is then not shown. */
 let asks = 0
 const drop = () => { pending.value = undefined; newErrors.value = []; asks++ }
+// By file and by its n, never by the result object: a poll brings a new one every 2 s and must not wipe a box being typed in.
+watch(() => `${file.value}\n${result.value?.n}`, () => { if (result.value) againN.value = result.value.n })
+watch(againN, drop)
 /** Both Cancels take away the panel their button was in: focus goes back to New bench. */
 const newRef = shallowRef<HTMLElement | null>(null)
 const toNew = () => void nextTick(() => newRef.value?.focus())
@@ -450,8 +455,12 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           <div class="muted meta"><span class="models">{{ shown(modelsLine, names) }}</span> · <span>{{ kindLabel(backend?.kind) }} {{ shown(backend?.baseUrl ?? '', names) }}</span><template v-if="nCtx"> · <span>window {{ nCtx.toLocaleString(lang) }}</span></template> · <span>timeout {{ mmss(result.timeoutS * 1000) }}</span> · <span :title="new Date(result.date).toLocaleString(lang)">{{ new Date(result.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></div>
           <div class="muted">{{ runs.length }}/{{ tn('count.runs', total) }}<template v-if="state && state !== 'done'"> · {{ t(`bench.state.${state}`) }}</template> · {{ t('bench.took', { t: mmss(msDone) }) }}</div>
           </div>
-          <button v-if="!example" @click="again" :disabled="starting || state === 'running'" :title="state === 'running' ? t('h.againBusy') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
+          <span v-if="!example" class="again">
+            <input type="number" min="1" max="50" aria-label="Runs per harness" v-model.number="againN">
+            <button @click="again" :disabled="starting || state === 'running'" :title="state === 'running' ? t('h.againBusy') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
+          </span>
         </div>
+        <div v-if="!example" class="hint" aria-live="polite">{{ nSaysLine(Number(againN)) }}</div>
         <div v-if="runs.length" class="table-tools"><button :aria-pressed="more" @click="more = !more">More columns</button></div>
         <div v-if="runs.length" class="table-wrap">
           <table class="bench">
@@ -468,7 +477,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                     <small class="muted ci-num">{{ ci(h.pass, h.runs.length).map(x => x.toFixed(2)).join('–') }}</small></template>
                   <span v-else class="muted">-</span>
                 </td>
-                <td v-if="vs.some(Boolean)" class="vs"><template v-if="vs[hi]"><span :title="vsTitle(vs[hi]!) || undefined">{{ t(vs[hi]!.k, vs[hi]!.p) }}<template v-if="vs[hi]!.need !== undefined">{{ ' ' }}<small class="vs-need">{{ vs[hi]!.need === 'same' ? t('bench.vs.sameRate') : vs[hi]!.need === 'past' ? t('bench.vs.past') : tn('bench.vs.needs', vs[hi]!.need as number) }}</small></template></span></template><span v-else class="muted">-</span></td>
+                <td v-if="vs.some(Boolean)" class="vs"><template v-if="vs[hi]"><span :title="vs[hi]!.k === 'bench.vs.same' ? vsTitle(vs[hi]!) || undefined : undefined">{{ t(vs[hi]!.k, vs[hi]!.p) }}<template v-if="vs[hi]!.need !== undefined">{{ ' ' }}<small class="vs-need">{{ vs[hi]!.need === 'same' ? t('bench.vs.sameRate') : vs[hi]!.need === 'past' ? t('bench.vs.past') : tn('bench.vs.needs', vs[hi]!.need as number) }}</small></template></span></template><span v-else class="muted">-</span></td>
                 <td class="reasons"><span v-for="(v, k) in h.reasons" :key="k" :class="['chip', reasonTone(String(k))]">{{ k }} ×{{ v }}</span></td>
                 <td class="n">{{ h.median.turns }}</td>
                 <td class="n">{{ mmss(h.median.ms) }}</td>
