@@ -226,7 +226,8 @@ table.bench button.link { font: inherit; }
 .runs div.on { border-color: var(--accent); }
 /* A bench run card: where it ran, then its buttons in a strip of their own below a line. */
 .runs small.where { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
-.bench .runs .card { display: grid; grid-template-columns: 1fr 28px; column-gap: 6px; }
+/* only a run's card has the ⇄ column; the bench picker's cards do not */
+.bench .runs details > .card { display: grid; grid-template-columns: 1fr 28px; column-gap: 6px; }
 .bench .runs .actions { grid-column: 2; margin: 0; justify-content: center; align-items: flex-start; }
 /* Side B of an open comparison: the same accent, dashed. */
 .runs div.b { border: 1px dashed var(--accent); }

@@ -1163,7 +1163,8 @@ test('⇄ sits in the card\'s second grid column, beside the run button, never i
   const row = (text: string) => m.find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes(text))!
   row('aabbccdd').props.onClick(); await settle()
   const css = readFileSync('web/src/style.css', 'utf8')
-  expect(css).toMatch(/\.bench \.runs \.card \{[^}]*grid-template-columns: 1fr 28px/)
+  expect(css).toMatch(/\.bench \.runs details > \.card \{[^}]*grid-template-columns: 1fr 28px/)
+  expect(css).not.toMatch(/\.bench \.runs \.card \{/) // the picker's file cards keep one column
   expect(css).toMatch(/\.bench \.runs \.actions \{[^}]*grid-column: 2/)
   const card = row('eeff0011').parent!
   const kids = card.children.filter(n => n.tag !== '#comment')
