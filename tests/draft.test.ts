@@ -167,3 +167,15 @@ test('the default sessionStorage is looked up inside the try: a page that may no
     expect(() => clearDraft()).not.toThrow()
   } finally { delete (globalThis as { sessionStorage?: unknown }).sessionStorage }
 })
+
+test('readDraft writes back what it stripped: the stored string no longer holds the key, or the item is gone', () => {
+  const raw = JSON.stringify(draft({ config: leaky(), base: leaky() }))
+  const s = store(raw)
+  expect(readDraft(s)!.workdir).toBe('/tmp/w')
+  for (const secret of SECRETS) expect(s.m.get(DRAFT_KEY)).not.toContain(secret)
+  expect(readDraft(s)!.config.mcpServers).toEqual({ gh: { command: 'npx', args: ['-y', 'gh-mcp'] } }) // the rewrite reads back
+  const full = store(raw)
+  full.setItem = () => { throw new Error('QuotaExceededError') }
+  readDraft(full)
+  expect(full.m.has(DRAFT_KEY)).toBe(false)
+})

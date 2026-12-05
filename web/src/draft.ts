@@ -62,13 +62,15 @@ function parse(raw: string): Draft | null {
   return config && base ? { v: 1, config: clean(config), base: clean(base), loaded: d.loaded, loadedFile: d.loadedFile, workdir: d.workdir, task: d.task } : null
 }
 
-/** The tab's draft. One that is not of this page's shape is removed, so the next reload does not meet it again. */
+/** The tab's draft. One that is not of this page's shape is removed, so the next reload does not meet it again; one
+ *  that held something `clean` took out is written back cleaned at once, so the storage keeps no secret either. */
 export function readDraft(s?: Store): Draft | null {
   let raw: string | null
   try { raw = (s ?? globalThis.sessionStorage).getItem(DRAFT_KEY) } catch { return null }
   if (raw === null) return null
   const d = parse(raw)
   if (!d) clearDraft(s)
+  else if (JSON.stringify(d) !== raw) writeDraft(d, s) // a write that fails removes the item
   return d
 }
 
