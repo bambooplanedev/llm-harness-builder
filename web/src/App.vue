@@ -25,6 +25,10 @@ import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, ki
 const draft = readDraft()
 /** The query at load: the tab is taken as it is; the run only once the server lists it (onMounted). */
 const fromUrl = readUrlState(globalThis.location?.search ?? '')
+{ // a malformed value is never used, and leaves the address bar before Bench reads it
+  const q = new URLSearchParams(globalThis.location?.search ?? ''), bad = (['tab', 'run', 'bench', 'trace'] as const).filter(k => q.has(k) && !fromUrl[k])
+  if (bad.length) patchUrl(Object.fromEntries(bad.map(k => [k, undefined])))
+}
 const tab = ref<'workbench' | 'bench' | 'evolve' | 'proxy'>(fromUrl.tab ?? 'workbench')
 watch(tab, v => patchUrl({ tab: v }))
 /** The Bench tab shows the recorded bench shipped with the package instead of ./runs: read-only, no model. */
@@ -358,7 +362,7 @@ onMounted(async () => {
   // a restored name is kept only if the server lists it as it is; failing to ask is not listing it
   try { await refreshLists() } finally { if (!harnessNames.value.includes(loaded.value)) loaded.value = '' }
   // the URL's run opens as the server lists it; an unlisted one leaves the URL, and nothing is asked for it
-  if (fromUrl.run) { const r = runs.value.find(r => r.id === fromUrl.run); if (r) open(r.id, r.task, r.active); else patchUrl({ run: undefined }) }
+  if (fromUrl.run && !runId.value) { const r = runs.value.find(r => r.id === fromUrl.run); if (r) open(r.id, r.task, r.active); else patchUrl({ run: undefined }) }
   if (listsModelsByItself(config.value.backend)) await refreshModels()
 })
 // Three sources, not one getter returning an array: a new array never equals the last, so a family button, which swaps the

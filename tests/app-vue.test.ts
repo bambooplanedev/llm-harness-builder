@@ -2247,6 +2247,11 @@ test('?tab=bench&run=r1 opens Bench; r1 opens only because it is listed', async 
   } finally { es.restore() }
 })
 
+test('a malformed tab, run, bench or trace leaves the URL at load; other keys stay', async () => {
+  await mount({ ...base, '/api/harnesses': [] }, { search: '?tab=admin&run=a/b&bench=../x.json&trace=x%20y&film=1' })
+  expect(globalThis.location.search).toBe('?film=1')
+})
+
 test('an unlisted run id opens no EventSource holding it and leaves the URL', async () => {
   const ex = [{ id: '059867d3', harness: 'bare', task: 'demo task', started: 1, active: false, reason: 'final' }]
   const es = streamsOf()
