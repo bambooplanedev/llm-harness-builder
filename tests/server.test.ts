@@ -655,6 +655,20 @@ test('model-info: POST with the backend fields and a model gives what the server
   } finally { await s.close(); delete process.env.LHB_SRV_INFO_API_KEY }
 })
 
+test('GET / is not frameable', async () => {
+  const web = await tmp('lhb-web-')
+  await writeFile(join(web, 'index.html'), '<!doctype html><title>page</title>')
+  const s = await startServer({ port: 0, runsDir, harnessesDir, staticDir: web, backendFactory: () => fake([]) })
+  try {
+    for (const p of ['/', '/deep/link']) { // a path that is no file is the page too
+      const r = await fetch(`http://127.0.0.1:${s.port}${p}`)
+      expect(await r.text()).toContain('<title>page</title>')
+      expect(r.headers.get('x-frame-options')).toBe('DENY')
+      expect(r.headers.get('content-security-policy')).toBe("frame-ancestors 'none'")
+    }
+  } finally { await s.close() }
+})
+
 test('GET /api/dirs lists subfolders by name and full path, no files, no dot folders', async () => {
   const { mkdir } = await import('node:fs/promises')
   const d = await tmp('lhb-dirs-')

@@ -25,7 +25,7 @@ const node = (tag: string, text = ''): N => ({ tag, text, props: {}, on: {}, chi
   focus() { this.calls.push('focus'); (g.document as { activeElement?: N }).activeElement = this }, scrollIntoView() { this.calls.push('scrollIntoView') } })
 const all = (n: N): N[] => [n, ...n.children.flatMap(all)]
 const textOf = (n: N): string => n.tag === '#comment' ? '' : n.text + n.children.map(textOf).join('')
-const saved = globalThis.fetch, savedConfirm = globalThis.confirm, savedES = globalThis.EventSource, g = globalThis as { document?: unknown }
+const saved = globalThis.fetch, savedConfirm = globalThis.confirm, savedES = globalThis.EventSource, g = globalThis as { document?: unknown; location?: unknown; history?: unknown }
 const { createApp } = createRenderer<N, N>({
   createElement: tag => node(tag), createText: t => node('#text', t), createComment: t => node('#comment', t),
   setText: (n, t) => { n.text = t }, setElementText: (n, t) => { n.children = [node('#text', t)] },
@@ -36,7 +36,7 @@ const { createApp } = createRenderer<N, N>({
 })
 
 const apps: VueApp[] = []
-afterEach(() => { apps.splice(0).forEach(a => a.unmount()); globalThis.fetch = saved; globalThis.confirm = savedConfirm; globalThis.EventSource = savedES; delete g.document; setFilm(false) })
+afterEach(() => { apps.splice(0).forEach(a => a.unmount()); globalThis.fetch = saved; globalThis.confirm = savedConfirm; globalThis.EventSource = savedES; delete g.document; delete g.location; delete g.history; setFilm(false) })
 const settle = async () => { for (let i = 0; i < 5; i++) { await new Promise(r => setTimeout(r, 0)); await nextTick() } }
 
 const config = harness({ backend: { kind: 'openai', baseUrl: 'http://10.1.2.3:8080/v1', model: 'secret-model', temperature: 0 } })
@@ -47,18 +47,22 @@ const files = [{ file: 'b1.json', date: result.date, model: ['secret-model'], co
 const TEXT = '"tuned":\n  model "secret-model", "openai" at "http://10.1.2.3:8080/v1"\n  no key\ntask "slug", 1 harnesses × 1 runs = 1 runs'
 
 /** Mounts Bench against a fetch that answers by URL; a POST answer is a function of the body. */
-type Opts = { result?: unknown; own?: unknown; active?: unknown; files?: typeof files; events?: Record<string, HarnessEvent[]>; example?: boolean; props?: Record<string, unknown> }
+type Opts = { result?: unknown; own?: unknown; active?: unknown; files?: typeof files; events?: Record<string, HarnessEvent[]>; example?: boolean; props?: Record<string, unknown>; search?: string }
 /**
  * `opts` (5th, all optional) sets what /api/bench answers (`result`, `own`, `active`, `files`) and the events
  * an EventSource on /api/runs/<id>/events delivers. Events arrive in a microtask after the stream opens, so
  * a test may use fake timers. Returned `streams` lists the URLs opened; `document.activeElement` is set by node.focus().
- * `props` go to Bench as they are: `onToWorkbench` hears its emit.
+ * `props` go to Bench as they are: `onToWorkbench` hears its emit. `search` is the page's query at load; `location` and a
+ * `history.replaceState` that records its URLs (`replaced`) and moves `location.search` are put in place. `gets` lists the GET URLs.
  */
 async function mount(posts: Record<string, (body: any) => Response | Promise<Response>>, example = false, listed = files, backend = config.backend, opts: Opts = {}) {
   const calls: { url: string; body?: any }[] = []
-  const streams: string[] = []
+  const streams: string[] = [], gets: string[] = [], replaced: string[] = []
   const shown = opts.files ?? listed, res = 'result' in opts ? opts.result : result
   g.document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '', activeElement: null }
+  const location = { search: opts.search ?? '' }
+  g.location = location
+  g.history = { replaceState: (_: unknown, __: string, url: string) => { replaced.push(url); location.search = new URL(url, 'http://localhost/').search } }
   globalThis.EventSource = class { static CLOSED = 2; readyState = 1; onmessage?: (m: { data: string }) => void; onerror?: () => void
     constructor(url: string) {
       streams.push(url)
@@ -69,6 +73,7 @@ async function mount(posts: Record<string, (body: any) => Response | Promise<Res
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     if (init?.method === 'POST') { calls.push({ url, body }); return posts[url](body) }
+    gets.push(url)
     if (url === '/api/harnesses') return new Response(JSON.stringify([{ name: 'a' }, { name: 'b' }]))
     const extra = { ...('own' in opts ? { own: opts.own } : {}), ...('active' in opts ? { active: opts.active } : {}) }
     return new Response(JSON.stringify(url.includes('file=') || 'result' in opts ? { files: shown, result: res, analysis: {}, ...extra } : { files: shown, ...extra }))
@@ -78,7 +83,7 @@ async function mount(posts: Record<string, (body: any) => Response | Promise<Res
   await settle()
   const find = (f: (n: N) => boolean) => all(root).find(f)
   const button = (label: string) => find(n => n.tag === 'button' && textOf(n).trim() === label)
-  return { root, calls, streams, find, button, click: async (label: string) => { button(label)!.props.onClick({ stopPropagation() {} }); await settle() },
+  return { root, calls, streams, gets, replaced, location, find, button, click: async (label: string) => { button(label)!.props.onClick({ stopPropagation() {} }); await settle() },
     open: async () => { find(n => n.props.onClick && textOf(n).includes('b1.json'))!.props.onClick(); await settle() },
     consent: () => find(n => n.tag === 'pre' && n.props.class === 'consent'),
     /** Ticks a harness in the New bench form: v-model on a checkbox list reads the box itself. */
@@ -1175,4 +1180,61 @@ test('film mode: a card row masks a long model whole', async () => {
   const line = await fileLine()
   expect(line).toContain('t · tuned · model 1/1, tuned · model 0/1')
   expect(line).not.toContain('mmm')
+})
+
+// The URL: the open bench and run are kept in the query, and an id from it is used only once the server lists it.
+test('?bench=b1.json&trace=aabbccdd opens the bench and its run', async () => {
+  const m = await mount({}, false, files, config.backend, { search: '?bench=b1.json&trace=aabbccdd&film=0' })
+  await settle()
+  expect(m.gets).toEqual(['/api/bench?', '/api/bench?file=b1.json'])
+  expect(m.streams).toEqual(['/api/runs/aabbccdd/events'])
+  expect(textOf(runHead(m)!)).toContain('tuned #1')
+  expect(m.location.search).toBe('?bench=b1.json&trace=aabbccdd&film=0')
+  // a pin and an unpin by hand: the trace follows
+  await m.click('×')
+  expect(m.location.search).toBe('?bench=b1.json&film=0')
+  runCard(m, 'aabbccdd').props.onClick(); await settle()
+  expect(m.location.search).toBe('?bench=b1.json&film=0&trace=aabbccdd')
+})
+
+test('an unlisted bench sends no GET with its file= and an unlisted trace opens no stream', async () => {
+  const m = await mount({}, false, files, config.backend, { search: '?bench=zz.json&trace=aabbccdd' })
+  await settle()
+  expect(m.gets.filter(u => u.includes('file='))).toEqual([])
+  expect(m.streams).toEqual([])
+  expect(m.location.search).toBe('')
+  const n = await mount({}, false, files, config.backend, { search: '?bench=b1.json&trace=deadbeef' })
+  await settle()
+  expect(n.gets).toEqual(['/api/bench?', '/api/bench?file=b1.json'])
+  expect(n.streams).toEqual([])
+  expect(n.location.search).toBe('?bench=b1.json')
+  // a malformed id is never asked for either
+  const o = await mount({}, false, [{ ...files[0], file: '../b1.json' }], config.backend, { search: '?bench=../b1.json' })
+  await settle()
+  expect(o.gets).toEqual(['/api/bench?'])
+})
+
+test('opening Examples leaves bench and trace in the URL', async () => {
+  const m = await mount({}, true, files, config.backend, { search: '?bench=b1.json&trace=aabbccdd' })
+  await settle()
+  expect(m.gets).toEqual(['/api/bench?file=bench-example.json&example=1'])
+  expect(m.streams).toEqual([])
+  runCard(m, 'aabbccdd').props.onClick(); await settle()
+  expect(m.streams).toEqual(['/api/runs/aabbccdd/events?example=1'])
+  await m.click('×')
+  expect(m.replaced).toEqual([])
+  expect(m.location.search).toBe('?bench=b1.json&trace=aabbccdd')
+})
+
+test('in film mode the URL gets no bench, and the picker masks a model in a file name', async () => {
+  setFilm(true)
+  const m = await mount({}, false, [{ ...files[0], file: 'secret-model-b1.json' }], config.backend, { search: '?film=1' })
+  expect(textOf(picker(m))).not.toContain('secret-model')
+  m.find(n => n.props.class === 'open' && textOf(n).includes('model-b1.json'))!.props.onClick(); await settle()
+  expect(m.gets).toContain('/api/bench?file=secret-model-b1.json')
+  expect(pickerSummary(m)).toBe('Change bench · model-b1.json')
+  expect(textOf(picker(m))).not.toContain('secret-model')
+  runCard(m, 'aabbccdd').props.onClick(); await settle()
+  expect(m.location.search).toBe('?film=1&trace=aabbccdd')
+  expect(m.replaced.join(' ')).not.toContain('bench=')
 })

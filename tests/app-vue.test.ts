@@ -47,11 +47,12 @@ const settle = async () => { for (let i = 0; i < 5; i++) { await new Promise(r =
 /** Mounts App against a fetch that answers by URL (a function answer gets the body and may return a Response); `infos` counts what the form asked of /api/model-info.
  *  A harness a Save as wrote answers that harness's later GET, as the server does.
  *  It also puts in place a sessionStorage over `opts.storage` (a reload is a second mount on the same Map), window listeners
- *  that record what is added and removed, `location` and a `history.replaceState` that records its URLs and moves `location.search`. */
-async function mount(answers: Record<string, unknown>, opts: { storage?: Map<string, string> } = {}) {
+ *  that record what is added and removed, `location` and a `history.replaceState` that records its URLs and moves `location.search`.
+ *  `opts.search` is the page's query at load. */
+async function mount(answers: Record<string, unknown>, opts: { storage?: Map<string, string>; search?: string } = {}) {
   const storage = opts.storage ?? new Map<string, string>()
   const added: [string, unknown][] = [], removed: [string, unknown][] = [], replaced: string[] = []
-  const location = { search: '' }
+  const location = { search: opts.search ?? '' }
   Object.assign(globalThis, {
     sessionStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => { storage.set(k, String(v)) }, removeItem: (k: string) => { storage.delete(k) } },
     addEventListener: (type: string, fn: unknown) => { added.push([type, fn]) },
@@ -2223,5 +2224,41 @@ test('a restored task is shown on the bar with its bidi character as an escape',
   try {
     await openFirst(app)
     expect(textOf(all(barOf(app.root)!).find(n => hasClass(n, 'task-line'))!)).toBe('fix \\u202eit')
+  } finally { es.restore() }
+})
+
+// The URL: the tab and the open run are kept in the query; a run id from it opens only once the server's list has it.
+test('?tab=bench&run=r1 opens Bench; r1 opens only because it is listed', async () => {
+  ;(globalThis as { document?: unknown }).document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
+  let list = (_: unknown) => {}
+  const es = streamsOf()
+  try {
+    const app = await mount({ '/api/harnesses': [], '/api/runs': () => new Promise(r => { list = r }), '/api/models': [], ...benchAnswers(harness({ name: 'bench-h' })) }, { search: '?tab=bench&run=r1' })
+    expect(all(app.root).some(n => hasClass(n, 'layout') && hasClass(n, 'bench'))).toBe(true)
+    expect(es.streams).toEqual([]) // the list has not come yet
+    list([{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }]); await settle()
+    expect(es.streams.map(s => s.url)).toEqual(['/api/runs/r1/events'])
+    expect(globalThis.location.search).toBe('?tab=bench&run=r1')
+    await press(app.root, 'Workbench')
+    expect(globalThis.location.search).toBe('?tab=workbench&run=r1')
+    expect(textOf(headOf(app.root)!)).toContain('r1')
+    all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
+    expect(globalThis.location.search).toBe('?tab=workbench')
+  } finally { es.restore() }
+})
+
+test('an unlisted run id opens no EventSource holding it and leaves the URL', async () => {
+  const ex = [{ id: '059867d3', harness: 'bare', task: 'demo task', started: 1, active: false, reason: 'final' }]
+  const es = streamsOf()
+  try {
+    const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/runs?example=1': ex, '/api/models': [] }, { search: '?run=r9&film=1' })
+    expect(es.streams.filter(s => s.url.includes('r9'))).toEqual([])
+    expect(globalThis.location.search).toBe('?film=1')
+    // an example run is never written to the URL, nor is its close
+    const writes = app.replaced.length
+    await press(app.root, 'PASS')
+    expect(es.streams.map(s => s.url)).toEqual(['/api/runs/059867d3/events?example=1'])
+    all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
+    expect(app.replaced).toHaveLength(writes)
   } finally { es.restore() }
 })
