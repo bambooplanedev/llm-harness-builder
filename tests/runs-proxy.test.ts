@@ -75,6 +75,7 @@ test('list() carries what checked a run: the final check it ended on, else nothi
   await run('unch0001', reply, done('final'))
   await run('earl0001', check(false), reply, done('max_turns')) // the check is not what it ended on
   await run('torn0001', '{"seq":1,"ty', done('final'))
+  await run('null0001', 'null', done('final'))
   await run('bnch0001', reply, done('final'))
   await run('note0001', reply, check(true), note, done('final')) // notes.enabled writes its note between the check and done
   await writeFile(join(dir, 'evol0001.jsonl'), [{ meta: { id: 'evol0001', harness: 'h', task: 't', workdir: '', started: 1, bench: { file: 'evolve-x.json', round: 1 } } }, reply, done('final')].map(e => JSON.stringify(e)).join('\n') + '\n')
@@ -87,6 +88,6 @@ test('list() carries what checked a run: the final check it ended on, else nothi
   const list = await new RunStore(dir).list(), of = (id: string) => list.find(r => r.id === id)!
   expect(['pass0001', 'fail0001', 'bnch0001', 'note0001', 'bigs0001'].map(id => of(id).check)).toEqual([true, false, false, true, false])
   // a bench or evolve run whose JSON is not here, an unreadable line before done, a check line past the tail: not known
-  expect(['evol0001', 'torn0001', 'bigl0001'].map(id => of(id).check)).toEqual([null, null, null])
+  expect(['evol0001', 'torn0001', 'null0001', 'bigl0001'].map(id => of(id).check)).toEqual([null, null, null, null])
   for (const id of ['unch0001', 'earl0001']) expect(of(id), id).not.toHaveProperty('check')
 })
