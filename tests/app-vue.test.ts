@@ -104,7 +104,7 @@ test('with a key the app asks what the model takes only on the refresh button, n
   // A structural knob is not a box to lock: the run would be refused, so the warning stands above Run.
   answers['/api/model-info'] = { takes: { tools: false }, takesFrom: 'src' }
   await app.refresh()
-  expect(textOf(app.root)).toMatch(/takes no tools \(src\): set toolCalls.mode: "prompted"Run/)
+  expect(textOf(app.root)).toMatch(/takes no tools \(src\): set toolCalls.mode: "prompted" Switch Tool calls to promptedRun/)
 })
 
 test('a keyless openai-compatible server (llama-server) is never asked what the model takes: its answer has no takes, and a router would load the model', async () => {
@@ -684,7 +684,7 @@ test('compare ⇄: on every other card, closes its stream when the pick changes,
     expect(head()).not.toContain('vs')
     await pick('third')
     // the header's own clear
-    all(app.root).find(n => n.tag === 'button' && n.props['aria-label'] === 'Stop comparing')!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Stop comparing')!.props.onClick(); await settle()
     expect(streams[3].closed).toBe(true)
     expect(head()).not.toContain('vs')
     await pick('third')
@@ -1247,7 +1247,7 @@ test('a live run keeps Run, Abort and its status while folded', async () => {
     await runHere(here.root, answers)
     es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'm' } })); await settle()
     expect(byId(here.root, 'task')).toBeUndefined()
-    expect(button(here.root, 'Run')).toBeDefined()
+    expect(button(here.root, 'Run next')).toBeDefined()
     expect(button(here.root, 'Abort')!.props.disabled).toBe(false)
     expect(chipOf(here.root, 'running · turn 1')).toBeDefined()
   } finally { es.restore() }
@@ -2266,4 +2266,63 @@ test('an unlisted run id opens no EventSource holding it and leaves the URL', as
     all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
     expect(app.replaced).toHaveLength(writes)
   } finally { es.restore() }
+})
+
+const refused = async (takes: object, over: object = {}) => {
+  const app = await mount({ '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': { ...anthropic, ...over }, '/api/runs': [], '/api/models': [], '/api/model-info': { takes, takesFrom: 'src' } })
+  await app.load('k'); await app.refresh()
+  return app
+}
+test('Abort is not on screen with nothing running', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
+  expect(button(app.root, 'Abort')).toBeUndefined()
+  expect(button(app.root, 'Run')).toBeDefined()
+})
+test('with a run open, Run reads Run next', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun(), '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await openFirst(app)
+    expect(button(app.root, 'Run next')).toBeDefined()
+    expect(button(app.root, 'Run')).toBeUndefined()
+  } finally { es.restore() }
+})
+test('a comparison shows Stop comparing as words and one ×', async () => {
+  const runs = [{ id: 'r1', task: 'first task', active: false }, { id: 'r2', task: 'second task', active: false }]
+  const app = await mount({ '/api/harnesses': [], '/api/runs': runs, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await openFirst(app)
+    const card = all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes('second task'))!
+    all(card).find(n => n.tag === 'button' && n.props.title === COMPARE_HINT)!.props.onClick(); await settle()
+    const head = all(app.root).find(n => hasClass(n, 'run-head'))!
+    expect(all(head).some(n => n.tag === 'button' && textOf(n) === 'Stop comparing')).toBe(true)
+    expect(all(head).filter(n => n.tag === 'button' && textOf(n) === '×')).toHaveLength(1)
+  } finally { es.restore() }
+})
+test('a model refusing tools offers Switch Tool calls to prompted; one press and the warning goes', async () => {
+  const app = await refused({ tools: false })
+  expect(textOf(app.root)).toContain('takes no tools')
+  await press(app.root, 'Switch Tool calls to prompted')
+  expect(textOf(app.root)).not.toContain('takes no tools')
+  expect(button(app.root, 'Switch Tool calls to prompted')).toBeUndefined()
+})
+test('the same for a response schema', async () => {
+  const app = await refused({ responseSchema: false }, { toolCalls: { ...anthropic.toolCalls, mode: 'prompted', format: 'json', enforceSchema: true } })
+  expect(textOf(app.root)).toContain('takes no response schema')
+  await press(app.root, 'Turn off enforce schema')
+  expect(textOf(app.root)).not.toContain('takes no response schema')
+})
+test('a max_tokens refusal has no button', async () => {
+  const app = await refused({}, { backend: { ...anthropic.backend, maxTokens: undefined } })
+  expect(textOf(app.root)).toContain('max_tokens')
+  const warn = all(app.root).find(n => hasClass(n, 'warn') && textOf(n).includes('max_tokens'))!
+  expect(all(warn).some(n => n.tag === 'button')).toBe(false)
+})
+test('a preset after qwen3 reads "minimal: system prompt replaced; /no_think removed…", with the name once', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
+  await press(app.root, 'qwen3'); await press(app.root, 'minimal')
+  const hint = textOf(all(app.root).find(n => hasClass(n, 'hint') && textOf(n).includes('system prompt replaced'))!)
+  expect(hint).toContain(`minimal: ${'system prompt replaced'}; ${en['family.removed'].replace('{line}', '/no_think')}`)
+  expect(hint.split('minimal').length).toBe(2)
 })

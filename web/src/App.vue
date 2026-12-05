@@ -177,6 +177,12 @@ const refusal = computed(() => {
   const r = modelInfo.value && knobsOff(config.value, modelInfo.value) // unknown: nothing to say yet
   return r?.refuseKind && t(`refuse.${r.refuseKind}`, { model: config.value.backend.model, from: modelInfo.value!.takesFrom ? ` (${modelInfo.value!.takesFrom})` : '' })
 })
+/** The one press that makes the refused knob harmless; max_tokens has none (its value is the harness's own). */
+const refusalFix = computed(() => {
+  const r = modelInfo.value && knobsOff(config.value, modelInfo.value)
+  return r?.refuseKind === 'tools' ? { text: 'Switch Tool calls to prompted', go: () => { config.value.toolCalls.mode = 'prompted' } }
+    : r?.refuseKind === 'schema' ? { text: 'Turn off enforce schema', go: () => { config.value.toolCalls.enforceSchema = false } } : undefined
+})
 /** A Claude Code session is one group at the place of its newest run: mains first, then subagents, each oldest first. A group without a main still gets its head, on its first member. */
 const runFilter = ref('')
 const listed = computed(() => {
@@ -423,10 +429,10 @@ watch(() => config.value.backend.model, () => {
         <textarea id="task" ref="taskRef" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
         </template>
         <div v-else class="row compose-bar" @keydown.esc="escClose"><button ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ showableText(shown(task.trim().split('\n')[0], names)) }}</span></div>
-        <div v-if="refusal" class="warn">{{ shown(refusal, names) }}</div>
+        <div v-if="refusal" class="warn">{{ shown(refusal, names) }} <button v-if="refusalFix" @click="refusalFix.go()">{{ refusalFix.text }}</button></div>
         <div class="row run-row" :class="{ stuck: !runId || canAbort() }">
-          <button class="primary" @click="start" :disabled="!canRun()">Run</button>
-          <button @click="abort" :disabled="!canAbort()">Abort</button>
+          <button class="primary" @click="start" :disabled="!canRun()">{{ runId ? 'Run next' : 'Run' }}</button>
+          <button v-if="canAbort()" @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
           <span v-if="!runId || composing" class="muted">{{ t('app.runKeys') }}</span>
           <span v-if="runBlock" class="muted">{{ runBlock }}</span>
@@ -447,7 +453,7 @@ watch(() => config.value.backend.model, () => {
           <span v-if="endText" class="muted">{{ endText }}</span>
           <span v-if="exampleVerdict || verdict" :class="['chip', 'solid', (exampleVerdict || verdict) === 'PASS' ? 'ok' : 'err']">{{ exampleVerdict || verdict }}</span>
           <button v-if="!exampleOpen && harnessNames.includes(runHarness)" :title="t('run.loadHint')" @click="load(runHarness, true)">Load {{ runHarness }} into the form</button>
-          <template v-if="compareId"><span>· vs <b>{{ runs.find(r => r.id === compareId)?.harness }}</b> <code>{{ compareId }}</code></span><button aria-label="Stop comparing" @click="compareWith('')">×</button></template>
+          <template v-if="compareId"><span>· vs <b>{{ runs.find(r => r.id === compareId)?.harness }}</b> <code>{{ compareId }}</code></span><button class="link" @click="compareWith('')">Stop comparing</button></template>
           <span v-if="compareError" class="muted">{{ compareError }}</span>
           <button aria-label="Close run" @click="close">×</button>
         </div>

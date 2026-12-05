@@ -84,6 +84,7 @@ export const en = {
   'form.invalid': '{knob}: "{text}" is not a valid value; kept {kept}',
   'form.locked': '{knobs}: this knob is not available for this model',
   'form.familyNone': 'nothing to change, the form already matches it',
+  'form.promptReplaced': 'system prompt replaced',
   'form.presetReplaced': '{k}: system prompt replaced',
   'form.bashEnv': 'bash gets from your environment: {list}',
   'trace.askMcp': 'start mcp server {name}: {cmd}?',

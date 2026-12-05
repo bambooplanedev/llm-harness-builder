@@ -79,6 +79,7 @@ export const uk: Record<Key, string> = {
   'form.invalid': '{knob}: "{text}" - недопустиме значення; лишено {kept}',
   'form.locked': '{knobs}: ця ручка недоступна для цієї моделі',
   'form.familyNone': 'нічого міняти: форма вже така',
+  'form.promptReplaced': 'системний промпт замінено',
   'form.presetReplaced': '{k}: системний промпт замінено',
   'form.bashEnv': 'bash отримує з вашого оточення: {list}',
   'trace.askMcp': 'запустити MCP-сервер {name}: {cmd}?',

@@ -51,6 +51,7 @@ const saveAdv = (open: boolean) => { try { localStorage.setItem('lhb.advanced', 
 const ollamaViaV1 = () => config.value.backend.kind === 'openai' && /:11434/.test(config.value.backend.baseUrl)
 /** The last preset or family button: what it was and the config either side of it, so Undo can put the old one back. */
 const swap = ref<{ what: string; before: HarnessConfig; after: HarnessConfig; changes?: { k: Key; p?: Record<string, string> }[] }>()
+const lastLine = (p: string) => p.trimEnd().split('\n').at(-1)!.trim()
 const copy = (c: HarnessConfig): HarnessConfig => JSON.parse(JSON.stringify(c))
 function applyPreset(k: keyof typeof PRESETS) {
   const before = copy(config.value), after = copy(config.value)
@@ -58,12 +59,14 @@ function applyPreset(k: keyof typeof PRESETS) {
   if (!after.toolCalls.promptedTemplate) after.toolCalls.promptedTemplate = DEFAULT_PROMPTED_TEMPLATE
   if (!after.toolCalls.parseErrorHint) after.toolCalls.parseErrorHint = DEFAULT_PARSE_ERROR_HINT
   config.value = after
-  swap.value = { what: k, before, after }
+  // A family's own last line (/no_think…) goes with the prompt it was on: say so, as the family button does.
+  const old = lastLine(before.systemPrompt)
+  const lost = Object.values(FAMILIES).some(f => f.systemSuffix && f.systemSuffix === old) && lastLine(after.systemPrompt) !== old
+  swap.value = { what: k, before, after, ...(lost && { changes: [{ k: 'form.promptReplaced' as Key }, { k: 'family.removed' as Key, p: { line: old } }] }) }
 }
 function undo() { if (swap.value) config.value = swap.value.before }
 function family(k: keyof typeof FAMILIES) {
   const before = copy(config.value), a = before, b = applyFamily(a, k), suffix = FAMILIES[k].systemSuffix
-  const lastLine = (p: string) => p.trimEnd().split('\n').at(-1)!.trim()
   type Change = { k: Key; p?: Record<string, string> }
   const ch = (k: Key, p?: Change['p']): Change => ({ k, p })
   const changes = [
