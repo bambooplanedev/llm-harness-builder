@@ -57,10 +57,10 @@ onUnmounted(() => clearInterval(timer))
 </script>
 
 <template>
-  <div class="proxy">
+  <div class="proxy page">
     <p v-if="available === false" class="muted">{{ t('proxy.unavailable') }}</p>
     <template v-else>
-      <h4>New proxy</h4>
+      <h2 class="head">New proxy</h2>
       <div class="proxy-form">
         <label>Upstream</label><input type="text" v-model="upstream" placeholder="http://127.0.0.1:11434">
         <label>Port</label><input type="text" v-model="port" placeholder="0">
@@ -70,7 +70,7 @@ onUnmounted(() => clearInterval(timer))
         <label :title="t('proxy.paths')">Own connections</label>
         <div><input v-for="(_, i) in connections" :key="i" type="text" v-model="connections[i]" placeholder="/abs/path/connection.json"><button @click="connections.push('')">+ more</button></div>
       </div>
-      <div class="row" style="margin:8px 0"><button @click="start" :disabled="starting">Start</button><span class="muted">{{ t('proxy.paths') }}</span></div>
+      <div class="row" style="margin:8px 0"><button class="primary" @click="start" :disabled="starting">Start</button><span class="muted">{{ t('proxy.paths') }}</span></div>
       <div v-if="error" class="err form-err">{{ error }}</div>
       <p v-if="!items.length" class="muted">{{ t('proxy.none') }}</p>
       <div v-for="p in items" :key="p.id" class="proxy-card">

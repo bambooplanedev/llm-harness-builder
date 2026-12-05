@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { api, type Delta, type EvolveStatus, type HarnessConfig, type HarnessEvent, type RunSummary, type ServerInfo } from './api'
 import { DEMO_TASK } from '../../src/core/prompts'
 import { isLoopbackUrl, listsModelsByItself } from '../../src/core/config'
@@ -15,7 +15,7 @@ import Groups from './Groups.vue'
 import Preview from './Preview.vue'
 import { t, T, lang, LANGS, langName, setLang } from './i18n'
 import { shown } from './film'
-import { runModel, runWindow, reasonTone } from './runInfo'
+import { runModel, runWindow, reasonTone, nearBottom } from './runInfo'
 
 const tab = ref<'workbench' | 'bench' | 'evolve' | 'proxy'>('workbench')
 /** The Bench tab shows the recorded bench shipped with the package instead of ./runs: read-only, no model. */
@@ -27,7 +27,6 @@ const config = ref<HarnessConfig>(structuredClone(NEW_HARNESS))
  *  A JSON copy: structuredClone throws on a reactive proxy, and `load` leaves one inside. */
 const baseConfig = ref<HarnessConfig>(structuredClone(NEW_HARNESS))
 const rebase = () => { baseConfig.value = JSON.parse(JSON.stringify(config.value)) }
-const previewOpen = ref(false)
 /** Film mode hides the picked model and server. */
 const names = computed(() => ({ models: [config.value.backend.model], urls: [config.value.backend.baseUrl] }))
 const harnessNames = ref<string[]>([])
@@ -35,6 +34,7 @@ const models = ref<string[]>([]); const modelsError = ref('')
 /** What the server says the picked model takes; undefined is unknown, and nothing is locked. */
 const modelInfo = ref<ServerInfo>()
 const workdir = ref(''); const task = ref(DEMO_TASK)
+const runBlock = computed(() => !config.value.backend.model ? t('app.pickModel') : !workdir.value ? t('app.pickWorkdir') : '')
 const runs = ref<RunSummary[]>([]); const runId = ref(''); const events = ref<HarnessEvent[]>([]); const error = ref('')
 /** Non-empty while the form's mcpServers box holds unparseable JSON: the config then still carries
  *  the last valid value, so running would use something the user cannot see. */
@@ -123,11 +123,13 @@ const refusal = computed(() => {
   return r?.refuseKind && t(`refuse.${r.refuseKind}`, { model: config.value.backend.model, from: modelInfo.value!.takesFrom ? ` (${modelInfo.value!.takesFrom})` : '' })
 })
 /** A Claude Code session is one group at the place of its newest run: mains first, then subagents, each oldest first. A group without a main still gets its head, on its first member. */
+const runFilter = ref('')
 const listed = computed(() => {
   const groups = new Map<string, RunSummary[]>(), seen = new Set<string>()
-  for (const r of runs.value) if (r.session) groups.set(r.session, [...(groups.get(r.session) ?? []), r])
+  const q = runFilter.value.toLowerCase(), kept = runs.value.filter(r => !q || `${r.harness}${shown(r.task, names.value)}${r.reason ?? ''}${r.id}`.toLowerCase().includes(q))
+  for (const r of kept) if (r.session) groups.set(r.session, [...(groups.get(r.session) ?? []), r])
   const out: { r: RunSummary; head?: { session: string; subagents: number }; sub?: boolean }[] = []
-  for (const r of runs.value) {
+  for (const r of kept) {
     if (!r.session) { out.push({ r }); continue }
     if (seen.has(r.session)) continue
     seen.add(r.session)
@@ -207,6 +209,14 @@ async function pollEvolve() {
 onUnmounted(() => { compareUnsub?.(); showGroups(false); gone = true; clearTimeout(evolveTimer) })
 
 const settings = ref<HTMLDialogElement | null>(null)
+const stage = ref<HTMLElement | null>(null)
+// A live run follows its tail, unless the reader has scrolled up. Measured before the patch: flush is 'pre'.
+watch(() => events.value.length, async () => {
+  const el = stage.value
+  if (!el || !running() || !nearBottom(el)) return
+  await nextTick()
+  el.scrollTop = el.scrollHeight
+})
 onMounted(async () => { void pollEvolve(); await refreshLists(); if (listsModelsByItself(config.value.backend)) await refreshModels() })
 // Three sources, not one getter returning an array: a new array never equals the last, so a family button, which swaps the
 // whole config, would ask for the model list again and blink the panel with every click.
@@ -225,6 +235,7 @@ watch(() => config.value.backend.model, () => {
 <template>
   <div class="app">
     <div class="tabs">
+      <h1 class="brand">llm-harness-builder</h1>
       <button :class="{ on: tab === 'workbench' }" @click="tab = 'workbench'">Workbench</button>
       <button :class="{ on: tab === 'bench' }" @click="tab = 'bench'">Bench</button>
       <button :class="{ on: tab === 'evolve' }" @click="tab = 'evolve'">Evolve<span v-if="evolve.running" class="chip">running</span></button>
@@ -234,13 +245,11 @@ watch(() => config.value.backend.model, () => {
     <Bench v-if="tab === 'bench'" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" />
     <Evolve v-else-if="tab === 'evolve'" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @use="(n, keep) => { tab = 'workbench'; void load(n, keep) }" />
     <Proxy v-else-if="tab === 'proxy'" @open="r => { tab = 'workbench'; open(r.id, r.task, r.active) }" />
-    <div class="layout" v-else>
+    <div class="layout wb" v-else>
       <div class="col left">
         <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError" :model-info="modelInfo" :harness-names="harnessNames" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
-        <button class="preview-toggle" @click="previewOpen = !previewOpen">{{ t(previewOpen ? 'preview.close' : 'preview.open') }}</button>
-        <Preview v-if="previewOpen" :config="config" :base="baseConfig" :task="task" :info="modelInfo" :mcp-error="mcpError" />
       </div>
-      <div class="col">
+      <div class="col stage" ref="stage">
         <label class="film-hide" :title="t('h.workdir')">Workdir</label>
         <div class="browse film-hide" @keydown.esc="browse = null">
         <div class="row">
@@ -262,16 +271,19 @@ watch(() => config.value.backend.model, () => {
         <textarea v-model="task" class="task"></textarea>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }}</div>
         <div class="row" style="margin:8px 0">
-          <button @click="start" :disabled="!!running() || !!mcpError">Run</button>
+          <button class="primary" @click="start" :disabled="!!running() || !!mcpError || !!runBlock">Run</button>
           <button @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
+          <span v-if="runBlock" class="muted">{{ runBlock }}</span>
           <span class="err">{{ shown(error, names) }}</span>
         </div>
         <div v-if="canCheck()" class="row" style="margin:8px 0">
           <button @click="check">Check</button>
           <span class="muted">{{ t('app.checkNote') }}</span>
         </div>
-        <div v-if="runId" class="run-head">
+        <Groups v-if="groupsOpen" :a="groupA" :b="groupB" :names="names" @close="showGroups(false)" />
+        <template v-else-if="runId">
+        <div class="run-head">
           <b>{{ runHarness }}</b>
           <span>{{ shown(runModelName, { ...names, models: [...names.models, runModelName] }) }}</span>
           <code>{{ runId }}</code>
@@ -282,7 +294,7 @@ watch(() => config.value.backend.model, () => {
           <button aria-label="Close run" @click="close">×</button>
         </div>
         <ContextBar :events="events" :num-ctx="runWindow(events)" />
-        <div v-if="runId && !exampleOpen && runs.length > 1" class="row">
+        <div v-if="!exampleOpen && runs.length > 1" class="row">
           <span class="muted">compare with…</span>
           <select :title="t('trace.compare')" :value="compareId" @change="compareWith(($event.target as HTMLSelectElement).value)">
             <option value="">none</option>
@@ -290,22 +302,33 @@ watch(() => config.value.backend.model, () => {
           </select>
           <span v-if="compareError" class="muted">{{ compareError }}</span>
         </div>
-        <button v-if="!groupsOpen && groupA.length && groupB.length" :title="t('runs.compareGroups')" @click="showGroups(true)">compare groups</button>
-        <Groups v-if="groupsOpen" :a="groupA" :b="groupB" :names="names" @close="showGroups(false)" />
-        <Trace v-else-if="runId" :events="events" :live="live" :task="runTask" :names="names" :compare-events="compareId && !compareError ? compareEvents : undefined" :compare-id="compareId" @approve="approve" />
-        <h4>Runs <button class="link" @click="openExamples">Examples</button></h4>
+        <Trace :events="events" :live="live" :task="runTask" :names="names" :compare-events="compareId && !compareError ? compareEvents : undefined" :compare-id="compareId" @approve="approve" />
+        </template>
+        <template v-else>
         <div v-if="!runs.length" class="start">
           <h5 class="group">{{ t('start.title') }}</h5>
+          <p class="muted">{{ t('start.lede') }}</p>
           <ol>
             <li><T k="start.example"><template #pass><button class="link" @click="openExample('059867d3', 'PASS')">PASS</button></template><template #fail><button class="link" @click="openExample('d63e9548', 'FAIL')">FAIL</button></template></T></li>
             <li><T k="start.bench"><template #bench><button class="link" @click="openExamples">{{ t('start.benchLink') }}</button></template></T></li>
             <li>{{ t('start.run') }}</li>
           </ol>
         </div>
+          <Preview :config="config" :base="baseConfig" :task="task" :info="modelInfo" :mcp-error="mcpError" />
+        </template>
+      </div>
+      <div class="col rail">
+        <h2 class="head">Runs <button class="link" @click="openExamples">Example bench →</button></h2>
+        <input type="search" v-model="runFilter" aria-label="Filter runs" placeholder="harness, task, reason, id">
+        <div v-if="groupA.length || groupB.length" class="abbar"><span>A: {{ groupA.length }} · B: {{ groupB.length }}</span><button v-if="!groupsOpen && groupA.length && groupB.length" :title="t('runs.compareGroups')" @click="showGroups(true)">Compare groups</button></div>
         <div class="runs">
-          <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ session: r.session, sub }" @click="open(r.id, r.task, r.active)">
-            <div class="line"><span><b>{{ r.harness }}</b><template v-if="head"> · session {{ head.session.slice(0, 4) }}…</template><template v-if="sub"> · ↳ subagent {{ r.agentType ?? r.agent }}</template><template v-else-if="head"> · main</template> · {{ r.reason ?? 'running' }}</span><span><template v-if="head?.subagents">{{ head.subagents }} subagent{{ head.subagents === 1 ? '' : 's' }} · </template>{{ r.turns ?? '-' }} turns · {{ r.toolCallCount ?? '-' }} tool calls · {{ new Date(r.started).toLocaleTimeString(lang) }}</span></div>
-            <div class="muted">{{ shown(r.task, names).slice(0, 60) }}<span v-if="!r.agent || r.agent === 'main'" class="marks"><button v-for="g in (['A', 'B'] as const)" :key="g" :class="{ on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :title="t(`runs.mark${g}`)" @click.stop="mark(r.id, g)">{{ g }}</button></span></div>
+          <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId }">
+            <button class="open" @click="open(r.id, r.task, r.active)">
+              <span class="line"><span><b>{{ r.harness }}</b><template v-if="head"> · session {{ head.session.slice(0, 4) }}…</template><template v-if="sub"> · ↳ subagent {{ r.agentType ?? r.agent }}</template><template v-else-if="head"> · main</template> <span :class="['chip', reasonTone(r.reason ?? 'running')]">{{ r.reason ?? 'running' }}</span></span></span>
+              <span class="line muted"><template v-if="head?.subagents">{{ head.subagents }} subagent{{ head.subagents === 1 ? '' : 's' }} · </template>{{ new Date(r.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }} · {{ r.turns ?? '-' }} turns · {{ r.toolCallCount ?? '-' }} tool calls</span>
+              <span class="line muted">{{ shown(r.task, names).slice(0, 60) }}</span>
+            </button>
+            <div v-if="!r.agent || r.agent === 'main'" class="actions"><button v-for="g in (['A', 'B'] as const)" :key="g" :class="{ on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :title="t(`runs.mark${g}`)" @click="mark(r.id, g)">{{ g }}</button></div>
           </div>
         </div>
       </div>

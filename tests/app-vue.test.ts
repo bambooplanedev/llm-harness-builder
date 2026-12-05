@@ -64,7 +64,7 @@ test('with a key the app asks what the model takes only on the refresh button, n
   const answers: Record<string, unknown> = { '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': anthropic, '/api/runs': [], '/api/models': [], '/api/model-info': { takes: { temperature: false }, takesFrom: 'src' } }
   const app = await mount(answers)
   await app.load('k')
-  expect(app.calls.at(-1)?.url).toBe('/api/harnesses/k')
+  expect(app.calls.filter(c => c.url !== '/api/preview').at(-1)?.url).toBe('/api/harnesses/k')
   await app.type('claude-y', true)
   expect(app.infos()).toEqual([])
   await app.refresh()
@@ -157,8 +157,23 @@ test('Run without a model says to pick one, not the server\'s field name', async
   expect(textOf(app.root)).toContain('pick or type a model first')
 })
 
+test('Run is primary and says why it waits: no model, then no workdir', async () => {
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/demo': { workdir: '/tmp/lhb-demo-x' } }
+  const app = await mount(answers)
+  const run = () => all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Run')!
+  expect(run().props.class).toBe('primary')
+  expect(run().props.disabled).toBe(true)
+  expect(textOf(run().parent!)).toContain('pick or type a model first')
+  answers['/api/models'] = ['m']; await app.refresh()
+  expect(run().props.disabled).toBe(true)
+  expect(textOf(run().parent!)).toContain('pick a workdir, or Create demo project')
+  all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Create demo project')!.props.onClick(); await settle()
+  expect(run().props.disabled).toBe(false)
+  expect(textOf(run().parent!)).not.toContain('pick ')
+})
+
 test('Create demo project fills Workdir; once the run is done, Check shows its verdict as a chip', async () => {
-  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/demo': { workdir: '/tmp/lhb-demo-x' }, '/api/demo/check': { verdict: 'FAIL' } }
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': ['m'], '/api/demo': { workdir: '/tmp/lhb-demo-x' }, '/api/demo/check': { verdict: 'FAIL' } }
   const app = await mount(answers)
   let es: { onmessage?: (m: { data: string }) => void } = {}
   const savedES = globalThis.EventSource
@@ -180,7 +195,7 @@ test('Create demo project fills Workdir; once the run is done, Check shows its v
 })
 
 test('a live run says it waits for your approval, and its turn once a tool result comes back', async () => {
-  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/demo': { workdir: '/tmp/lhb-demo-x' } }
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': ['m'], '/api/demo': { workdir: '/tmp/lhb-demo-x' } }
   const app = await mount(answers)
   let es: { onmessage?: (m: { data: string }) => void } = {}
   const savedES = globalThis.EventSource
@@ -234,7 +249,7 @@ test('a Claude Code session is one group: main first, subagents indented under i
 
 // The Evolve tab: a page, built when the tab opens.
 const button = (root: N, label: string) => all(root).find(n => n.tag === 'button' && textOf(n) === label)
-const dialogOf = (root: N) => all(root).find(n => n.props.class === 'evolve')!
+const dialogOf = (root: N) => all(root).find(n => String(n.props.class ?? '').split(' ').includes('evolve'))!
 const tabButton = (root: N) => all(root).find(n => n.tag === 'button' && textOf(n).startsWith('Evolve'))!
 const workbench = (root: N) => all(root).find(n => n.tag === 'button' && textOf(n) === 'Workbench')!
 /** Types the workdir on the Workbench, then opens the tab; the tab is rebuilt each time, the mode starts unpicked. */
@@ -578,7 +593,7 @@ test('compare with…: lists the other own runs, closes its stream when the pick
   try {
     const sel = () => all(app.root).find(n => n.tag === 'select' && n.props.title === COMPARE_HINT)
     expect(sel()).toBeUndefined() // no run open
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     expect(streams.map(s => s.url)).toEqual(['/api/runs/r1/events'])
     const opts = all(sel()!).filter(n => n.tag === 'option')
     expect(opts.map(o => o.props.value)).toEqual(['', 'r2', 'r3'])
@@ -588,7 +603,7 @@ test('compare with…: lists the other own runs, closes its stream when the pick
     expect(streams[1].closed).toBe(true)
     expect(streams[2].url).toBe('/api/runs/r3/events')
     // opening another run closes the compare stream and resets the pick
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('second task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('second task'))!.props.onClick(); await settle()
     expect(streams[2].closed).toBe(true)
     expect(sel()!.props.value ?? '').toBe('')
     expect(all(sel()!).filter(n => n.tag === 'option').map(o => o.props.value)).toEqual(['', 'r1', 'r3'])
@@ -607,7 +622,7 @@ test('compare with…: a compare stream error drops the compare events (no false
   globalThis.EventSource = class { static CLOSED = 2; readyState = 2; s: (typeof streams)[number]; constructor(url: string) { this.s = { url }; streams.push(this.s) }
     set onmessage(f: (m: { data: string }) => void) { this.s.onmessage = f } set onerror(f: () => void) { this.s.onerror = f } addEventListener() {} close() {} } as unknown as typeof EventSource
   try {
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     const sel = all(app.root).find(n => n.tag === 'select' && n.props.title === COMPARE_HINT)!
     expect(all(sel).filter(n => n.tag === 'option')[1].children.map(textOf).join('').length).toBeLessThanOrEqual('r2 · '.length + 40)
     const rq = (seq: number) => JSON.stringify({ seq, turn: 1, ts: 0, type: 'llm_request', payload: { model: 'm', messages: [{ role: 'user', content: 'go' }] } })
@@ -629,20 +644,21 @@ test('A/B groups: only main runs can be marked; compare opens one stream per mar
   globalThis.EventSource = class { static CLOSED = 2; s: (typeof streams)[number]; constructor(url: string) { this.s = { url, closed: false }; streams.push(this.s) }
     set onmessage(_: unknown) {} set onerror(_: unknown) {} addEventListener() {} close() { this.s.closed = true } } as unknown as typeof EventSource
   const stop = { stopPropagation() {} }
-  const row = (task: string) => all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes(task))!
+  const row = (task: string) => all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes(task))!
+  const openBtn = (task: string) => all(row(task)).find(n => n.tag === 'button' && n.props.class === 'open')!
   const mark = async (task: string, g: 'A' | 'B') => { all(row(task)).find(n => n.tag === 'button' && textOf(n) === g)!.props.onClick(stop); await settle() }
-  const compare = () => all(app.root).find(n => n.tag === 'button' && textOf(n) === 'compare groups')
+  const compare = () => all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Compare groups')
   try {
-    expect(all(row('sub task')).some(n => n.tag === 'button')).toBe(false)
-    expect(all(row('main task')).filter(n => n.tag === 'button').map(textOf)).toEqual(['A', 'B'])
+    expect(all(row('sub task')).filter(n => n.tag === 'button').map(n => n.props.class)).toEqual(['open'])
+    expect(all(row('main task')).filter(n => n.tag === 'button' && n.props.class !== 'open').map(textOf)).toEqual(['A', 'B'])
     await mark('first task', 'A')
     expect(streams).toEqual([]) // a mark is not a click on the row
     expect(compare()).toBeUndefined()
     await mark('main task', 'B')
     // the toggle state is not colour-only
-    expect(all(row('main task')).filter(n => n.tag === 'button').map(n => n.props['aria-pressed'])).toEqual([false, true])
+    expect(all(row('main task')).filter(n => n.tag === 'button' && n.props.class !== 'open').map(n => n.props['aria-pressed'])).toEqual([false, true])
     // opening another run keeps the marks
-    row('third task').props.onClick(); await settle()
+    openBtn('third task').props.onClick(); await settle()
     expect(streams.map(s => s.url)).toEqual(['/api/runs/r3/events'])
     compare()!.props.onClick(); await settle()
     expect(streams.map(s => s.url).slice(1).sort()).toEqual(['/api/runs/m1/events', '/api/runs/r1/events'])
@@ -672,6 +688,36 @@ test('A/B groups: only main runs can be marked; compare opens one stream per mar
   } finally { globalThis.EventSource = savedES }
 })
 
+test('runs rail: cards are buttons with a date, mark the open run, filter, and the A/B bar shows the counts', async () => {
+  const run = (id: string, started: number, task: string, extra: object = {}) => ({ id, harness: 'hh', task, workdir: '', started, active: false, reason: 'final', ...extra })
+  const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [run('r1', Date.UTC(2026, 0, 5, 12), 'first task'), run('r2', Date.UTC(2026, 0, 6, 12), 'second task')] })
+  globalThis.EventSource = class { static CLOSED = 2; set onmessage(_: unknown) {} set onerror(_: unknown) {} addEventListener() {} close() {} } as unknown as typeof EventSource
+  const cards = () => all(app.root).filter(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)))
+  expect(cards()).toHaveLength(2)
+  for (const c of cards()) expect(c.children.filter(n => n.tag === 'button').map(n => n.props.class)).toContain('open')
+  expect(textOf(cards()[0])).toContain(new Date(Date.UTC(2026, 0, 5, 12)).toLocaleString('en', { dateStyle: 'short', timeStyle: 'short' }))
+  expect(cards().some(c => /\bon\b/.test(String(c.props.class)))).toBe(false)
+  expect(textOf(app.root)).not.toContain('A: ')
+  all(cards()[0]).find(n => n.tag === 'button' && n.props.class === 'open')!.props.onClick(); await settle()
+  expect(cards().filter(c => /\bon\b/.test(String(c.props.class))).map(c => textOf(c).includes('first task'))).toEqual([true])
+  const box = all(app.root).find(n => n.tag === 'input' && n.props.type === 'search' && n.props['aria-label'] === 'Filter runs')!
+  box.value = 'SECOND'; box.on.input?.forEach(f => f({ target: box })); await settle()
+  expect(cards().map(c => textOf(c))).toHaveLength(1); expect(textOf(cards()[0])).toContain('second task')
+  all(cards()[0]).find(n => n.tag === 'button' && textOf(n) === 'A')!.props.onClick({ stopPropagation() {} }); await settle()
+  expect(textOf(app.root)).toContain('A: 1 · B: 0')
+})
+
+test('runs rail: in film mode the filter matches the masked task, not the hidden name', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/models': ['form-secret'], '/api/runs': [{ id: 'r1', harness: 'hh', task: 'ask form-secret', workdir: '', started: 1, active: false }], '/api/model-info': { takes: {} } })
+  await app.type('form-secret', true)
+  setFilm(true); await settle()
+  const cards = () => all(app.root).filter(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)))
+  const box = all(app.root).find(n => n.tag === 'input' && n.props.type === 'search')!
+  const filter = async (v: string) => { box.value = v; box.on.input?.forEach(f => f({ target: box })); await settle() }
+  await filter('form-secret'); expect(cards()).toHaveLength(0)
+  await filter('ask'); expect(cards()).toHaveLength(1); expect(textOf(cards()[0])).not.toContain('form-secret')
+})
+
 // ---- Request preview --------------------------------------------------------------
 /** What the server would answer: a body made of the config it was sent, enough for the diff to have something to say. */
 const fakePreview = (b: any) => ({ payload: { model: b.config.backend.model, temperature: b.config.backend.temperature,
@@ -683,22 +729,17 @@ const block = (root: N) => all(root).find(n => n.props.class === 'preview')
 const press = async (root: N, label: string) => { all(root).find(n => n.tag === 'button' && textOf(n) === label)!.props.onClick(); await settle() }
 const ranges = async (root: N, on: boolean) => { all(root).find(n => n.tag === 'input' && n.props.type === 'checkbox' && textOf(n.parent!).includes('read_file line ranges'))!.props.onChange({ target: { checked: on } }); await settle() }
 
-test('preview: closed sends nothing; opening sends the form and then the base', async () => {
+test('preview: shown with no run open: sends the form and then the base', async () => {
   const app = await mount({ ...PV, '/api/preview': fakePreview })
+  expect(block(app.root)).toBeDefined()
+  expect(previews(app).at(-2)!.body.config.tools.readRanges).toBeFalsy()
   await ranges(app.root, true)
-  expect(previews(app)).toHaveLength(0)
-  expect(block(app.root)).toBeUndefined()
-  await press(app.root, 'Request preview')
-  expect(previews(app).map(c => !!c.body.config.tools.readRanges)).toEqual([true, false])
+  expect(previews(app).slice(-2).map(c => !!c.body.config.tools.readRanges)).toEqual([true, false])
   expect(previews(app)[0].body).toMatchObject({ task: expect.any(String), config: { backend: { model: 'form-secret' } } })
-  await press(app.root, 'Hide request preview')
-  await ranges(app.root, false)
-  expect(previews(app)).toHaveLength(2)
 })
 
 test('preview: a toggle deep in the form shows in the diff; the same request says no change', async () => {
   const app = await mount({ ...PV, '/api/preview': fakePreview })
-  await press(app.root, 'Request preview')
   expect(textOf(block(app.root)!)).toContain(en['preview.noChange'])
   expect(textOf(block(app.root)!)).not.toContain('~ tool')
   await ranges(app.root, true)
@@ -711,7 +752,6 @@ test('preview: a toggle deep in the form shows in the diff; the same request say
 test('preview: an answer to a form that has changed since is not shown', async () => {
   let release = (_: unknown) => {}, held = false
   const app = await mount({ ...PV, '/api/preview': (b: any) => !held && b.config.tools.readRanges ? (held = true, new Promise(r => { release = r })) : fakePreview(b) })
-  await press(app.root, 'Request preview')
   await ranges(app.root, true)   // its answer is held
   await ranges(app.root, false)  // answered at once
   expect(textOf(block(app.root)!)).toContain(en['preview.noChange'])
@@ -722,7 +762,6 @@ test('preview: an answer to a form that has changed since is not shown', async (
 
 test('preview: with no model picked it says so and asks nothing', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/preview': fakePreview })
-  await press(app.root, 'Request preview')
   expect(textOf(block(app.root)!)).toBe(en['app.pickModel'])
   expect(previews(app)).toHaveLength(0)
 })
@@ -730,7 +769,6 @@ test('preview: with no model picked it says so and asks nothing', async () => {
 test('preview: a keyed backend before model info says "not known yet", not a refusal the run would not make', async () => {
   const app = await mount({ '/api/harnesses': [{ name: 'a' }], '/api/harnesses/a': anthropic, '/api/runs': [], '/api/preview': { refuse: 'maxTokens' } })
   await app.load('a')
-  await press(app.root, 'Request preview')
   expect(app.infos()).toHaveLength(0)
   expect(textOf(block(app.root)!)).toContain(en['preview.unknownInfo'])
   expect(textOf(block(app.root)!)).not.toContain('max_tokens')
@@ -744,7 +782,6 @@ test('preview: a keyed backend before model info says "not known yet", not a ref
 test('preview: text from the file is escaped and stands below the page\'s own lines', async () => {
   const evil = 'sys \u202ex' + ' '.repeat(200) + en['preview.noChange']
   const app = await mount({ ...PV, '/api/harnesses/tuned': harness({ systemPrompt: 'old' }), '/api/preview': (b: any) => fakePreview({ ...b, config: { ...b.config, systemPrompt: b.config.tools.readRanges ? evil : 'old' } }) })
-  await press(app.root, 'Request preview')
   await ranges(app.root, true)
   const b = block(app.root)!, own = b.children.find(n => n.props.class === 'preview-own')!, file = b.children.find(n => n.props.class === 'preview-file')!
   expect(b.children.filter(n => n.tag === 'div')).toEqual([own, file])
@@ -760,8 +797,7 @@ test('preview: film mode shows neither the form\'s model nor the base\'s', async
     '/api/preview': fakePreview })
   await app.load('tuned')            // no model in the form yet: the harness brings its own
   await app.type('form-secret', true)
-  setFilm(true)
-  await press(app.root, 'Request preview')
+  setFilm(true); await settle()
   const text = textOf(block(app.root)!)
   expect(text).toContain('made for model')
   expect(text).not.toContain('base-secret')
@@ -770,7 +806,6 @@ test('preview: film mode shows neither the form\'s model nor the base\'s', async
 
 test('preview: the base moves on a load, not on a family button or a toggle', async () => {
   const app = await mount({ ...PV, '/api/harnesses/tuned': harness({ systemPrompt: 'TUNED' }), '/api/preview': fakePreview })
-  await press(app.root, 'Request preview')
   const base = () => previews(app).at(-1)!.body.config, form = () => previews(app).at(-2)!.body.config
   const first = base().systemPrompt
   await press(app.root, 'qwen3')
@@ -784,18 +819,15 @@ test('preview: the base moves on a load, not on a family button or a toggle', as
 test('preview: a request that differs where the diff does not look says order only; a rejected call shows its message', async () => {
   let n = 0
   const app = await mount({ ...PV, '/api/preview': (b: any) => ({ payload: { ...fakePreview(b).payload, messages: [{ role: 'system', content: n++ % 2 ? 'a\nb' : 'b\na' }] } }) })
-  await press(app.root, 'Request preview')
   expect(textOf(block(app.root)!)).toContain(en['preview.orderOnly'])
   expect(textOf(block(app.root)!)).not.toContain(en['preview.noChange'])
   const bad = await mount({ ...PV, '/api/preview': () => new Response(JSON.stringify({ errors: ['backend.temperature must be a number'] }), { status: 400 }) })
-  await press(bad.root, 'Request preview')
   expect(textOf(block(bad.root)!)).toContain('backend.temperature must be a number')
   expect(all(block(bad.root)!).some(x => x.tag === 'pre')).toBe(false)
 })
 
 test('preview: what the page knows of the model goes along, and its late arrival or a new task asks again', async () => {
   const app = await mount({ ...PV, '/api/model-info': { takes: { temperature: false }, maxOutput: 4096, nCtx: 8192, takesFrom: 'x' }, '/api/preview': fakePreview })
-  await press(app.root, 'Request preview')
   expect(previews(app).at(-1)!.body.info).toEqual({ takes: { temperature: false }, maxOutput: 4096 })
   const n = previews(app).length
   const box = all(app.root).find(x => x.tag === 'textarea' && x.props.class === 'task')!
@@ -810,7 +842,6 @@ test('preview: the base moves on a save, and takes the form\'s backend whole —
   const keyed = harness({ systemPrompt: 'KEYED', backend: { kind: 'openai', baseUrl: 'https://api.example.com/v1', model: 'k', temperature: 0, apiKeyEnv: 'BASE_API_KEY' } })
   const app = await mount({ ...PV, '/api/harnesses/tuned': keyed, '/api/preview': fakePreview })
   await app.load('tuned')   // the form has a model already: its own backend stays
-  await press(app.root, 'Request preview')
   const base = () => previews(app).at(-1)!.body.config, form = () => previews(app).at(-2)!.body.config
   expect(base()).toMatchObject({ systemPrompt: 'KEYED', backend: { kind: 'ollama', model: 'form-secret' } })
   expect(base().backend).not.toHaveProperty('apiKeyEnv')
@@ -824,18 +855,16 @@ test('preview: the base moves on a save, and takes the form\'s backend whole —
 
 test('preview: the lines for too large, cut, no base and an MCP server; a refused call is shown escaped', async () => {
   const big = await mount({ ...PV, '/api/preview': { tooLarge: 1234567 } })
-  await press(big.root, 'Request preview')
   expect(textOf(block(big.root)!)).toContain(en['preview.tooLarge'].replace('{n}', '1234567'))
   const long = await mount({ ...PV, '/api/preview': { payload: { messages: [{ role: 'system', content: 'x'.repeat(30000) }] } } })
-  await press(long.root, 'Request preview')
   expect(textOf(block(long.root)!)).toMatch(/The request below is cut: 1\d{4} more characters/)
   expect(textOf(all(block(long.root)!).find(x => x.tag === 'pre')!)).toHaveLength(20000)
   let n = 0
   const noBase = await mount({ ...PV, '/api/harnesses/tuned': harness({ mcpServers: { 'form-secret-fs': { command: 'x' } } }),
     '/api/preview': (b: any) => n++ % 2 ? new Response(JSON.stringify({ errors: ['unknown tool: a\u202eb'] }), { status: 400 }) : fakePreview(b) })
+  n = 0
   await noBase.load('tuned')
-  setFilm(true)
-  await press(noBase.root, 'Request preview')
+  setFilm(true); await settle()
   const text = textOf(block(noBase.root)!)
   expect(text).toContain(en['preview.noBase'])
   expect(text).toContain('unknown tool: a\\u202eb')
@@ -860,7 +889,7 @@ test('an opened run has a header: harness, model, id, why it ended; × closes th
   const es = streamsOf()
   try {
     expect(headOf(app.root)).toBeUndefined()
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'zed-7b' } }))
     es.streams[0].onmessage!(ev(1, { type: 'done', reason: 'final' })); await settle()
     const h = textOf(headOf(app.root)!)
@@ -878,7 +907,7 @@ test('film mode: the header does not name the run\'s model', async () => {
   const es = streamsOf()
   try {
     setFilm(true)
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'qwen-secret' } })); await settle()
     expect(textOf(headOf(app.root)!)).toContain('r1')
     expect(textOf(headOf(app.root)!)).not.toContain('qwen-secret')
@@ -908,7 +937,7 @@ test('after an example, a normal run shows neither its PASS nor its harness', as
     expect(textOf(headOf(app.root)!)).toContain('exharness')
     answers['/api/runs'] = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }]
     es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle() // refreshes the list
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     const h = headOf(app.root)!
     expect(textOf(h)).toContain('bare')
     expect(textOf(h)).not.toContain('exharness')
@@ -922,14 +951,38 @@ test('the context bar reads the run\'s own num_ctx, not the form\'s', async () =
   const es = streamsOf()
   const bar = () => all(app.root).find(n => n.tag === 'small' && textOf(n).includes('tok'))!
   try {
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'm', options: { num_ctx: 4096 } } }))
     es.streams[0].onmessage!(ev(1, { type: 'context_stats', estimatedTokens: 100, droppedChars: 0, budgetTokens: 3000 })); await settle()
     expect(textOf(bar())).toContain('num_ctx 4096')
     expect(textOf(bar())).not.toContain('num_ctx 8192')
-    all(app.root).find(n => n.tag === 'div' && n.props.onClick && textOf(n).includes('second task'))!.props.onClick(); await settle()
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('second task'))!.props.onClick(); await settle()
     es.streams[1].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'm' } }))
     es.streams[1].onmessage!(ev(1, { type: 'context_stats', estimatedTokens: 100, droppedChars: 0, budgetTokens: 3000 })); await settle()
     expect(textOf(bar())).not.toContain('num_ctx')
   } finally { es.restore() }
+})
+
+test('the stage shows the request before any run; an open run replaces it and × brings it back, the runs rail stays', async () => {
+  const runs = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }]
+  const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': runs, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    expect(textOf(block(app.root)!)).toContain(en['app.pickModel'])
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    expect(block(app.root)).toBeUndefined()
+    expect(textOf(app.root)).toContain('first task')
+    all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
+    expect(textOf(block(app.root)!)).toContain(en['app.pickModel'])
+  } finally { es.restore() }
+})
+
+test('one shell: a product name h1, a lede under Start here, a model label, a refused model list is a warning', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': new Response('no', { status: 500 }) })
+  const all_ = all(app.root)
+  expect(textOf(all_.find(n => n.tag === 'h1')!)).toBe('llm-harness-builder')
+  expect(textOf(app.root)).toContain('See what your agent harness really sends to the model, and why a run fails.')
+  expect(all_.some(n => n.tag === 'label' && textOf(n) === 'Model')).toBe(true)
+  expect(textOf(all_.find(n => n.tag === 'h2' && textOf(n).startsWith('Runs'))!)).toContain('Example bench →')
+  expect(all_.some(n => String(n.props.class ?? '').split(' ').includes('warn') && textOf(n).startsWith('cannot list models'))).toBe(true)
 })

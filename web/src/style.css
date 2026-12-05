@@ -17,19 +17,26 @@
 body { margin: 0; }
 .app { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 .layout { display: grid; grid-template-columns: 440px 1fr; height: 100%; min-height: 0; }
-.layout.bench { grid-template-columns: 500px 1fr; }
+.layout.wb { grid-template-columns: 440px minmax(0, 1fr) 280px; }
+.layout.bench { grid-template-columns: 440px 1fr; }
 .tabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .tabs button { min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; }
 .tabs button:hover:not(:disabled) { background: none; color: var(--text); }
 .tabs button.on { color: var(--text); border-bottom-color: var(--text); }
 .tabs .settings { margin-left: auto; }
+.tabs .brand { margin: 0 12px 0 0; align-self: center; font: 600 13px var(--sans); }
+h2.head { font: 600 14px var(--sans); margin: 0 0 8px; }
+h3.head { font: 600 13px var(--sans); margin: 16px 0 6px; }
+fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+dialog label { display: flex; gap: 6px; font: 400 14px var(--sans); color: var(--text); }
 dialog { padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
 dialog::backdrop { background: rgb(0 0 0 / .4); }
 .col { overflow: auto; padding: 16px 20px; }
 .col.left { border-right: 1px solid var(--line); background: var(--surface); }
+.col.rail { border-left: 1px solid var(--line); }
 /* .label: a heading with buttons in it. A <label> hands any click on it to its first button, so a click on the name would apply a preset. */
 label, .label { display: block; margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
-input[type=text], input[type=number], select, textarea {
+input[type=text], input[type=number], input[type=search], select, textarea {
   width: 100%; box-sizing: border-box; min-height: 34px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px;
   background: var(--surface); color: var(--text); font: 13px var(--mono);
 }
@@ -43,7 +50,10 @@ input:disabled, select:disabled, textarea:disabled { background: var(--sunk); co
 textarea { min-height: 90px; line-height: 1.5; }
 button { font: 500 13px var(--sans); min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
 button:hover:not(:disabled) { background: var(--sunk); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
 button:disabled { color: var(--muted); cursor: default; opacity: .6; }
+button.primary:disabled { background: var(--surface); border-color: var(--line); color: var(--muted); }
 /* Controls side by side (select, input, button) share the line; the select takes what its options need. */
 .row { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
 .row > input { width: auto; flex: 1 1 6em; min-width: 0; }
@@ -81,16 +91,29 @@ label[title], .label > span[title], .row > span[title], th[title], summary[title
 .bar { height: 10px; background: var(--sunk); border-radius: 5px; overflow: hidden; margin: 4px 0; }
 .bar > div { height: 100%; background: var(--accent); }
 .runs { font: 12px var(--mono); }
-/* One card per run: what it is on the left, how it went (turns, tool calls, time) on the right. */
-.runs > div { cursor: pointer; margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow-wrap: anywhere; }
-.runs > div:hover { border-color: var(--muted); }
+/* One card per run: a full-width button (what it is, how it went, the task) and, on its own row, the A/B marks. */
+.runs .card { margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow-wrap: anywhere; }
+.runs .card:hover { border-color: var(--muted); }
+.runs .card.session { border-left: 3px solid var(--accent); }
+.runs .card.sub { margin-left: 18px; }
+.runs .card.on { border-color: var(--accent); background: var(--accent-bg); }
+.runs button.open { display: block; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 4px; white-space: normal; overflow-wrap: anywhere; min-height: 0; }
+.runs button.open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Bench and Proxy lists still use plain div cards (until they become buttons too). */
+.runs > div:not(.card) { cursor: pointer; margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow-wrap: anywhere; }
+.runs > div:not(.card):hover { border-color: var(--muted); }
 .runs > div.session { border-left: 3px solid var(--accent); }
 .runs > div.sub { margin-left: 18px; }
-.runs .line { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
-.runs .line > :last-child { margin-left: auto; color: var(--muted); white-space: nowrap; }
-/* One line no matter what: the left side gives way with an ellipsis, the right side stays whole. */
-.runs .line.one { flex-wrap: nowrap; }
-.runs .line.one > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runs div.line { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
+.runs div.line > :last-child { margin-left: auto; color: var(--muted); white-space: nowrap; }
+.runs div.line.one { flex-wrap: nowrap; }
+.runs div.line.one > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runs span.line { display: block; }
+.runs .actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
+.runs .actions button { min-width: 24px; min-height: 24px; padding: 0 6px; font-size: 11px; }
+.runs .actions button.on { background: var(--accent-bg); color: var(--accent); }
+.col.rail > input[type=search] { width: 100%; margin-bottom: 8px; }
+.abbar { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 -20px 8px; padding: 8px 20px; background: var(--bg); border-bottom: 1px solid var(--line); font: 12px var(--mono); }
 .browse { position: relative; }
 .backdrop { position: fixed; inset: 0; z-index: 9; }
 /* Drops over the page below it; nothing under it moves. */
@@ -162,9 +185,6 @@ h5.group { margin: 16px 0 4px; font: 600 11px var(--sans); letter-spacing: .06em
 .groups .grun { border-top: 1px solid var(--line); padding: 6px 0; }
 .groups .chips { display: flex; flex-wrap: wrap; gap: 6px; } .groups .chip { white-space: normal; overflow-wrap: anywhere; }
 .groups .grun pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font: 12px var(--mono); }
-.runs .marks { float: right; display: inline-flex; gap: 4px; }
-.runs .marks button { padding: 0 6px; font-size: 11px; }
-.runs .marks button.on { background: var(--accent-bg); color: var(--accent); }
 .stubbed { color: var(--stub); border: 1px dashed var(--stub); border-radius: 4px; padding: 0 5px; }
 /* The task box grows with its text (no JS); a browser without field-sizing keeps the min height and the resize handle. */
 textarea.task { field-sizing: content; min-height: 50px; }
@@ -188,7 +208,7 @@ button.link:hover:not(:disabled) { background: none; }
 :root[data-film] body { zoom: 1.25; }
 :root[data-film] .app { height: 80vh; } /* 100vh / zoom */
 :root[data-film] .film-hide { display: none; }
-.evolve { overflow: auto; min-height: 0; padding: 16px max(20px, calc((100% - 760px) / 2)); } /* the page scrolls, its column stays readable */ .evolve h3 { display: flex; gap: 8px; align-items: center; }
+.page { overflow: auto; min-height: 0; padding: 16px max(20px, calc((100% - 760px) / 2)); } /* the page scrolls, its column stays readable */ .page h2.head { display: flex; gap: 8px; align-items: center; }
 .tabs .chip { margin-left: 6px; }
 .evolve pre { max-height: 260px; overflow: auto; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .evolve .block { padding: 8px 10px; border-radius: 6px; margin: 8px 0; } .evolve .warn.block { background: var(--warn-bg); } .evolve .err.block { background: var(--err-bg); }
@@ -198,7 +218,6 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .evolve ul.notes li { display: flex; gap: 8px; justify-content: space-between; align-items: flex-start; padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .evolve ul.notes .muted { font: 12px var(--mono); }
 .evolve ul.changes { list-style: none; padding: 0; } .evolve ul.changes li { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .evolve .line .chip { margin-right: 4px; }
-.proxy { padding: 8px 0; }
 .proxy-form { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; align-items: start; max-width: 720px; }
 .proxy-form div { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; } .proxy-form div input { width: 100%; }
 .proxy-card { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 8px 0; max-width: 720px; }
@@ -212,7 +231,6 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .sources .src-row { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 1px 0; font: inherit; color: inherit; cursor: pointer; }
 .sources .src-row:disabled { cursor: default; }
 .preview { margin: 8px 0; }
-.preview-toggle { margin-top: 8px; }
 .preview pre { max-height: 320px; overflow: auto; margin: 6px 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; font: 12px var(--mono); }
 .run-head > :last-child { margin-left: auto; }

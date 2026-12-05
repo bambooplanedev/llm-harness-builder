@@ -8,7 +8,7 @@ import { t, tn, T, lang } from './i18n'
 import Diff from './Diff.vue'
 import type { DiffSide } from '../../src/core/diff'
 import { shown } from './film'
-import { reasonTone } from './runInfo'
+import { reasonTone, nearBottom } from './runInfo'
 
 const emit = defineEmits<{ toWorkbench: [config: HarnessConfig, workdir: string]; example: [on: boolean] }>()
 /** The Workbench form's model: New bench always runs on it. `example`: the shipped recorded bench, read-only — its backend is not yours. */
@@ -208,7 +208,7 @@ const silence = computed(() => active.value ? now.value - (active.value.events.a
 // A bench run takes up to 30 minutes: without this, "live" means "scroll it yourself".
 watch(() => events.value.length, async () => {
   const el = pane.value
-  if (!el || el.scrollHeight - el.scrollTop - el.clientHeight > 80) return // measured before the patch: flush is 'pre'
+  if (!el || !nearBottom(el)) return // measured before the patch: flush is 'pre'
   await nextTick()
   el.scrollTop = el.scrollHeight
 })
@@ -225,7 +225,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
 <template>
   <div class="layout bench">
     <div class="col left">
-      <h4>Bench <button class="link" @click="emit('example', !example)">{{ example ? 'your benches' : 'Examples' }}</button></h4>
+      <h2 class="head">Bench <button class="link" @click="emit('example', !example)">{{ example ? 'your benches' : 'Examples' }}</button></h2>
       <div v-if="example" class="hint">{{ t('bench.exampleNote') }}</div>
       <div v-else class="actions">
         <button @click="toggleNew">New bench</button>
@@ -278,7 +278,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <p>{{ t('bench.consent') }}</p>
         <pre class="consent">{{ pending.text }}</pre>
         <label class="accept"><input type="checkbox" :checked="accepted" @change="accepted = ($event.target as HTMLInputElement).checked"> I accept these commands</label>
-        <div class="row"><button :disabled="!accepted || starting" @click="start(pending.call, pending.hash, pending.done)">Start</button> <button @click="pending = undefined">Cancel</button></div>
+        <div class="row"><button class="primary" :disabled="!accepted || starting" @click="start(pending.call, pending.hash, pending.done)">Start</button> <button @click="pending = undefined">Cancel</button></div>
       </div>
       <div v-if="newOpen" class="table-wrap new-bench">
         <h5 class="group">Harnesses <span class="muted">· {{ t('bench.fromHarnesses') }}</span></h5>
@@ -293,7 +293,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </div>
         <div class="warn">{{ tn('bench.runsWarn', picked.length * runsPer) }}</div>
         <div class="hint">{{ t('bench.autoApproves') }}</div>
-        <button :disabled="starting || !!pending || !picked.length || !props.backend.model" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
+        <button class="primary" :disabled="starting || !!pending || !picked.length || !props.backend.model" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
       </div>
       <template v-if="result">
         <div class="bench-head">

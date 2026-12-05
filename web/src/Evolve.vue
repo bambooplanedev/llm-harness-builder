@@ -119,8 +119,8 @@ const clearNotes = () => { if (confirm(t('evolve.clearConfirm'))) void loadNotes
 
 <template>
   <!-- Leaving the tab unmounts this page: the job lives in serve, not here. -->
-  <div class="evolve">
-    <h3>Evolve <span class="chip">{{ state }}</span></h3>
+  <div class="evolve page">
+    <h2 class="head">Evolve <span class="chip">{{ state }}</span></h2>
     <p class="muted">{{ t('evolve.lede') }}</p>
     <div class="row"><label for="evolve-harness">Harness</label><select id="evolve-harness" :value="running?.harness ?? harness" :disabled="!!running" @change="harness = ($event.target as HTMLSelectElement).value"><option v-for="n in harnessNames" :key="n" :value="n">{{ n }}</option><option v-if="running && !harnessNames.includes(running.harness)" :value="running.harness">{{ running.harness }}</option></select></div>
     <div class="hint">{{ t('evolve.saved') }}</div>
@@ -140,7 +140,7 @@ const clearNotes = () => { if (confirm(t('evolve.clearConfirm'))) void loadNotes
       <div v-else class="warn block">{{ plan.reference }}</div>
     </section>
     <div class="row">
-      <button :disabled="!canStart" @click="start">Start</button>
+      <button class="primary" :disabled="!canStart" @click="start">Start</button>
       <span class="err">{{ error }}</span>
     </div>
 
@@ -192,7 +192,7 @@ const clearNotes = () => { if (confirm(t('evolve.clearConfirm'))) void loadNotes
     <p v-else-if="status.bench" class="muted">{{ t('evolve.bench') }}</p>
     <p v-else class="muted">{{ t('evolve.idle') }}</p>
 
-    <h4>Notes</h4>
+    <h3 class="head">Notes</h3>
     <p class="muted">{{ t(notesOn ? 'evolve.notesOn' : 'evolve.notesOff', { harness: current }) }}</p>
     <div v-if="notesError" class="err">{{ notesError }}</div>
     <div v-else-if="!notes.length" class="muted">{{ t('evolve.noNotes') }}</div>
