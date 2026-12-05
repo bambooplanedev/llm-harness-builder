@@ -61,4 +61,8 @@ describe('run facts', () => {
     expect(o.answer).toBe('x\\u202ey')
     expect(o.check!.command).toBe('c\\u202ed')
   })
+  it('outcome does not throw on a hostile trace whose command is not a string', () => {
+    expect(outcome(ev({ type: 'final_check', command: 7, passed: true })).check).toEqual({ passed: true, command: '7' })
+    expect(outcome(ev({ type: 'final_check', passed: true })).check).toEqual({ passed: true, command: '' })
+  })
 })

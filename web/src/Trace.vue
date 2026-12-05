@@ -170,7 +170,7 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
     <template v-for="e in evs" :key="e.seq">
       <template v-if="e.type === 'llm_response'">
         <div v-if="e.reasoning" class="ev think"><details class="think"><summary>thinking · {{ tn('count.lines', e.reasoning.split('\n').length) }}</summary><div class="muted">{{ e.reasoning }}</div></details></div>
-        <div class="ev assistant">{{ (e.content ?? '').trim() || t('trace.emptyContent') }}<small v-if="e.costUsd !== undefined" class="muted"> · ${{ Number(e.costUsd.toPrecision(4)) }}</small></div>
+        <div class="ev assistant">{{ (typeof e.content === 'string' ? e.content : '').trim() || t('trace.emptyContent') }}<small v-if="e.costUsd !== undefined" class="muted"> · ${{ Number(e.costUsd.toPrecision(4)) }}</small></div>
       </template>
       <div v-else-if="e.type === 'parse_error'" class="ev parse_error">parse error: {{ e.message }}<span v-if="e.droppedChars"> · {{ tn('trace.dropped', e.droppedChars) }}</span></div>
       <div v-else-if="e.type === 'tool_call'" class="ev tool_call">{{ e.call.name }} {{ pretty(e.call.args) }}</div>

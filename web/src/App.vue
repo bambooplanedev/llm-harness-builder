@@ -189,7 +189,8 @@ const refusalFix = computed(() => {
 })
 /** A Claude Code session is one group at the place of its newest run: mains first, then subagents, each oldest first. A group without a main still gets its head, on its first member. */
 const runFilter = ref('')
-const when = (ms: number) => new Date(ms).toLocaleString(lang.value, { dateStyle: 'short', timeStyle: 'short' })
+const fmt = computed(() => new Intl.DateTimeFormat(lang.value, { dateStyle: 'short', timeStyle: 'short' }))
+const when = (ms: number) => fmt.value.format(ms)
 /** What names a run to a screen reader: its harness and start, or its task when it has no harness (recorded before harness names existed). */
 const runName = (r: RunSummary) => shown(r.harness ? `${r.harness} ${when(r.started)}` : showableText(r.task), names.value)
 const listed = computed(() => {
@@ -218,7 +219,7 @@ async function load(name: string, keepBackend = false) {
   let c: HarnessConfig, file: string
   try { c = await api.harness(name); file = await digest(c) } catch (e) { error.value = (e as Error).message; return false } // the form and what it came from stay
   config.value = { ...c, backend: keeps ? config.value.backend : c.backend }
-  rebase(); loaded.value = name; loadedFile.value = file; saved.value = ''; restored.value = false; strippedDraft.value = false; fromBench.value = undefined; formFolded.value = false
+  rebase(); loaded.value = name; loadedFile.value = file; saved.value = ''; restored.value = false; strippedDraft.value = false; fromBench.value = undefined; formFolded.value = false; error.value = ''
   return true
 }
 /** Evolve's Load vN: the tab changes only once the form holds the version, so a refused discard keeps the review. */
@@ -324,7 +325,7 @@ async function toModel() { tab.value = 'workbench'; formFolded.value = false; aw
 function toWorkbench(c: HarnessConfig, from: string) {
   if (!discard()) return
   const was = config.value.backend
-  config.value = JSON.parse(JSON.stringify(c)); rebase(); loaded.value = ''; saved.value = ''; restored.value = false; strippedDraft.value = false
+  config.value = JSON.parse(JSON.stringify(c)); rebase(); loaded.value = ''; loadedFile.value = ''; saved.value = ''; restored.value = false; strippedDraft.value = false
   const { kind, baseUrl, model, apiKeyEnv } = config.value.backend
   const changed = kind !== was.kind || baseUrl !== was.baseUrl || model !== was.model || apiKeyEnv !== was.apiKeyEnv
   fromBench.value = { harness: c.name, bench: from, ...changed ? { backend: { kind, baseUrl, model, apiKeyEnv } } : {} }

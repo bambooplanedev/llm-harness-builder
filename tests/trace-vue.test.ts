@@ -577,6 +577,11 @@ test('a reply with no content still renders', async () => {
   expect(await render({ events: evs })).toContain(en['trace.emptyContent'])
 })
 
+test('a reply whose content is not a string still renders', async () => {
+  const evs = [{ seq: 0, turn: 1, ts: 0, type: 'llm_response', content: { x: 1 }, raw: {}, latencyMs: 1 }] as unknown as HarnessEvent[]
+  expect(await render({ events: evs })).toContain(en['trace.emptyContent'])
+})
+
 test('the inspector captions request and response; the diff comes before sources', async () => {
   const a = files([['/home/u/proj/CLAUDE.md', 'keep it short']]), b = files([['/home/u/proj/CLAUDE.md', 'keep it short\nuse tabs']])
   const v = await opened([reqEv(0, 1, a), resp(1, 1, 'ok'), reqEv(2, 2, b), resp(3, 2, 'ok')])

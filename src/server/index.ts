@@ -30,10 +30,10 @@ export type ServerOpts = { port: number; runsDir: string; harnessesDir: string; 
 const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' }
 const MAX_BODY_BYTES = 5e6
 
-/** A bench JSON the page may name: one plain segment ending in .json. */
 /** Runs per harness the page may ask for: New bench and Run bench again share it. */
 const isRuns = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 50
 const RUNS_ERROR = 'n must be an integer from 1 to 50'
+/** A bench JSON the page may name: one plain segment ending in .json. */
 const benchName = (f: unknown): f is string => typeof f === 'string' && safeName(f) && f.endsWith('.json')
 /** The words for a key the environment of serve does not hold, or undefined. */
 const keyMissing = (b: HarnessConfig['backend']) => {

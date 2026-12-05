@@ -76,6 +76,6 @@ export function outcome(events: HarnessEvent[]): { answer?: string; check?: { pa
   const fc = events[lastIndex(events, 'final_check')]
   return {
     answer: line === undefined ? undefined : showableText([...line.trim()].slice(0, 160).join('')),
-    check: fc?.type === 'final_check' ? { passed: fc.passed, command: showableText(fc.command) } : undefined,
+    check: fc?.type === 'final_check' ? { passed: fc.passed, command: showableText(String(fc.command ?? '')) } : undefined,
   }
 }

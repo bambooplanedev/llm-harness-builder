@@ -129,7 +129,7 @@ not recognise still shows, and an approval shows its command exactly as it will 
 the same switch, **Film mode**: it writes `film=1` to the address and drops `bench=`. Film covers
 Workbench and Bench, and also hides Evolve's repo row and Proxy's upstream.
 
-On a first open, with no runs yet, **Start here** (always English), above the request preview, walks through three steps: open a
+On a first open, with no runs yet, **Start here** (always English), under the request preview, walks through three steps: open a
 recorded PASS run and a FAIL one, open the example bench, then make a run of your own. **Example bench →** above
 the Runs list, and **Example bench** on the Bench tab, open the bench that ships with the package: read-only, no model needed.
 
