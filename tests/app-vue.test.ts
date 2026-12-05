@@ -1470,10 +1470,46 @@ test('Save as the loaded name after the file was deleted saves without asking', 
   expect(c.asked).toEqual([])
   expect(puts(app)).toBe(0)
   answers['/api/harnesses/tuned'] = (b: unknown) => b ? { ok: true } : new Response(JSON.stringify({ error: 'not found' }), { status: 404 })
+  answers['/api/harnesses'] = [] // gone: the list no longer names it either
   await press(app.root, 'Save as')
   expect(c.asked).toEqual([])
   expect(puts(app)).toBe(1)
   expect(textOf(all(app.root).find(n => n.props.role === 'alert')!)).toBe('')
+})
+
+test('Save as the loaded name asks when the server cannot read the file but still lists it; no sends no PUT', async () => {
+  const answers: Record<string, unknown> = { ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) }
+  const app = await mount(answers)
+  await app.load('tuned')
+  // a hand edit left a syntax error: its read is a 404 as a gone file's is, but the list still names it
+  answers['/api/harnesses/tuned'] = (b: unknown) => b ? { ok: true } : new Response(JSON.stringify({ error: 'not found' }), { status: 404 })
+  const c = counting()
+  await press(app.root, 'Save as')
+  expect(c.asked).toEqual([en['app.overwriteChanged'].replace('{name}', 'tuned')])
+  expect(puts(app)).toBe(0)
+  // a list that fails is said, and nothing is saved or asked
+  answers['/api/harnesses'] = new Response(JSON.stringify({ error: 'boom' }), { status: 500 })
+  c.answer = true
+  await press(app.root, 'Save as')
+  expect(textOf(all(app.root).find(n => n.props.role === 'alert')!)).toBe('boom')
+  expect(c.asked).toHaveLength(1)
+  expect(puts(app)).toBe(0)
+})
+
+test('a pick while Save as checks the file loads nothing: the save writes the form that was on screen', async () => {
+  const answers: Record<string, unknown> = { ...base, '/api/harnesses': [{ name: 'tuned' }, { name: 'other' }],
+    '/api/harnesses/tuned': harness({ name: 'tuned', systemPrompt: 'TUNED' }), '/api/harnesses/other': harness({ name: 'other', systemPrompt: 'OTHER' }) }
+  const app = await mount(answers)
+  await app.load('tuned')
+  let release!: () => void
+  const gate = new Promise<void>(r => { release = r })
+  answers['/api/harnesses/tuned'] = async (b: unknown) => { if (b) return { ok: true }; await gate; return harness({ name: 'tuned', systemPrompt: 'TUNED' }) }
+  counting()
+  await press(app.root, 'Save as') // held at the pre-save GET
+  await app.load('other')
+  release(); await settle()
+  expect(app.calls.some(c => c.url === '/api/harnesses/other')).toBe(false)
+  expect(app.calls.filter(c => c.url === '/api/harnesses/tuned' && c.body).map(c => c.body.systemPrompt)).toEqual(['TUNED'])
 })
 
 test('a refused Save as shows the error, no Saved line, keeps "unsaved changes" and the draft', async () => {

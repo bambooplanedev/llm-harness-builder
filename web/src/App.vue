@@ -191,7 +191,7 @@ async function refreshLists() { harnessNames.value = (await api.harnesses()).map
  *  leaves the second alone — unless no model is picked yet (models never listed), when the
  *  harness's own backend is the only usable one. True when the form was replaced, false on a refused discard. */
 async function load(name: string, keepBackend = false) {
-  if (!name) return false
+  if (!name || saving.value) return false // a Save as in flight writes the form it started with, not one loaded under it
   const keeps = keepBackend || !!config.value.backend.model
   if (!discard(keeps)) return false
   let c: HarnessConfig, file: string
@@ -203,7 +203,7 @@ async function load(name: string, keepBackend = false) {
 /** Evolve's Load vN: the tab changes only once the form holds the version, so a refused discard keeps the review. */
 const useVersion = async (name: string, keep: boolean) => { if (await load(name, keep)) tab.value = 'workbench' }
 /** Asks only when the write could replace something the form did not come from: the loaded file changed on disk since, or
- *  another harness of that name in any case. The loaded file unchanged, gone (404), or a new name: saved without asking. */
+ *  another harness of that name in any case. The loaded file unchanged, gone (404 and no longer listed), or a new name: saved without asking. */
 async function saveAs(name: string) {
   if (saving.value) return
   saving.value = true
@@ -215,7 +215,11 @@ async function saveAs(name: string) {
         // nothing to compare (a draft that lost a secret, no crypto.subtle): not known to have changed, nor to be the file loaded
         if (!now || !loadedFile.value) ask = t('app.overwrite', { name })
         else if (now !== loadedFile.value) ask = t('app.overwriteChanged', { name })
-      } catch (e) { if ((e as { status?: number }).status !== 404) throw e } // by status: every unknown route says 'not found' too
+      } catch (e) {
+        if ((e as { status?: number }).status !== 404) throw e // by status: every unknown route says 'not found' too
+        // the server says 404 for a file it cannot read or parse too (a hand edit mid-way), yet lists it: gone only when unlisted
+        if ((await api.harnesses()).some(h => h.name === name)) ask = t('app.overwriteChanged', { name })
+      }
     } else {
       // the exact name first: with both listed, Tuned writes Tuned.json
       const hit = harnessNames.value.includes(name) ? name : harnessNames.value.find(n => n.toLowerCase() === name.toLowerCase())
