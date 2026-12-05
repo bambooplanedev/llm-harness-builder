@@ -86,7 +86,7 @@ function pick(turn: number) {
   const el = turnEls.get(turn)
   const d = el?.querySelector('details.inspector') as HTMLDetailsElement | null
   if (d) d.open = true
-  el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  ;(d ?? el)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 /** Computed from the events as recorded (cached per event), then filmed: the result is small, the bodies are not. */
 const filmed = new WeakMap<object, { key: string; out: unknown }>()
@@ -158,7 +158,7 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
     <div v-if="turn > 0" class="turn-head">{{ turnHead(turn, evs) }} <button v-if="differTurns.has(turn)" class="chip warn" @click="pick(turn)">differs</button></div>
     <template v-for="e in evs" :key="e.seq">
       <div v-if="e.type === 'llm_response'" class="ev assistant">
-        <div v-if="e.reasoning" class="muted">thinking: {{ fold(e.seq, e.reasoning).text }} <button v-if="fold(e.seq, e.reasoning).total" class="link" @click="toggle(e.seq)">show all ({{ e.reasoning.split('\n').length }} lines)</button></div>{{ e.content || '(empty content)' }}
+        <div v-if="e.reasoning" class="muted">thinking: {{ fold(e.seq, e.reasoning).text }} <button v-if="fold(e.seq, e.reasoning).total" class="link" @click="toggle(e.seq)">show all ({{ e.reasoning.split('\n').length }} lines)</button></div>{{ e.content || t('trace.emptyContent') }}
         <small class="muted"> · {{ e.latencyMs }}ms<template v-if="e.costUsd !== undefined"> · ${{ Number(e.costUsd.toPrecision(4)) }}</template></small>
       </div>
       <div v-else-if="e.type === 'parse_error'" class="ev parse_error">parse error: {{ e.message }}<span v-if="e.droppedChars"> · {{ tn('trace.dropped', e.droppedChars) }}</span></div>
@@ -190,7 +190,7 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
       <div v-else-if="e.type === 'done'" class="ev" :class="{ parse_error: e.reason === 'final' && e.toolCallCount === 0 }"><b>done: {{ e.reason }}</b> · {{ e.turns }} turns · {{ e.toolCallCount }} tool calls<span v-if="endText"> · {{ endText }}</span><span v-if="e.reason === 'final' && e.toolCallCount === 0"> · {{ t('trace.quit') }}</span></div>
     </template>
     <div v-if="turn === events.at(-1)?.turn && openTurn && (liveText || !done)" class="ev assistant">
-      <small class="muted">{{ live.content ? 'answering' : 'thinking' }}…<span v-if="liveText"> ~{{ liveTok }} tok</span><span v-if="done"> · partial, not in the trace</span></small>
+      <small class="muted">{{ live.content ? t('trace.answering') : t('trace.thinkingLive') }}<span v-if="liveText"> ~{{ liveTok }} tok</span><span v-if="done"> · {{ t('trace.partial') }}</span></small>
       <div v-if="live.reasoning" class="muted">thinking: {{ shown(live.reasoning, names) }}</div>{{ shown(live.content ?? '', names) }}<span v-if="!done">▍</span>
     </div>
     <details class="inspector" @toggle="onToggle(turn, $event)"><summary>{{ turn === 0 ? 'setup' : `turn ${turn}` }} — raw request / response</summary>

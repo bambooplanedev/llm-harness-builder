@@ -168,7 +168,7 @@ const deleteNote = (id: string) => { if (confirm(t('evolve.deleteConfirm'))) voi
           <p>{{ t(review.changes.length ? 'evolve.diff' : 'evolve.noDiff', { name: review.name, harness: last.harness }) }}</p>
           <ul class="changes">
             <li v-for="c in review.changes" :key="c.path" :class="['change', { warn: !c.label }]">
-              <div><b>{{ c.label ?? 'outside what Evolve may change' }}</b> <small class="muted">{{ c.path }}</small></div>
+              <div><b>{{ c.label ?? t('evolve.outside') }}</b> <small class="muted">{{ c.path }}</small></div>
               <div v-if="c.path.startsWith('backend.')" class="muted">{{ t('evolve.backendKept') }}</div>
               <div v-if="c.added && !c.added.length && !c.removed?.length" class="muted">{{ t('evolve.sameLines') }}</div>
               <template v-else-if="c.added">

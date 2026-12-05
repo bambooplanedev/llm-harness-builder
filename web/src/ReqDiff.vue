@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { t } from './i18n'
+import { t, tn } from './i18n'
 import { isNoChange, type ReqDiff } from '../../src/core/diff'
 import { MAX_DIFF_LINES } from './reqDiffs'
 /** labelsA/labelsB: line → where it came from, in the old/new body; a labelled line says so instead of `system`, after its `#n`. */
@@ -33,13 +33,13 @@ const lines = computed<Line[]>(() => {
 })
 const shownLines = computed(() => lines.value.slice(0, MAX_DIFF_LINES))
 const more = computed(() => lines.value.length - MAX_DIFF_LINES)
-const none = computed(() => isNoChange(props.diff) ? `no change${'appended' in props.diff.messages && props.diff.messages.appended ? ` besides +${props.diff.messages.appended} appended` : ''}` : '')
+const none = computed(() => isNoChange(props.diff) ? 'appended' in props.diff.messages && props.diff.messages.appended ? t('reqdiff.appended', { n: props.diff.messages.appended }) : t('reqdiff.noChange') : '')
 </script>
 <template>
   <div class="reqdiff">
     <div class="hint" :title="hint ?? t('trace.reqDiff')">{{ title }}</div>
     <div v-if="none" class="rd-neutral">{{ none }}</div>
     <template v-else><div v-for="(l, i) in shownLines" :key="i" :class="'rd-' + l.kind">{{ l.text }}</div>
-      <div v-if="more > 0" class="rd-neutral">… {{ more }} more lines</div></template>
+      <div v-if="more > 0" class="rd-neutral">{{ tn('diff.more', more) }}</div></template>
   </div>
 </template>

@@ -169,7 +169,7 @@ function editMcp(text: string) {
     <div class="row film-hide">
       <select id="model-pick" :title="t('h.model')" v-model="config.backend.model"><option v-for="m in models" :key="m" :value="m">{{ m }}</option></select>
       <input type="text" aria-label="Model id" v-model.lazy="config.backend.model" placeholder="or type a model id">
-      <button @click="emit('refreshModels')">↻</button>
+      <button aria-label="Refresh model list" title="Refresh model list" @click="emit('refreshModels')">↻</button>
     </div>
     <div v-if="modelsError" class="warn film-hide">{{ modelsError }}</div>
     <div class="row">
@@ -214,7 +214,7 @@ function editMcp(text: string) {
     <details><summary :title="t('h.mcp')">MCP servers ({{ mcpCount() }})</summary>
       <textarea class="film-hide" aria-label="MCP servers (JSON)" :title="t('h.mcp')" :value="mcpText" @input="editMcp(($event.target as HTMLTextAreaElement).value)" style="min-height:80px"
         placeholder='{"fs": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."], "tools": ["read_text_file"]}}'></textarea>
-      <div v-if="mcpErr" class="err">invalid JSON — not saved, Run disabled: {{ mcpErr }}</div>
+      <div v-if="mcpErr" class="err">{{ t('form.mcpInvalid', { message: mcpErr }) }}</div>
     </details>
 
     <details v-if="config.toolCalls.mode === 'prompted'"><summary>prompted template / parse-error hint</summary>

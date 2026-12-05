@@ -25,6 +25,17 @@ export function runWindow(events: HarnessEvent[]): number | undefined {
 export const nearBottom = (el: { scrollHeight: number; scrollTop: number; clientHeight: number }, slack = 80): boolean =>
   el.scrollHeight - el.scrollTop - el.clientHeight <= slack
 
+/** The causes a run's summary (reason + turns) can explain without its trace. */
+export function summaryCause(reason?: string, turns?: number): { k: Key; p?: Record<string, string | number> } | undefined {
+  switch (reason) {
+    case 'max_turns': return { k: 'end.maxTurns', p: { turns: turns ?? 0 } }
+    case 'repeat_loop': return { k: 'end.repeat' }
+    case 'parse_failed': return { k: 'end.parse' }
+    case 'proxy_stopped': return { k: 'end.proxyStopped' }
+    default: return undefined
+  }
+}
+
 /** Why the run ended, when the end is not a plain final answer. */
 export function endCause(events: HarnessEvent[]): { k: Key; p?: Record<string, string | number> } | undefined {
   const i = lastIndex(events, 'done')
@@ -42,13 +53,9 @@ export function endCause(events: HarnessEvent[]): { k: Key; p?: Record<string, s
       const err = events[lastIndex(events, 'error')]
       return { k: 'end.error', p: { message: err?.type === 'error' ? err.message : '' } }
     }
-    case 'max_turns': return { k: 'end.maxTurns', p: { turns: done.turns } }
-    case 'repeat_loop': return { k: 'end.repeat' }
-    case 'parse_failed': return { k: 'end.parse' }
-    case 'proxy_stopped': return { k: 'end.proxyStopped' }
-    default: return undefined
+    default: return summaryCause(done.reason, done.turns)
   }
 }
 
-/** PASS ends green, a run that ran into a wall red, the rest (turns, loop, abort) amber. */
-export const reasonTone = (r: string) => r === 'final' ? 'ok' : r.endsWith('error') ? 'err' : 'warn'
+/** Green is for PASS alone: a final answer is neutral, a run that ran into a wall red, the rest (turns, loop, abort) amber. */
+export const reasonTone = (r: string) => r === 'final' ? '' : r.endsWith('error') ? 'err' : 'warn'

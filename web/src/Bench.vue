@@ -7,8 +7,8 @@ import Trace from './Trace.vue'
 import { t, tn, T, lang } from './i18n'
 import Diff from './Diff.vue'
 import type { DiffSide } from '../../src/core/diff'
-import { shown } from './film'
-import { reasonTone, nearBottom } from './runInfo'
+import { shown, namesIn } from './film'
+import { reasonTone, nearBottom, endCause } from './runInfo'
 
 const emit = defineEmits<{ toWorkbench: [config: HarnessConfig, workdir: string]; example: [on: boolean] }>()
 /** The Workbench form's model: New bench always runs on it. `example`: the shipped recorded bench, read-only — its backend is not yours. */
@@ -75,6 +75,11 @@ const modelsLine = computed(() => result.value ? benchModels(result.value.harnes
 const names = computed(() => {
   const be = [props.backend, ...result.value?.harnesses.map(h => h.config.backend) ?? []]
   return { models: [...files.value.flatMap(f => f.model), ...be.map(b => b.model)].filter(Boolean), urls: be.map(b => b.baseUrl) }
+})
+/** Why the open run ended, after its trace heading; masked as the page is. */
+const endText = computed(() => {
+  const c = endCause(events.value)
+  return c ? shown(t(c.k, c.p), { ...names.value, models: [...names.value.models, ...namesIn(events.value).models] }) : ''
 })
 const nCtx = computed(() => result.value?.harnesses.find(h => h.server?.nCtx)?.server?.nCtx)
 const hasCost = computed(() => runs.value.some(r => r.costUsd !== undefined))
@@ -350,7 +355,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <p v-if="runs.length" class="hint">{{ t('bench.readRuns') }}</p>
         <details v-if="runs.length" class="inspector"><summary class="hint">Plain table (every column)</summary><pre>{{ plainTable }}</pre></details>
       </template>
-      <h3 v-if="result && events.length && !(sideA && sideB)" class="group">{{ sideA ? `${sideA.name} #${sideA.run.round} · ${sideA.run.verdict} · trace` : `${active?.harness ?? ''} #${active?.round ?? ''} · live trace` }}</h3>
+      <h3 v-if="result && events.length && !(sideA && sideB)" class="group">{{ sideA ? `${sideA.name} #${sideA.run.round} · ${sideA.run.verdict} · trace${endText ? ` · ${endText}` : ''}` : `${active?.harness ?? ''} #${active?.round ?? ''} · live trace` }}</h3>
       <Diff v-if="sideA && sideB" :a="sideA" :b="sideB" @close="closeDiff" />
       <Trace v-else-if="result && events.length" :events="events" :task="result.task" :approvable="false" :names="names" />
     </div>

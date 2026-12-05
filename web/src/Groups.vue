@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { groupDiff, runSummary, type GroupLine } from '../../src/core/sources'
 import { MAX_DIFF_LINES } from './reqDiffs'
-import { t } from './i18n'
+import { t, tn } from './i18n'
 import { namesIn, shown, type FilmNames } from './film'
 import type { HarnessEvent } from './api'
 
@@ -32,26 +32,26 @@ const sides = computed(() => [{ tag: 'A', runs: props.a }, { tag: 'B', runs: pro
 <template>
   <div class="groups">
     <div class="row">
-      <span class="hint">before (A) vs after (B): only lines every run of a side has and no run of the other</span>
+      <span class="hint">{{ t('groups.hint') }}</span>
       <button @click="$emit('close')" :title="t('diff.closeTitle')">×</button>
     </div>
-    <div v-if="waiting" class="muted">waiting for requests…</div>
+    <div v-if="waiting" class="muted">{{ t('groups.waiting') }}</div>
     <div v-else class="reqdiff">
-      <div v-if="!lines.length" class="rd-neutral">no stable difference</div>
+      <div v-if="!lines.length" class="rd-neutral">{{ t('groups.none') }}</div>
       <div v-for="(l, i) in lines.slice(0, MAX_DIFF_LINES)" :key="i" :class="'rd-' + l.kind">{{ shown(l.text, names) }}</div>
-      <div v-if="more > 0" class="rd-neutral">… {{ more }} more lines</div>
+      <div v-if="more > 0" class="rd-neutral">{{ tn('diff.more', more) }}</div>
     </div>
     <div class="cols">
       <div v-for="s in sides" :key="s.tag">
         <h2>{{ s.tag }}</h2>
         <div v-for="r in s.runs" :key="r.id" class="grun">
           {{ labels?.[r.id] ?? '' }} <code>{{ r.id }}</code>
-          <div v-if="r.v.empty" class="muted">nothing recorded yet</div>
+          <div v-if="r.v.empty" class="muted">{{ t('groups.empty') }}</div>
           <template v-else>
             <div class="chips"><span v-for="(c, j) in r.v.chips" :key="j" :class="['chip', { err: c.bad }]">{{ c.label }}{{ c.detail ? ` ${shown(c.detail, names)}` : '' }}{{ c.truncated ? ' ↯' : '' }}</span></div>
             <pre>{{ shown(r.v.result, names) }}</pre>
             <pre v-if="r.v.reasoning">{{ shown(r.v.reasoning, names) }}</pre>
-            <div v-else class="muted">no reasoning recorded</div>
+            <div v-else class="muted">{{ t('groups.noReasoning') }}</div>
           </template>
         </div>
       </div>

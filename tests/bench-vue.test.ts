@@ -7,17 +7,20 @@ import Diff from '../web/src/Diff.vue'
 import Bench from '../web/src/Bench.vue'
 import { setFilm } from '../web/src/film'
 import { harness } from './helpers.js'
+import type { HarnessEvent } from '../src/core/events'
 import { WIDE_HEAD, P_HEAD } from '../src/core/bench'
 import { t } from '../web/src/i18n'
 import { FIELD_LABEL } from '../src/core/evolve-labels'
 
 // Runs in the `dom` project (vitest.config.ts). The renderer is the DOM-less one of app-vue.test.ts.
 type N = { tag: string; text: string; props: Record<string, any>; on: Record<string, ((e: object) => void)[]>; children: N[]; options: N[]; parent?: N; checked?: boolean; value?: unknown
-  addEventListener(type: string, fn: (e: object) => void): void; removeEventListener(): void; scrollHeight: number; scrollTop: number; clientHeight: number }
+  addEventListener(type: string, fn: (e: object) => void): void; removeEventListener(): void; scrollHeight: number; scrollTop: number; clientHeight: number; calls: string[]; focus(): void; scrollIntoView(arg?: unknown): void }
 const node = (tag: string, text = ''): N => ({ tag, text, props: {}, on: {}, children: [], options: [],
-  addEventListener(type, fn) { (this.on[type] ??= []).push(fn) }, removeEventListener() {}, scrollHeight: 0, scrollTop: 0, clientHeight: 0 })
+  addEventListener(type, fn) { (this.on[type] ??= []).push(fn) }, removeEventListener() {}, scrollHeight: 0, scrollTop: 0, clientHeight: 0, calls: [],
+  focus() { this.calls.push('focus'); (g.document as { activeElement?: N }).activeElement = this }, scrollIntoView() { this.calls.push('scrollIntoView') } })
 const all = (n: N): N[] => [n, ...n.children.flatMap(all)]
 const textOf = (n: N): string => n.tag === '#comment' ? '' : n.text + n.children.map(textOf).join('')
+const saved = globalThis.fetch, savedConfirm = globalThis.confirm, savedES = globalThis.EventSource, g = globalThis as { document?: unknown }
 const { createApp } = createRenderer<N, N>({
   createElement: tag => node(tag), createText: t => node('#text', t), createComment: t => node('#comment', t),
   setText: (n, t) => { n.text = t }, setElementText: (n, t) => { n.children = [node('#text', t)] },
@@ -27,9 +30,8 @@ const { createApp } = createRenderer<N, N>({
   patchProp: (n, k, _, v) => { n.props[k] = v },
 })
 
-const saved = globalThis.fetch, g = globalThis as { document?: unknown }
 const apps: VueApp[] = []
-afterEach(() => { apps.splice(0).forEach(a => a.unmount()); globalThis.fetch = saved; delete g.document; setFilm(false) })
+afterEach(() => { apps.splice(0).forEach(a => a.unmount()); globalThis.fetch = saved; globalThis.confirm = savedConfirm; globalThis.EventSource = savedES; delete g.document; setFilm(false) })
 const settle = async () => { for (let i = 0; i < 5; i++) { await new Promise(r => setTimeout(r, 0)); await nextTick() } }
 
 const config = harness({ backend: { kind: 'openai', baseUrl: 'http://10.1.2.3:8080/v1', model: 'secret-model', temperature: 0 } })
@@ -40,21 +42,37 @@ const files = [{ file: 'b1.json', date: result.date, model: ['secret-model'], co
 const TEXT = '"tuned":\n  model "secret-model", "openai" at "http://10.1.2.3:8080/v1"\n  no key\ntask "slug", 1 harnesses × 1 runs = 1 runs'
 
 /** Mounts Bench against a fetch that answers by URL; a POST answer is a function of the body. */
-async function mount(posts: Record<string, (body: any) => Response | Promise<Response>>, example = false, listed = files, backend = config.backend) {
+type Opts = { result?: unknown; own?: unknown; active?: unknown; files?: typeof files; events?: Record<string, HarnessEvent[]>; example?: boolean }
+/**
+ * `opts` (5th, all optional) sets what /api/bench answers (`result`, `own`, `active`, `files`) and the events
+ * an EventSource on /api/runs/<id>/events delivers. Events arrive in a microtask after the stream opens, so
+ * a test may use fake timers. Returned `streams` lists the URLs opened; `document.activeElement` is set by node.focus().
+ */
+async function mount(posts: Record<string, (body: any) => Response | Promise<Response>>, example = false, listed = files, backend = config.backend, opts: Opts = {}) {
   const calls: { url: string; body?: any }[] = []
-  g.document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
+  const streams: string[] = []
+  const shown = opts.files ?? listed, res = 'result' in opts ? opts.result : result
+  g.document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '', activeElement: null }
+  globalThis.EventSource = class { static CLOSED = 2; readyState = 1; onmessage?: (m: { data: string }) => void; onerror?: () => void
+    constructor(url: string) {
+      streams.push(url)
+      const id = /\/api\/runs\/([^/]+)\/events/.exec(url)?.[1] ?? ''
+      Promise.resolve().then(() => (opts.events?.[id] ?? []).forEach((e, seq) => { if (this.readyState !== 2) this.onmessage?.({ data: JSON.stringify({ seq, turn: 1, ts: 0, ...e }) }) }))
+    }
+    addEventListener() {} close() { this.readyState = 2 } } as unknown as typeof EventSource
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     if (init?.method === 'POST') { calls.push({ url, body }); return posts[url](body) }
     if (url === '/api/harnesses') return new Response(JSON.stringify([{ name: 'a' }, { name: 'b' }]))
-    return new Response(JSON.stringify(url.includes('file=') ? { files: listed, result, analysis: {} } : { files: listed }))
+    const extra = { ...('own' in opts ? { own: opts.own } : {}), ...('active' in opts ? { active: opts.active } : {}) }
+    return new Response(JSON.stringify(url.includes('file=') || 'result' in opts ? { files: shown, result: res, analysis: {}, ...extra } : { files: shown, ...extra }))
   }) as typeof fetch
   const root = node('root')
-  const app = createApp(Bench, { backend, example }); apps.push(app); app.mount(root)
+  const app = createApp(Bench, { backend, example: opts.example ?? example }); apps.push(app); app.mount(root)
   await settle()
   const find = (f: (n: N) => boolean) => all(root).find(f)
   const button = (label: string) => find(n => n.tag === 'button' && textOf(n).trim() === label)
-  return { root, calls, find, button, click: async (label: string) => { button(label)!.props.onClick({ stopPropagation() {} }); await settle() },
+  return { root, calls, streams, find, button, click: async (label: string) => { button(label)!.props.onClick({ stopPropagation() {} }); await settle() },
     open: async () => { find(n => n.props.onClick && textOf(n).includes('b1.json'))!.props.onClick(); await settle() },
     consent: () => find(n => n.tag === 'pre' && n.props.class === 'consent'),
     /** Ticks a harness in the New bench form: v-model on a checkbox list reads the box itself. */
@@ -282,4 +300,27 @@ test('Diff: each turn row is a button that says whether it is open', async () =>
   expect(html).toMatch(/<button class="turnrow[^"]*" aria-expanded="false">/)
   expect(html).not.toContain('<div class="turnrow')
   expect(html).toContain('<span class="cell"')
+})
+
+test('mount() serves a given result and a run\'s events over the stream stub', async () => {
+  const given = { ...result, harnesses: [{ ...result.harnesses[0], name: 'given-name' }] }
+  const evs = [{ type: 'llm_request', payload: { model: 'zed-7b' } }, { type: 'done', reason: 'final' }] as unknown as HarnessEvent[]
+  const m = await mount({}, false, files, config.backend, { result: given, events: { aabbccdd: evs } })
+  await m.open()
+  expect(textOf(m.root)).toContain('given-name')
+  m.find(n => n.props.class === 'open' && textOf(n).includes('aabbccdd'))!.props.onClick(); await settle()
+  expect(m.streams).toContain('/api/runs/aabbccdd/events')
+  expect(textOf(m.root)).toContain('zed-7b')
+  const b = m.button('New bench')!
+  b.focus(); b.scrollIntoView()
+  expect(b.calls).toEqual(['focus', 'scrollIntoView'])
+  expect((g.document as { activeElement: unknown }).activeElement).toBe(b)
+})
+
+test('the open run\'s heading carries why it ended', async () => {
+  const evs = [{ type: 'llm_request', turn: 3, payload: { model: 'zed-7b' } }, { type: 'done', reason: 'aborted' }] as unknown as HarnessEvent[]
+  const m = await mount({}, false, files, config.backend, { result, events: { aabbccdd: evs } })
+  await m.open()
+  m.find(n => n.props.class === 'open' && textOf(n).includes('aabbccdd'))!.props.onClick(); await settle()
+  expect(textOf(m.root)).toContain(`trace · ${t('end.waitModel', { turn: 3 })}`)
 })

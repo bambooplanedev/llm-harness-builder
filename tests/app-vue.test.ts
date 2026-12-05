@@ -2,7 +2,7 @@ import { test, expect, afterEach } from 'vitest'
 import { createRenderer, nextTick, type App as VueApp } from 'vue'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
 import App from '../web/src/App.vue'
-import { lang } from '../web/src/i18n'
+import { lang, t } from '../web/src/i18n'
 import { en } from '../web/src/i18n'
 import { setFilm } from '../web/src/film'
 import { uk } from '../web/src/uk'
@@ -20,6 +20,8 @@ const node = (tag: string, text = ''): N => ({ tag, text, props: {}, on: {}, chi
   showModal() { this.open = true }, close() { this.open = false } })
 const all = (n: N): N[] => [n, ...n.children.flatMap(all)]
 const textOf = (n: N): string => n.tag === '#comment' ? '' : n.text + n.children.map(textOf).join('')
+/** A class token, as a browser's classList: `run-head stuck` still has `run-head`. */
+const hasClass = (n: N, c: string) => String(n.props.class ?? '').split(' ').includes(c)
 const { createApp } = createRenderer<N, N>({
   createElement: tag => node(tag), createText: t => node('#text', t), createComment: t => node('#comment', t),
   setText: (n, t) => { n.text = t }, setElementText: (n, t) => { n.children = [node('#text', t)] },
@@ -631,7 +633,7 @@ test('compare ⇄: on every other card, closes its stream when the pick changes,
   const card = (task: string) => all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes(task))!
   const swap = (task: string) => all(card(task)).find(n => n.tag === 'button' && n.props.title === COMPARE_HINT)
   const pick = async (task: string) => { swap(task)!.props.onClick(); await settle() }
-  const head = () => textOf(all(app.root).find(n => n.tag === 'div' && n.props.class === 'run-head')!)
+  const head = () => textOf(all(app.root).find(n => n.tag === 'div' && hasClass(n, 'run-head'))!)
   try {
     expect(swap('first task')).toBeUndefined() // no run open
     all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
@@ -960,7 +962,7 @@ function streamsOf() {
   return { streams, restore: () => { globalThis.EventSource = saved } }
 }
 const ev = (seq: number, e: object) => ({ data: JSON.stringify({ seq, turn: 1, ts: 0, ...e }) })
-const headOf = (root: N) => all(root).find(n => n.props.class === 'run-head')
+const headOf = (root: N) => all(root).find(n => hasClass(n, 'run-head'))
 
 test('an opened run has a header: harness, model, id, why it ended; × closes the run', async () => {
   const runs = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }]
@@ -978,6 +980,52 @@ test('an opened run has a header: harness, model, id, why it ended; × closes th
     expect(headOf(app.root)).toBeUndefined()
     expect(textOf(app.root)).not.toContain('zed-7b')
   } finally { es.restore() }
+})
+
+const openFirst = async (app: { root: N }) => { all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle() }
+const chipOf = (n: N, text: string) => all(n).find(c => c.tag === 'span' && /\bchip\b/.test(String(c.props.class)) && textOf(c) === text)!
+
+test('the run header says why an aborted run ended, next to its reason', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }], '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await openFirst(app)
+    es.streams[0].onmessage!({ data: JSON.stringify({ seq: 0, turn: 3, ts: 0, type: 'llm_request', payload: { model: 'm' } }) })
+    es.streams[0].onmessage!(ev(1, { type: 'done', reason: 'aborted' })); await settle()
+    const h = textOf(headOf(app.root)!)
+    expect(h).toContain('aborted'); expect(h).toContain(t('end.waitModel', { turn: 3 }))
+  } finally { es.restore() }
+})
+
+test('film mode: the header\'s cause masks the run\'s model', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }], '/api/models': ['form-model'] })
+  const es = streamsOf()
+  try {
+    setFilm(true)
+    await openFirst(app)
+    es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'other-m' } }))
+    es.streams[0].onmessage!(ev(1, { type: 'error', message: 'zed-7b is down' }))
+    es.streams[0].onmessage!(ev(2, { type: 'llm_request', payload: { model: 'zed-7b' } }))
+    es.streams[0].onmessage!(ev(3, { type: 'done', reason: 'backend_error' })); await settle()
+    const h = textOf(headOf(app.root)!)
+    expect(h).toContain('is down'); expect(h).not.toContain('zed-7b'); expect(h).not.toContain('other-m')
+  } finally { es.restore() }
+})
+
+test('a final run\'s chip is neutral', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }], '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await openFirst(app)
+    es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle()
+    expect(String(chipOf(headOf(app.root)!, 'final').props.class)).not.toMatch(/\b(ok|err|warn)\b/)
+  } finally { es.restore() }
+})
+
+test('a rail card explains max_turns on hover', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false, reason: 'max_turns', turns: 8 }, { id: 'r2', harness: 'bare', task: 'second', started: 1, active: false, reason: 'final', turns: 2 }], '/api/models': [] })
+  expect(chipOf(app.root, 'max_turns').props.title).toBe(t('end.maxTurns', { turns: 8 }))
+  expect(chipOf(app.root, 'final').props.title).toBeUndefined()
 })
 
 test('film mode: the header does not name the run\'s model', async () => {
@@ -1104,10 +1152,12 @@ test('⌘↵ / Ctrl+↵ in Task runs only when Run is enabled; Esc closes a fini
     key(task(), { key: 'Enter', metaKey: true }); await settle()
     answers['/api/runs'] = []
     expect(runs()).toHaveLength(1)
+    // the open run folds the composer: Edit next run brings Task and the picker back, so the keys below reach them
+    all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Edit next run')!.props.onClick(); await settle()
     key(task(), { key: 'Enter', ctrlKey: true }); await settle()
     expect(runs()).toHaveLength(1) // running: no second start
-    const stage = () => all(app.root).find(n => n.props.class === 'run-head')!
-    const open = () => all(app.root).some(n => n.props.class === 'run-head')
+    const stage = () => all(app.root).find(n => hasClass(n, 'run-head'))!
+    const open = () => all(app.root).some(n => hasClass(n, 'run-head'))
     key(stage(), { key: 'Escape' }); await settle()
     expect(open()).toBe(true) // a live run is not closed, nor aborted
     es.onmessage!({ data: JSON.stringify({ seq: 0, turn: 0, ts: 0, type: 'done', reason: 'final' }) }); await settle()
@@ -1119,6 +1169,117 @@ test('⌘↵ / Ctrl+↵ in Task runs only when Run is enabled; Esc closes a fini
     expect(open()).toBe(false)
     expect(app.calls.some(c => c.url.endsWith('/abort'))).toBe(false)
   } finally { globalThis.EventSource = savedES }
+})
+
+// An open run folds the composer (Workdir and Task) to one bar; the form column folds on its own button.
+const byId = (root: N, id: string) => all(root).find(n => n.props.id === id)
+const typeInto = async (root: N, id: string, v: string) => { const b = byId(root, id)!; b.value = v; b.on.input?.forEach(f => f({ target: b })); await settle() }
+const barOf = (root: N) => all(root).find(n => hasClass(n, 'compose-bar'))
+const firstRun = (over: object = {}) => [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false, ...over }]
+const runHere = async (root: N, answers: Record<string, unknown>) => {
+  await press(root, 'Create demo project')
+  answers['/api/runs'] = { runId: 'r1' }; await press(root, 'Run'); answers['/api/runs'] = []
+}
+
+test('an open run folds the composer to one bar; Edit next run brings it back with the form\'s values', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await typeInto(app.root, 'task', 'abc'); await typeInto(app.root, 'workdir', '/w')
+    await openFirst(app)
+    es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle()
+    expect(byId(app.root, 'task')).toBeUndefined()
+    const bar = textOf(barOf(app.root)!)
+    expect(bar).toContain('Edit next run'); expect(bar).toContain('abc')
+    expect(bar).not.toContain('first task') // the next run's task, not the open run's
+    await press(app.root, 'Edit next run')
+    expect(byId(app.root, 'task')!.value).toBe('abc'); expect(byId(app.root, 'workdir')!.value).toBe('/w')
+    expect(barOf(app.root)).toBeUndefined()
+  } finally { es.restore() }
+})
+
+test('closing the run shows the whole composer again', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun(), '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await openFirst(app)
+    es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle()
+    expect(byId(app.root, 'task')).toBeUndefined()
+    all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
+    expect(byId(app.root, 'task')).toBeDefined(); expect(byId(app.root, 'workdir')).toBeDefined()
+    expect(barOf(app.root)).toBeUndefined()
+  } finally { es.restore() }
+})
+
+test('a live run keeps Run, Abort and its status while folded', async () => {
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': ['m'], '/api/demo': { workdir: '/tmp/lhb-demo-x' } }
+  const here = await mount(answers)
+  const es = streamsOf()
+  try {
+    await runHere(here.root, answers)
+    es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'm' } })); await settle()
+    expect(byId(here.root, 'task')).toBeUndefined()
+    expect(button(here.root, 'Run')).toBeDefined()
+    expect(button(here.root, 'Abort')!.props.disabled).toBe(false)
+    expect(chipOf(here.root, 'running · turn 1')).toBeDefined()
+  } finally { es.restore() }
+  // opened from the rail while the server still runs it
+  const rail = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ active: true }), '/api/models': [] })
+  const es2 = streamsOf()
+  try {
+    await openFirst(rail)
+    expect(byId(rail.root, 'task')).toBeUndefined()
+    expect(button(rail.root, 'Abort')!.props.disabled).toBe(false)
+    expect(hasClass(all(rail.root).find(n => hasClass(n, 'run-row'))!, 'stuck')).toBe(true)
+  } finally { es2.restore() }
+})
+
+test('the Run row sticks while a run can be aborted; a finished run\'s header sticks instead', async () => {
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': ['m'], '/api/demo': { workdir: '/tmp/lhb-demo-x' } }
+  const app = await mount(answers)
+  const es = streamsOf()
+  const row = () => all(app.root).find(n => hasClass(n, 'run-row'))!
+  try {
+    expect(hasClass(row(), 'stuck')).toBe(false) // nothing to abort
+    await runHere(app.root, answers)
+    expect(byId(app.root, 'task')).toBeUndefined()
+    expect(hasClass(row(), 'stuck')).toBe(true); expect(hasClass(headOf(app.root)!, 'stuck')).toBe(false)
+    es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle()
+    expect(hasClass(row(), 'stuck')).toBe(false); expect(hasClass(headOf(app.root)!, 'stuck')).toBe(true)
+  } finally { es.restore() }
+})
+
+test('Hide form folds the form column and says so', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
+  const es = streamsOf()
+  const fold = () => all(app.root).find(n => n.tag === 'button' && hasClass(n, 'fold'))!
+  const folded = () => hasClass(all(app.root).find(n => hasClass(n, 'layout'))!, 'folded')
+  try {
+    expect(fold().props['aria-expanded']).toBe(true)
+    expect(textOf(fold())).toBe('Hide form'); expect(folded()).toBe(false)
+    fold().props.onClick(); await settle()
+    expect(folded()).toBe(true)
+    expect(textOf(fold())).toBe('Show form'); expect(fold().props['aria-expanded']).toBe(false)
+    fold().props.onClick(); await settle()
+    expect(folded()).toBe(false)
+    // Edit next run opens the form too: the next run is edited there
+    fold().props.onClick(); await openFirst(app)
+    await press(app.root, 'Edit next run')
+    expect(folded()).toBe(false)
+  } finally { es.restore() }
+})
+
+test('the folded composer shows no workdir in film mode', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun(), '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await typeInto(app.root, 'workdir', '/Users/me/proj'); await typeInto(app.root, 'task', 'fix /Users/me/proj/a.js')
+    setFilm(true)
+    await openFirst(app)
+    expect(byId(app.root, 'workdir')).toBeUndefined()
+    const bar = textOf(barOf(app.root)!)
+    expect(bar).not.toContain('/Users/me'); expect(bar).toContain('fix …/')
+  } finally { es.restore() }
 })
 
 test('a preset or a family button can be undone: the prompt, the template and the hint come back', async () => {
@@ -1176,6 +1337,51 @@ test('loading over unsaved edits asks first; a clean form, or only a picked mode
   expect(prompt().value).toBe('LOADED')
   await app.load('k')                      // clean again
   expect(asked).toBe(2)
+})
+
+// Save as over a name the page already lists asks first; the name is compared without case.
+const typeName = async (app: { root: N }, v: string) => { const b = nameBox(app.root); b.value = v; b.on.input?.forEach(f => f({ target: b })); await settle() }
+test('Save as over an existing name asks; no keeps the file and the form', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  expect(nameBox(app.root).value).toBe('tuned')
+  let asked = ''
+  globalThis.confirm = (m?: string) => { asked = String(m); return false }
+  await press(app.root, 'Save as')
+  expect(asked).toBe(en['app.overwrite'].replace('{name}', 'tuned'))
+  expect(app.calls.some(c => c.url === '/api/harnesses/tuned' && c.body)).toBe(false)
+  expect(nameBox(app.root).value).toBe('tuned')
+  expect(all(app.root).filter(n => n.props.role === 'alert' && textOf(n)).length).toBe(0)
+})
+
+test('the name is compared without case: Tuned over tuned asks', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  await typeName(app, 'Tuned')
+  let asked = 0
+  globalThis.confirm = () => { asked++; return false }
+  await press(app.root, 'Save as')
+  expect(asked).toBe(1)
+  expect(app.calls.some(c => c.url.startsWith('/api/harnesses/') && c.body)).toBe(false)
+})
+
+test('Save as over an existing name saves when yes', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  globalThis.confirm = () => true
+  await press(app.root, 'Save as')
+  expect(app.calls.find(c => c.url === '/api/harnesses/tuned' && c.body)).toBeDefined()
+})
+
+test('Save as under a new name saves without asking', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  await typeName(app, 'fresh')
+  let asked = 0
+  globalThis.confirm = () => { asked++; return false }
+  await press(app.root, 'Save as')
+  expect(asked).toBe(0)
+  expect(app.calls.find(c => c.url === '/api/harnesses/fresh' && c.body)).toBeDefined()
 })
 
 // To Workbench from a bench run card. Bench reads `document` (visibility, title), which this renderer has none of:
@@ -1290,4 +1496,31 @@ test('F1: mode options say what each mode is; a missing lhb-tasks.json says how;
     expect(all(app.root).some(n => n.props.placeholder === '/path/to/project')).toBe(true)
     expect(store['lhb.advanced']).toBe('1')
   } finally { (globalThis as any).localStorage = savedLs }
+})
+
+test('under uk, a model-list error reads in Ukrainian', async () => {
+  lang.value = 'uk'
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': new Response('no', { status: 500 }) })
+  const warn = all(app.root).find(n => hasClass(n, 'warn') && textOf(n).startsWith(uk['app.modelsError'].split('{')[0]))!
+  expect(warn).toBeTruthy()
+  expect(textOf(warn)).not.toContain('cannot list models')
+})
+
+test('an info error clears on the next good answer; a models-list error stays', async () => {
+  const answers: Record<string, unknown> = { '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': anthropic, '/api/runs': [], '/api/models': [], '/api/model-info': new Response('{"error":"boom"}', { status: 500 }) }
+  const app = await mount(answers)
+  await app.load('k')
+  await app.refresh()
+  expect(textOf(app.root)).toContain('cannot read what the model takes')
+  answers['/api/model-info'] = { takes: {} }
+  await app.refresh()
+  expect(textOf(app.root)).not.toContain('cannot read what the model takes')
+  // a list error is not cleared by an info that answers
+  answers['/api/models'] = new Response('no', { status: 500 })
+  answers['/api/model-info'] = { takes: {} }
+  await app.refresh()
+  expect(textOf(app.root)).toContain('cannot list models')
+  answers['/api/models'] = new Response('no', { status: 500 })
+  await app.refresh()
+  expect(textOf(app.root)).toContain('cannot list models')
 })

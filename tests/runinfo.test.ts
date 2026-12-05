@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { endCause, nearBottom, runModel, runWindow } from '../web/src/runInfo'
+import { endCause, nearBottom, reasonTone, runModel, runWindow, summaryCause } from '../web/src/runInfo'
 import type { HarnessEvent } from '../web/src/api'
 
 const ev = (...e: object[]) => e as unknown as HarnessEvent[]
@@ -30,5 +30,18 @@ describe('run facts', () => {
   it('nearBottom', () => {
     expect(nearBottom({ scrollHeight: 1000, scrollTop: 830, clientHeight: 100 })).toBe(true)
     expect(nearBottom({ scrollHeight: 1000, scrollTop: 800, clientHeight: 100 })).toBe(false)
+  })
+  it('reasonTone: final is neutral, errors red, the rest amber', () => {
+    expect(reasonTone('final')).toBe('')
+    expect(reasonTone('backend_error')).toBe('err')
+    expect(reasonTone('max_turns')).toBe('warn')
+    expect(reasonTone('aborted')).toBe('warn')
+  })
+  it('summaryCause: the four reasons a summary can explain, nothing for the rest', () => {
+    expect(summaryCause('max_turns', 8)).toEqual({ k: 'end.maxTurns', p: { turns: 8 } })
+    expect(summaryCause('repeat_loop')).toEqual({ k: 'end.repeat' })
+    expect(summaryCause('parse_failed')).toEqual({ k: 'end.parse' })
+    expect(summaryCause('proxy_stopped')).toEqual({ k: 'end.proxyStopped' })
+    for (const r of ['final', 'aborted', 'backend_error', 'mcp_error', undefined]) expect(summaryCause(r, 3)).toBeUndefined()
   })
 })
