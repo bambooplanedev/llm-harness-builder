@@ -67,7 +67,7 @@ input:disabled, select:disabled, textarea:disabled { background: var(--sunk); co
 textarea { min-height: 90px; line-height: 1.5; }
 button { font: 500 13px var(--sans); min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
 button:hover:not(:disabled) { background: var(--sunk); }
-button[aria-pressed=true] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+button[aria-pressed=true], button[aria-pressed=true]:hover:not(:disabled) { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
 button:disabled { color: var(--muted); cursor: default; opacity: .6; }

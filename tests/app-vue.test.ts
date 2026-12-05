@@ -268,6 +268,16 @@ test('the family note says what the button changed, and follows a language switc
   expect(textOf(app.root)).toContain(uk['family.mode'].replace('{a}', 'native').replace('{b}', 'prompted'))
 })
 
+test('the rail counts read Ukrainian under uk, including subagents', async () => {
+  const run = (id: string, started: number, extra: object = {}) => ({ id, harness: 'oc', task: id, workdir: '', started, active: false, ...extra })
+  const S = 'aaaa1111-0000', sub = (id: string, n: number) => run(id, n, { session: S, agent: `agent-${n}`, parent: 'main', agentType: 'Plan' })
+  const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [run('m0', 9, { session: S, agent: 'main', turns: 5, toolCallCount: 2 }), sub('s1', 8), sub('s2', 7), sub('s3', 6)] })
+  lang.value = 'uk'; await settle()
+  const text = textOf(app.root)
+  expect(text).toContain(tn('count.turns', 5)); expect(text).toContain(tn('count.calls', 2)); expect(text).toContain(tn('count.subagents', 3))
+  expect(text).toContain(uk['count.subagents.few'].replace('{n}', '3'))
+})
+
 test('a Claude Code session is one group: main first, subagents indented under it; a group without main still groups', async () => {
   const run = (id: string, started: number, task: string, extra: object = {}) => ({ id, harness: 'oc', task, workdir: '', started, active: false, ...extra })
   const A = 'aaaa1111-0000', B = 'bbbb2222-0000'
@@ -1192,7 +1202,7 @@ test('Start here is an h2 under the page h1, not an h5; the Workdir label names 
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
   const all_ = all(app.root)
   expect(all_.some(n => n.tag === 'h5')).toBe(false)
-  expect(all_.find(n => textOf(n) === en['start.title'] && /^h\d$/.test(n.tag))!.tag).toBe('h2')
+  expect(all_.find(n => textOf(n) === 'Start here' && /^h\d$/.test(n.tag))!.tag).toBe('h2')
   const label = all_.find(n => n.tag === 'label' && textOf(n) === 'Workdir')!
   expect(label.props.for).toBeTruthy()
   expect(all_.find(n => n.tag === 'input' && n.props.id === label.props.for)!.props.placeholder).toBe('/path/to/project')
@@ -1953,16 +1963,16 @@ test('the first mount polls once, not twice', async () => {
   expect(polls(app)).toBe(1)
 })
 
-test('Examples and back: each shows its own bench', async () => {
+test('Example bench and back: each shows its own bench', async () => {
   const app = await onBench()
   await openCard(app.root, 'b1.json')
   const own = benchHead(app.root)
   expect(own).not.toContain('example-task')
-  await press(app.root, 'Examples')
+  await press(app.root, 'Example bench')
   expect(benchHead(app.root)).toContain('example-task')
-  await press(app.root, 'your benches')
+  await press(app.root, 'Your benches')
   expect(benchHead(app.root)).toBe(own)
-  await press(app.root, 'Examples')
+  await press(app.root, 'Example bench')
   expect(benchHead(app.root)).toContain('example-task')
 })
 

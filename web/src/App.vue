@@ -17,7 +17,7 @@ import Evolve from './Evolve.vue'
 import Proxy from './Proxy.vue'
 import Groups from './Groups.vue'
 import Preview from './Preview.vue'
-import { t, T, lang, LANGS, langName, setLang, type Key } from './i18n'
+import { t, tn, T, lang, LANGS, langName, setLang, type Key } from './i18n'
 import { shown, namesIn, film, setFilm } from './film'
 import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel, outcome } from './runInfo'
 
@@ -405,7 +405,7 @@ watch(() => config.value.backend.model, () => {
       <button :class="{ on: tab === 'bench' }" :aria-current="tab === 'bench' ? 'page' : undefined" @click="tab = 'bench'">Bench</button>
       <button :class="{ on: tab === 'evolve' }" :aria-current="tab === 'evolve' ? 'page' : undefined" @click="tab = 'evolve'">Evolve<span v-if="evolve.running" class="chip">running</span></button>
       <button :class="{ on: tab === 'proxy' }" :aria-current="tab === 'proxy' ? 'page' : undefined" @click="tab = 'proxy'">Proxy</button>
-      <button class="settings" @click="settings?.showModal()">⚙ {{ t('settings.title') }}</button>
+      <button class="settings" @click="settings?.showModal()">⚙ Settings</button>
     </nav>
     <!-- kept, not rebuilt: a trip to another tab leaves the open bench, run and Diff as they were. Two: yours and the example. -->
     <KeepAlive :max="2"><Bench v-if="tab === 'bench'" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" @to-model="toModel" /></KeepAlive>
@@ -482,7 +482,7 @@ watch(() => config.value.backend.model, () => {
         </div>
         <template v-else>
         <div v-if="!runs.length" class="start">
-          <h2 class="group">{{ t('start.title') }}</h2>
+          <h2 class="group">Start here</h2>
           <p class="muted">{{ t('start.lede') }}</p>
           <ol>
             <li><T k="start.example"><template #pass><button class="link" @click="openExample('059867d3', 'PASS')">PASS</button></template><template #fail><button class="link" @click="openExample('d63e9548', 'FAIL')">FAIL</button></template></T></li>
@@ -501,7 +501,7 @@ watch(() => config.value.backend.model, () => {
             <button class="open" @click="open(r.id, r.task, r.active)">
               <span class="line segs"><b>{{ r.harness }}</b><span v-if="head">session {{ head.session.slice(0, 4) }}…</span><span v-if="sub">↳ subagent {{ r.agentType ?? r.agent }}</span><span v-else-if="head">main</span></span>
               <span class="line chips"><span :class="['chip', reasonTone(r.reason ?? 'running')]" :title="summaryCause(r.reason, r.turns) && t(summaryCause(r.reason, r.turns)!.k, summaryCause(r.reason, r.turns)!.p)">{{ r.reason ?? 'running' }}</span></span>
-              <span class="line muted meta"><span v-if="head?.subagents">{{ head.subagents }} subagent{{ head.subagents === 1 ? '' : 's' }}</span><span>{{ when(r.started) }}</span><span>{{ r.turns ?? '-' }} turns</span><span>{{ r.toolCallCount ?? '-' }} tool calls</span></span>
+              <span class="line muted meta"><span v-if="head?.subagents">{{ tn('count.subagents', head.subagents) }}</span><span>{{ when(r.started) }}</span><span>{{ r.turns == null ? '-' : tn('count.turns', r.turns) }}</span><span>{{ r.toolCallCount == null ? '-' : tn('count.calls', r.toolCallCount) }}</span></span>
               <span class="line muted task" :title="shown(showableText(r.task), names)">{{ shown(showableText(r.task), names) }}</span>
             </button>
             <div v-if="(runId && !exampleOpen && r.id !== runId && !groupsOpen) || !r.agent || r.agent === 'main'" class="actions">
@@ -514,14 +514,14 @@ watch(() => config.value.backend.model, () => {
     </div>
     <dialog ref="settings" aria-labelledby="settings-title">
       <form method="dialog">
-        <h3 id="settings-title">{{ t('settings.title') }}</h3>
+        <h3 id="settings-title">Settings</h3>
         <fieldset>
-          <legend>{{ t('settings.language') }}</legend>
+          <legend>Language</legend>
           <label v-for="l in LANGS" :key="l"><input type="radio" name="lang" :value="l" :autofocus="l === lang" :checked="l === lang" @change="setLang(l)"> {{ langName(l) }}</label>
         </fieldset>
         <label><input type="checkbox" :checked="film" @change="filmMode(($event.target as HTMLInputElement).checked)"> Film mode</label>
         <p class="muted">{{ t('settings.filmNote') }}</p>
-        <button>{{ t('settings.close') }}</button>
+        <button>Close</button>
       </form>
     </dialog>
   </div>

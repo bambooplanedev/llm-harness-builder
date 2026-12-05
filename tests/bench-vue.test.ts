@@ -411,7 +411,7 @@ test('no bench open: one sentence on what Bench answers, the newest bench as the
   expect(opens()).toEqual([])
   // no bench yet: the example only
   const none = await mount({}, false, [])
-  expect(all(none.root).filter(n => n.tag === 'button' && ['Open latest bench', 'Example bench'].includes(textOf(n))).map(n => [textOf(n), n.props.class])).toEqual([['Example bench', 'primary']])
+  expect(all(all(none.root).find(n => classes(n).includes('col') && !classes(n).includes('left'))!).filter(n => n.tag === 'button' && ['Open latest bench', 'Example bench'].includes(textOf(n))).map(n => [textOf(n), n.props.class])).toEqual([['Example bench', 'primary']])
 })
 
 test('under uk, the empty page\'s sentence is Ukrainian and its buttons English', async () => {
@@ -420,15 +420,15 @@ test('under uk, the empty page\'s sentence is Ukrainian and its buttons English'
     const m = await mount({})
     expect(textOf(m.root)).toContain(uk['bench.what'])
     expect(textOf(m.root)).not.toContain('Bench runs harnesses')
-    for (const b of ['Open latest bench', 'Example bench', 'New bench', 'Examples']) expect(m.button(b), b).toBeTruthy()
+    for (const b of ['Open latest bench', 'Example bench', 'New bench', 'Your benches']) expect(m.button(b), b).toBeTruthy()
   } finally { lang.value = 'en' }
 })
 
-test('the Bench heading is just "Bench"; Examples sits beside it', async () => {
+test('the Bench heading is just "Bench"; the Your benches / Example bench group sits beside it', async () => {
   const m = await mount({})
   const head = all(m.root).find(n => n.tag === 'h2' && textOf(n).trim() === 'Bench')!
   expect(head.children.some(n => n.tag === 'button')).toBe(false)
-  expect(m.button('Examples')!.parent).toBe(head.parent)
+  expect(m.button('Example bench')!.parent!.parent).toBe(head.parent)
 })
 
 test('a bench card says its task and each harness\'s result', async () => {
@@ -462,8 +462,7 @@ test('in film mode a ⇄ name masks a model', async () => {
 
 test('the head and the files count are plural only when they should be', async () => {
   const m = await mount({})
-  expect(textOf(m.root)).toContain('1 bench')
-  expect(textOf(m.root)).not.toContain('1 benches')
+  expect(textOf(m.root)).toContain('Benches (1)')
   await m.open()
   expect(textOf(m.root)).toContain(`${tn('count.harnesses', 1)} × ${tn('count.runs', 1)}`)
   expect(textOf(m.root)).not.toContain('1 harnesses')
@@ -593,6 +592,33 @@ test('the files filter leaves the files whose name or model matches', async () =
   expect(shownFiles()).toEqual(['other.json'])
   await type('secret')
   expect(shownFiles()).toEqual(['b1.json'])
+})
+
+test('the filter finds a bench by a harness name and clears on open', async () => {
+  const two = [...files, { file: 'other.json', date: result.date, model: ['plain'], complete: true, task: 't', rows: [{ name: 'bare-hermes', pass: 1, runs: 1 }] }]
+  const m = await mount({}, false, two)
+  const q = m.find(n => n.tag === 'input' && n.props.type === 'search')!
+  const type = async (v: string) => { q.value = v; q.on.input.forEach(f => f({ target: q })); await settle() }
+  const shownFiles = () => all(m.root).filter(n => n.tag === 'b' && /\.json$/.test(textOf(n))).map(textOf)
+  await type('HERMES')
+  expect(shownFiles()).toEqual(['other.json'])
+  m.find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes('other.json'))!.props.onClick(); await settle()
+  expect(shownFiles()).toEqual(['b1.json', 'other.json'])
+})
+
+test('a pressed button keeps its fill on hover', () => {
+  expect(readFileSync('web/src/style.css', 'utf8')).toMatch(/button\[aria-pressed=true\]:hover:not\(:disabled\) \{ background: var\(--accent-bg\)/)
+})
+
+test('Your benches / Example bench is one group with aria-pressed', async () => {
+  const asked: unknown[][] = []
+  const m = await mount({}, false, files, config.backend, { props: { onExample: (...a: unknown[]) => asked.push(a) } })
+  const group = m.find(n => n.props.role === 'group' && textOf(n) === 'Your benchesExample bench')!
+  expect(group.parent).toBe(all(m.root).find(n => n.tag === 'h2' && textOf(n).trim() === 'Bench')!.parent)
+  const [mine, ex] = group.children.filter(n => n.tag === 'button')
+  expect([mine, ex].map(b => [textOf(b), b.props['aria-pressed']])).toEqual([['Your benches', true], ['Example bench', false]])
+  ex.props.onClick(); await settle()
+  expect(asked).toEqual([[true]])
 })
 
 test('every list row is a button: bench files and run cards, with the actions beside the run button, never inside', async () => {
@@ -957,7 +983,7 @@ const diffOpen = (m: { root: N }) => all(m.root).some(n => n.props.class === 'di
 test('picking a bench closes the picker; its summary reads like a control', async () => {
   const m = await mount({})
   expect(picker(m).props.open).toBe(true)
-  expect(pickerSummary(m)).toBe(tn('bench.pickSummary', 1))
+  expect(pickerSummary(m)).toBe('Benches (1)')
   await m.open()
   expect(picker(m).props.open).toBe(false)
   expect(pickerSummary(m).startsWith('Change bench')).toBe(true)
@@ -968,14 +994,11 @@ test('picking a bench closes the picker; its summary reads like a control', asyn
   expect(picker(m).props.open).toBe(false)
 })
 
-test('under uk, the picker counts benches at 1, 2, 5 and 21', async () => {
+test('the picker summary is English under uk', async () => {
   lang.value = 'uk'
   try {
-    for (const [count, form] of [[1, 'one'], [2, 'few'], [5, 'many'], [21, 'one']] as const) {
-      const m = await mount({}, false, Array.from({ length: count }, (_, i) => ({ ...files[0], file: `f${i}.json` })))
-      expect(pickerSummary(m)).toBe(uk[`bench.pickSummary.${form}`].replace('{n}', String(count)))
-    }
-    expect(new Set((['one', 'few', 'many', 'other'] as const).map(k => uk[`bench.pickSummary.${k}`])).size).toBe(4)
+    const m = await mount({}, false, Array.from({ length: 5 }, (_, i) => ({ ...files[0], file: `f${i}.json` })))
+    expect(pickerSummary(m)).toBe('Benches (5)')
   } finally { lang.value = 'en' }
 })
 
