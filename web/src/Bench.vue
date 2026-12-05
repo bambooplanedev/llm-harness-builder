@@ -489,7 +489,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           <div>
           <h2>{{ shown(file, names) }}</h2>
           <div class="muted task" :title="shown(showable(String(result.task)), names)">{{ shown(showable(taskLabel(result)), names) }}<template v-if="result.size"> · size {{ result.size }}</template> · {{ tn('count.harnesses', result.harnesses.length) }} × {{ tn('count.runs', perHarness) }}</div>
-          <div class="muted meta"><span class="models">{{ shown(modelsLine, names) }}</span> · <span>{{ kindLabel(backend?.kind) }} {{ shown(backend?.baseUrl ?? '', names) }}</span><template v-if="nCtx"> · <span>window {{ nCtx.toLocaleString(lang) }}</span></template> · <span>timeout {{ mmss(result.timeoutS * 1000) }}</span> · <span :title="new Date(result.date).toLocaleString(lang)">{{ new Date(result.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></div>
+          <div class="muted meta"><span class="models">{{ shown(modelsLine, names) }}</span><span>{{ kindLabel(backend?.kind) }} {{ shown(backend?.baseUrl ?? '', names) }}</span><span v-if="nCtx">window {{ nCtx.toLocaleString(lang) }}</span><span>timeout {{ mmss(result.timeoutS * 1000) }}</span><span :title="new Date(result.date).toLocaleString(lang)">{{ new Date(result.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></div>
           <div class="muted">{{ runs.length }}/{{ tn('count.runs', total) }}<template v-if="state && state !== 'done'"> · {{ t(`bench.state.${state}`) }}</template> · {{ t('bench.took', { t: mmss(msDone) }) }}</div>
           </div>
           <span v-if="!example" class="again">
@@ -499,7 +499,6 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </div>
         <div v-if="state === 'idle' || state === 'stopped'" class="warn block">{{ tn('bench.endedAt', total, { done: runs.length }) }}</div>
         <div v-if="!example" class="hint" aria-live="polite">{{ nSaysLine(Number(againN)) }}</div>
-        <div v-if="runs.length" class="table-tools"><button :aria-pressed="more" @click="more = !more">More columns</button></div>
         <div v-if="runs.length" class="table-wrap">
           <table class="bench">
             <thead><tr><th v-for="c in heads" :key="c.head" :class="c.cls || undefined" :title="c.hint">{{ c.head }}</th></tr></thead>
@@ -527,12 +526,14 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
             </tbody>
           </table>
         </div>
+        <div v-if="runs.length" class="table-tools"><button :aria-pressed="more" @click="more = !more">More columns</button>
+          <details class="inspector"><summary class="hint">What the columns mean</summary>
+            <dl class="columns-mean"><template v-for="c in legend" :key="c.head"><dt>{{ c.head }}</dt><dd>{{ c.hint }}</dd></template></dl>
+            <p class="hint">{{ t('bench.wilsonNote') }}</p>
+          </details>
+          <details class="inspector"><summary class="hint">CLI output (copy as text)</summary><pre>{{ shown(plainTable.grid, names) }}</pre><div class="plain-notes">{{ plainTable.notes }}</div></details>
+        </div>
         <p v-if="runs.length && !sideA && !diff" class="hint">{{ [t('bench.readRuns'), ...tracedRuns > 1 ? [t('bench.readRunsCompare')] : []].join(' ') }}</p>
-        <details v-if="runs.length" class="inspector"><summary class="hint">What the columns mean</summary>
-          <dl class="columns-mean"><template v-for="c in legend" :key="c.head"><dt>{{ c.head }}</dt><dd>{{ c.hint }}</dd></template></dl>
-          <p class="hint">{{ t('bench.wilsonNote') }}</p>
-        </details>
-        <details v-if="runs.length" class="inspector"><summary class="hint">CLI output (copy as text)</summary><pre>{{ shown(plainTable.grid, names) }}</pre><div class="plain-notes">{{ plainTable.notes }}</div></details>
       </template>
       <!-- an open run is headed before its events come, and when they never do: its harness can still go to Workbench -->
       <h3 v-if="sideA && !sideB" ref="headRef" class="run-head stuck" tabindex="-1">

@@ -6,6 +6,7 @@ import { lang, t, tn } from '../web/src/i18n'
 import { en } from '../web/src/i18n'
 import { setFilm } from '../web/src/film'
 import { uk } from '../web/src/uk'
+import { readFileSync } from 'node:fs'
 import { harness } from './helpers.js'
 import { DRAFT_KEY } from '../web/src/draft'
 import { NEW_HARNESS } from '../web/src/advanced'
@@ -244,6 +245,21 @@ test('a live run says it waits for your approval, and its turn once a tool resul
   } finally { globalThis.EventSource = savedES }
 })
 
+test('a 120-character task is whole in the rail card, with its title; the meta segments are spans with no " · "', async () => {
+  const task = 'w'.repeat(120)
+  const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [{ id: 'r1', harness: 'oc', task, workdir: '', started: 1, active: false, turns: 2, toolCallCount: 3 }] })
+  const card = all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes('www'))!
+  const line = all(card).find(n => n.props.title === task)!
+  expect(textOf(line)).toBe(task)
+  const meta = all(card).find(n => /\bmeta\b/.test(String(n.props.class)))!
+  const segs = meta.children.filter(n => n.tag !== '#comment')
+  expect(segs.every(n => n.tag === 'span' && !textOf(n).includes('·'))).toBe(true)
+  expect(segs.map(textOf)).toEqual([expect.any(String), '2 turns', '3 tool calls'])
+  const css = readFileSync('web/src/style.css', 'utf8')
+  expect(css).toMatch(/\.rail \.meta > span, \.bench-head \.meta > span \{[^}]*white-space: nowrap/)
+  expect(css).toMatch(/span\.line\.task \{[^}]*-webkit-line-clamp: 2/)
+})
+
 test('the family note says what the button changed, and follows a language switch', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
   all(app.root).find(n => n.tag === 'button' && textOf(n) === 'qwen3')!.props.onClick(); await settle()
@@ -270,7 +286,8 @@ test('a Claude Code session is one group: main first, subagents indented under i
   expect(order.every(i => i >= 0)).toBe(true)
   expect(order).toEqual([...order].sort((a, b) => a - b))
   expect(textOf(cards.find(c => textOf(c).includes('session aaaa…'))!)).toContain('2 subagents')
-  expect(textOf(cards.find(c => textOf(c).includes('session bbbb…'))!)).toContain('1 subagent · ')
+  expect(textOf(cards.find(c => textOf(c).includes('session bbbb…'))!)).toContain('1 subagent')
+  expect(all(cards.find(c => textOf(c).includes('session bbbb…'))!).some(n => n.tag === 'span' && textOf(n) === '1 subagent')).toBe(true)
   expect(textOf(cards.find(c => textOf(c).includes('session cccc…'))!)).not.toContain('subagent')
   const cls = (s: string) => String(cards.find(c => textOf(c).includes(s))!.props.class)
   expect(cls('sub ex')).toContain('sub'); expect(cls('main one')).toContain('session'); expect(cls('sub plan')).toMatch(/session/); expect(cls('plain task')).not.toContain('session')

@@ -1100,6 +1100,36 @@ test('the head\'s date is short with the full stamp in its title', async () => {
   expect(readFileSync('web/src/style.css', 'utf8')).toMatch(/\.bench-head \.meta > span \{[^}]*white-space: nowrap/)
 })
 
+test('bench-head meta segments are spans with no " · " text', async () => {
+  const meta = all(benchHead(await mounted(result))).find(n => classes(n).includes('meta'))!
+  expect(meta.children.filter(n => n.tag !== '#comment').every(n => n.tag === 'span')).toBe(true)
+  expect(textOf(meta)).not.toContain('·')
+})
+
+test('⇄ sits in the card\'s second grid column, beside the run button, never inside it', async () => {
+  const two = { ...result, harnesses: [{ ...result.harnesses[0], runs: [...result.harnesses[0].runs, { ...result.harnesses[0].runs[0], round: 2, trace: 'eeff0011' }] }] }
+  const m = await mount({}, false, files, config.backend, { result: two }); await m.open()
+  const row = (text: string) => m.find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes(text))!
+  row('aabbccdd').props.onClick(); await settle()
+  const css = readFileSync('web/src/style.css', 'utf8')
+  expect(css).toMatch(/\.bench \.runs \.card \{[^}]*grid-template-columns: 1fr 28px/)
+  expect(css).toMatch(/\.bench \.runs \.actions \{[^}]*grid-column: 2/)
+  const card = row('eeff0011').parent!
+  const kids = card.children.filter(n => n.tag !== '#comment')
+  const actions = kids.find(n => n.props.class === 'actions')!
+  expect(kids.indexOf(actions)).toBe(1)
+  expect(all(kids[0]).includes(actions)).toBe(false)
+})
+
+test('More columns, What the columns mean and CLI output share one table-tools row, under the table', async () => {
+  const m = await mounted(result)
+  const row = m.find(n => n.props.class === 'table-tools')!
+  expect(row.children.map(n => n.tag === 'details' ? textOf(n.children[0]) : textOf(n))).toEqual(['More columns', 'What the columns mean', 'CLI output (copy as text)'])
+  const wrap = m.find(n => n.props.class === 'table-wrap')!
+  expect(wrap.parent!.children.indexOf(row)).toBeGreaterThan(wrap.parent!.children.indexOf(wrap))
+  expect(readFileSync('web/src/style.css', 'utf8')).toMatch(/\.table-tools details\[open\] \{ flex-basis: 100%/)
+})
+
 test('the backend kind reads as in the form', async () => {
   const m = await mounted(result)
   const meta = textOf(all(benchHead(m)).find(n => classes(n).includes('meta'))!)

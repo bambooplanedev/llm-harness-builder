@@ -494,9 +494,10 @@ watch(() => config.value.backend.model, () => {
         <div class="runs">
           <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId, b: r.id === compareId && !groupsOpen }">
             <button class="open" @click="open(r.id, r.task, r.active)">
-              <span class="line"><span><b>{{ r.harness }}</b><template v-if="head"> · session {{ head.session.slice(0, 4) }}…</template><template v-if="sub"> · ↳ subagent {{ r.agentType ?? r.agent }}</template><template v-else-if="head"> · main</template> <span :class="['chip', reasonTone(r.reason ?? 'running')]" :title="summaryCause(r.reason, r.turns) && t(summaryCause(r.reason, r.turns)!.k, summaryCause(r.reason, r.turns)!.p)">{{ r.reason ?? 'running' }}</span></span></span>
-              <span class="line muted"><template v-if="head?.subagents">{{ head.subagents }} subagent{{ head.subagents === 1 ? '' : 's' }} · </template>{{ new Date(r.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }} · {{ r.turns ?? '-' }} turns · {{ r.toolCallCount ?? '-' }} tool calls</span>
-              <span class="line muted">{{ shown(r.task, names).slice(0, 60) }}</span>
+              <span class="line"><b>{{ r.harness }}</b><template v-if="head"> · session {{ head.session.slice(0, 4) }}…</template><template v-if="sub"> · ↳ subagent {{ r.agentType ?? r.agent }}</template><template v-else-if="head"> · main</template></span>
+              <span class="line chips"><span :class="['chip', reasonTone(r.reason ?? 'running')]" :title="summaryCause(r.reason, r.turns) && t(summaryCause(r.reason, r.turns)!.k, summaryCause(r.reason, r.turns)!.p)">{{ r.reason ?? 'running' }}</span></span>
+              <span class="line muted meta"><span v-if="head?.subagents">{{ head.subagents }} subagent{{ head.subagents === 1 ? '' : 's' }}</span><span>{{ new Date(r.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span><span>{{ r.turns ?? '-' }} turns</span><span>{{ r.toolCallCount ?? '-' }} tool calls</span></span>
+              <span class="line muted task" :title="shown(showableText(r.task), names)">{{ shown(showableText(r.task), names) }}</span>
             </button>
             <div v-if="(runId && !exampleOpen && r.id !== runId && !groupsOpen) || !r.agent || r.agent === 'main'" class="actions">
               <button v-if="runId && !exampleOpen && r.id !== runId && !groupsOpen" :title="t('trace.compare')" :aria-pressed="compareId === r.id" aria-label="Compare with the open run" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
