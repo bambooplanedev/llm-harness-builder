@@ -3,7 +3,7 @@
   --bg: #F5F5F2; --surface: #FFFFFF; --sunk: #EEEEEA; --line: #DADBD5; --text: #1B1D21; --muted: #575D66;
   --accent: #1F4FB8; --accent-bg: #E7EEFB; --warn: #7A4E00; --warn-bg: #FCF0D2; --err: #A3221A; --err-bg: #FBE7E4;
   --l-system: var(--muted); --l-tools: var(--accent); --l-history: var(--ok); --l-results: var(--warn);
-  --ok: #17663A; --ok-bg: #E2F2E7; --stub: #6B6F76;
+  --ok: #17663A; --ok-bg: #E2F2E7; --stub: #6B6F76; --faint: #6B6F76;
   --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   font: 14px/1.45 var(--sans); color: var(--text); background: var(--bg);
 }
@@ -11,7 +11,7 @@
   :root {
     --bg: #0F1114; --surface: #161A1F; --sunk: #1D2229; --line: #2B3139; --text: #E5E8EC; --muted: #9EA6B0;
     --accent: #8AB0FF; --accent-bg: #17243D; --warn: #F0BC5A; --warn-bg: #2A2010; --err: #FF9A90; --err-bg: #2F1614;
-    --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099;
+    --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099; --faint: #8A9099;
   }
 }
 body { margin: 0; }
@@ -47,6 +47,7 @@ select {
   background-position: right 14px center, right 9px center; background-size: 5px 5px; background-repeat: no-repeat;
 }
 input:disabled, select:disabled, textarea:disabled { background: var(--sunk); color: var(--muted); }
+::placeholder { color: var(--faint); opacity: 1; }
 textarea { min-height: 90px; line-height: 1.5; }
 button { font: 500 13px var(--sans); min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
 button:hover:not(:disabled) { background: var(--sunk); }
@@ -58,12 +59,14 @@ button.primary:disabled { background: var(--surface); border-color: var(--line);
 .row { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
 .row > input { width: auto; flex: 1 1 6em; min-width: 0; }
 .row > select { width: auto; flex: 0 1 auto; min-width: 0; }
-/* A row of "name field name field" is a form: one pair per line, names in a column of their own. */
-.row:has(> span + input, > span + select) { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 6px 10px; }
-.row:has(> span + input, > span + select) > span { font-size: 13px; line-height: 1.3; }
-.row:has(> span + input, > span + select) > input, .row:has(> span + input, > span + select) > select { width: 100%; }
+/* A row of "name field name field" is a form: one pair per line, names in a column of their own. Only the harness form (.cfg): Evolve has label + field rows of its own. */
+.cfg .row:has(> label + input, > label + select) { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 6px 10px; }
+.cfg .row:has(> label + input, > label + select) > label { margin: 0; font: 13px/1.3 var(--sans); color: var(--text); }
+.cfg .row:has(> label + input, > label + select) > input, .cfg .row:has(> label + input, > label + select) > select { width: 100%; }
+/* A checkbox with its words: one label, the whole line clicks. */
+label.check { display: flex; gap: 6px; align-items: center; font: 400 13px var(--sans); color: var(--text); margin: 4px 0; }
 /* A name with a hover hint says so: dotted underline, the help cursor. */
-label[title], .label > span[title], .row > span[title], th[title], summary[title] { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; cursor: help; }
+label[title], .label[title], .label > span[title], th[title], summary[title] { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; cursor: help; }
 .label button { min-height: 24px; padding: 0 8px; font-size: 12px; font-weight: 500; }
 .runs b { font-weight: 600; }
 .muted { color: var(--muted); }
@@ -90,6 +93,9 @@ label[title], .label > span[title], .row > span[title], th[title], summary[title
 .turn summary { cursor: pointer; color: var(--muted); font: 12px var(--mono); padding: 4px 0; }
 .bar { height: 10px; background: var(--sunk); border-radius: 5px; overflow: hidden; margin: 4px 0; }
 .bar > div { height: 100%; background: var(--accent); }
+/* ContextBar: the line under its bar. */
+.bar + small { font-size: 12px; }
+.bar + small .warn { font-size: 13px; }
 .runs { font: 12px var(--mono); }
 /* One card per run: a full-width button (what it is, how it went, the task) and, on its own row, the A/B marks. */
 .runs .card { margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow-wrap: anywhere; }
@@ -98,17 +104,13 @@ label[title], .label > span[title], .row > span[title], th[title], summary[title
 .runs .card.sub { margin-left: 18px; }
 .runs .card.on { border-color: var(--accent); background: var(--accent-bg); }
 .runs button.open { display: block; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 4px; white-space: normal; overflow-wrap: anywhere; min-height: 0; }
-.runs button.open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* Bench and Proxy lists still use plain div cards (until they become buttons too). */
-.runs > div:not(.card) { cursor: pointer; margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow-wrap: anywhere; }
-.runs > div:not(.card):hover { border-color: var(--muted); }
-.runs > div.session { border-left: 3px solid var(--accent); }
-.runs > div.sub { margin-left: 18px; }
-.runs div.line { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
-.runs div.line > :last-child { margin-left: auto; color: var(--muted); white-space: nowrap; }
-.runs div.line.one { flex-wrap: nowrap; }
-.runs div.line.one > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.runs span.line { display: block; }
+.runs .open > :not(.split) { display: block; }
+button.open:focus-visible, button.turnrow:focus-visible, button.dir:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.runs .split { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; }
+.runs .split > :last-child { margin-left: auto; color: var(--muted); white-space: nowrap; }
+.runs .split.one { flex-wrap: nowrap; }
+.runs .split.one > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runs span.line:not(.split) { display: block; }
 .runs .actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
 .runs .actions button { min-width: 24px; min-height: 24px; padding: 0 6px; font-size: 11px; }
 .runs .actions button.on { background: var(--accent-bg); color: var(--accent); }
@@ -120,7 +122,9 @@ label[title], .label > span[title], .row > span[title], th[title], summary[title
 .picker { position: absolute; top: 100%; left: 0; right: 0; z-index: 10; margin-top: -2px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font: 12px var(--mono); }
 .picker .row code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .picker .dirs { max-height: 280px; overflow: auto; }
-.picker .dirs > div { padding: 3px 6px; border-radius: 4px; cursor: pointer; } .picker .dirs > div:hover { background: var(--sunk); }
+.picker .dirs > div { padding: 3px 6px; }
+.picker .dirs button.dir { display: block; width: 100%; min-height: 0; padding: 3px 6px; border: 0; border-radius: 4px; background: none; font: inherit; color: inherit; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.picker .dirs button.dir:hover { background: var(--sunk); }
 pre { font-family: var(--mono); }
 /* The text a yes is given to: all of it in view, no line under a scroll. */
 pre.consent, .evolve pre.consent { max-height: none; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; }
@@ -150,11 +154,11 @@ table.bench td .chip + .chip { margin-left: 4px; }
 h5.group { margin: 16px 0 4px; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .runs div.on { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
 /* A bench run card: where it ran, then its buttons in a strip of their own below a line. */
-.runs small.where { display: block; margin-top: 4px; color: var(--muted); }
+.runs small.where { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
 .runs .actions { display: flex; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 /* Side B of an open comparison: the same accent, dashed. */
 .runs div.b { border: 1px dashed var(--accent); }
-.runs div.notrace { cursor: default; } .runs div.notrace:hover { border-color: var(--line); }
+.runs .card.notrace { cursor: default; } .runs .card.notrace:hover { border-color: var(--line); }
 .clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--warn); }
 
 /* Diff: A and B in two columns, the turn number in a gutter; the turns both runs took alike are muted, the split is amber. */
@@ -169,7 +173,7 @@ h5.group { margin: 16px 0 4px; font: 600 11px var(--sans); letter-spacing: .06em
 .diff table.cfg tr:first-child td { border-top: 0; }
 .diff .onlyA { color: var(--err); } .diff .onlyB { color: var(--ok); }
 .diff pre { white-space: pre-wrap; background: var(--sunk); padding: 8px 10px; border-radius: 6px; }
-.diff .turnrow { display: grid; grid-template-columns: var(--cols); column-gap: 16px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+.diff .turnrow { display: grid; grid-template-columns: var(--cols); column-gap: 16px; align-items: center; width: 100%; min-height: 0; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; font: inherit; color: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .diff .path > :first-child { border-top: 0; }
 .diff .turnrow:hover, .diff .turnrow.on { background: var(--sunk); }
 .diff .turnrow.same { color: var(--muted); }

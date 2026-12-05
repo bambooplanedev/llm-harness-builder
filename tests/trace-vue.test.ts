@@ -25,14 +25,15 @@ const render = (props: Record<string, unknown>) =>
 // so omitting the prop must behave like "live and approvable", not like Bench's `false`.
 test('omitting approvable renders live Run/Deny buttons, not the bench auto-approved text', async () => {
   const html = await render({})
-  expect(html).toContain('<button>Run</button>')
+  expect(html).toContain('<button>Allow</button>')
+  expect(html).toContain('role="alert"') // the approval is announced when it arrives
   expect(html).not.toContain('auto-approved')
 })
 
 test('approvable=false (Bench/Diff replay) still renders the auto-approved text', async () => {
   const html = await render({ approvable: false })
   expect(html).toContain('auto-approved')
-  expect(html).not.toContain('<button>Run</button>')
+  expect(html).not.toContain('<button>Allow</button>')
 })
 
 // Bench.vue and Diff.vue replay a trace and pass no :live at all. An absent object prop is `undefined`,
@@ -199,7 +200,7 @@ test('film mode: a live approval shows the command exactly as it will run', asyn
   setFilm(true)
   const html = await render({ events: [{ seq: 0, turn: 1, ts: 0, type: 'approval_required', call: { callId: 'b1', name: 'bash', args: { command: 'cat /tmp/x/y' } } }] })
   expect(html).toContain('cat /tmp/x/y')
-  expect(html).toContain('<button>Run</button>')
+  expect(html).toContain('<button>Allow</button>')
 })
 
 test('film mode: the Diff config table hides both models and servers', async () => {
@@ -245,9 +246,9 @@ test('a prompt_hook approval asks about the hook, not bash, and stops being clic
   expect(html).toContain('before the task, with the task on stdin')
   expect(html).toContain('node ctx.js')
   expect(html).not.toContain('run bash')
-  expect(html).toContain('<button>Run</button>')
+  expect(html).toContain('<button>Allow</button>')
   const later = await render({ events: [ap, { seq: 1, turn: 0, ts: 0, type: 'llm_request', payload: {} }] })
-  expect(later).not.toContain('<button>Run</button>')
+  expect(later).not.toContain('<button>Allow</button>')
 })
 
 test('a prompt_hook event renders its chars or why there is no context', async () => {

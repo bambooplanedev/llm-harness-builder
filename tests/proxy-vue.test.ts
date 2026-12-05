@@ -85,7 +85,9 @@ test('each item is a card with its lines, tail and its own sessions; Stop calls 
   expect(c1).toContain('run-late'); expect(c1).toContain('run-edge'); expect(c1).not.toContain('run-early'); expect(c1).not.toContain('run-othr')
   expect(c2).not.toContain('run-late'); expect(c2).toContain('run-othr')
   // clicking a session opens it
-  all(cards[0]).find(n => n.props.class === 'session')!.props.onClick(); expect(m.opened.map(r => r.id)).toEqual(['run-late'])
+  const row = all(cards[0]).find(n => n.tag === 'button' && n.props.class === 'open')!
+  expect(row.parent!.props.class).toBe('card session'); expect(all(row).some(n => n.tag === 'button' && n !== row)).toBe(false)
+  row.props.onClick(); expect(m.opened.map(r => r.id)).toEqual(['run-late'])
   const stop = all(cards[0]).find(n => n.tag === 'button' && /^Stop|stopping/.test(textOf(n)))!
   stop.props.onClick(); await settle()
   expect(textOf(stop)).toBe('stopping…'); expect(stop.props.disabled).toBe(true)
@@ -142,4 +144,13 @@ test('a dead item offers Remove, a live one Stop', async () => {
   const m = await mount({ 'GET /api/proxies': [item({ id: 'a', exit: { code: 1, signal: null } }), item({ id: 'b', name: 'two' })], 'GET /api/runs': [] })
   expect(m.button('Remove')).toBeDefined(); expect(m.button('Stop')).toBeDefined()
   expect(all(m.root).filter(n => n.tag === 'button' && textOf(n) === 'Stop')).toHaveLength(1)
+})
+
+test('every control of the new-proxy form has a name', async () => {
+  const m = await mount({ 'GET /api/proxies': [], 'GET /api/runs': [] })
+  m.button('+ more', 0).props.onClick(); m.button('+ more', 1).props.onClick(); await settle() // the repeated lists count too
+  const labels = all(m.root).filter(n => n.tag === 'label'), inputs = all(m.root).filter(n => n.tag === 'input')
+  const nameless = inputs.filter(n => !n.props['aria-label'] && !(n.props.id && labels.some(l => l.props.for === n.props.id)))
+  expect(inputs.length).toBe(7)
+  expect(nameless.map(n => n.props.placeholder)).toEqual([])
 })

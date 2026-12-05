@@ -174,6 +174,11 @@ const openExample = (id: string, v: 'PASS' | 'FAIL') => api.runs(true).then(rs =
   const r = rs.find(r => r.id === id)
   open(id, r?.task ?? '', false, true); exampleHead.value = r; exampleVerdict.value = v
 }).catch(e => (error.value = e.message))
+/** Run's one enabled condition: the button and ⌘↵ / Ctrl+↵ in Task share it. */
+const canRun = () => !running() && !mcpError.value && !runBlock.value
+const runKey = () => { if (canRun()) start() }
+/** Esc inside the run view closes a finished run. It never aborts: an abort is not undone. */
+const escClose = () => { if (runId.value && !running()) close() }
 async function start() {
   error.value = ''
   try { const { runId: id } = await api.startRun(outbound(config.value), task.value, workdir.value); ownRun.value = id; open(id, task.value, true) }
@@ -262,28 +267,29 @@ watch(() => config.value.backend.model, () => {
         <div v-if="browse" class="picker">
           <div class="row"><code>{{ browse.path }}</code><button @click="workdir = browse.path; browse = null">Use this folder</button></div>
           <div class="dirs">
-            <div v-if="browse.parent" @click="browseTo(browse.parent)">..</div>
-            <div v-for="d in browse.dirs" :key="d.path" @click="browseTo(d.path)">{{ d.name }}/</div>
+            <button v-if="browse.parent" class="dir" @click="browseTo(browse.parent)">..</button>
+            <button v-for="d in browse.dirs" :key="d.path" class="dir" @click="browseTo(d.path)">{{ d.name }}/</button>
             <div v-if="!browse.dirs.length" class="muted">{{ t('app.noFolders') }}</div>
           </div>
         </div>
         </div>
-        <label :title="t('h.task')">Task</label>
-        <textarea v-model="task" class="task"></textarea>
+        <label for="task" :title="t('h.task')">Task</label>
+        <textarea id="task" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }}</div>
         <div class="row" style="margin:8px 0">
-          <button class="primary" @click="start" :disabled="!!running() || !!mcpError || !!runBlock">Run</button>
+          <button class="primary" @click="start" :disabled="!canRun()">Run</button>
           <button @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
+          <span class="muted">{{ t('app.runKeys') }}</span>
           <span v-if="runBlock" class="muted">{{ runBlock }}</span>
-          <span class="err">{{ shown(error, names) }}</span>
+          <span class="err" role="alert">{{ shown(error, names) }}</span>
         </div>
         <div v-if="canCheck()" class="row" style="margin:8px 0">
           <button @click="check">Check</button>
           <span class="muted">{{ t('app.checkNote') }}</span>
         </div>
         <Groups v-if="groupsOpen" :a="groupA" :b="groupB" :names="names" :labels="runLabels" @close="showGroups(false)" />
-        <template v-else-if="runId">
+        <div v-else-if="runId" class="run-view" style="display: contents" @keydown.esc="escClose">
         <div class="run-head">
           <b>{{ runHarness }}</b>
           <span>{{ shown(runModelName, { ...names, models: [...names.models, runModelName] }) }}</span>
@@ -298,7 +304,7 @@ watch(() => config.value.backend.model, () => {
         </div>
         <ContextBar :events="events" :num-ctx="runWindow(events)" />
         <Trace :events="events" :live="live" :task="runTask" :names="names" :compare-events="compareId && !compareError ? compareEvents : undefined" :compare-id="compareId" @approve="approve" />
-        </template>
+        </div>
         <template v-else>
         <div v-if="!runs.length" class="start">
           <h5 class="group">{{ t('start.title') }}</h5>

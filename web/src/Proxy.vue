@@ -62,28 +62,30 @@ onUnmounted(() => clearInterval(timer))
     <template v-else>
       <h2 class="head">New proxy</h2>
       <div class="proxy-form">
-        <label>Upstream</label><input type="text" v-model="upstream" placeholder="http://127.0.0.1:11434">
-        <label>Port</label><input type="text" v-model="port" placeholder="0">
-        <label>Name</label><input type="text" v-model="name" placeholder="name">
-        <label :title="t('proxy.paths')">Own dialects</label>
-        <div><input v-for="(_, i) in dialects" :key="i" type="text" v-model="dialects[i]" placeholder="/abs/path/dialect.mjs"><button @click="dialects.push('')">+ more</button></div>
-        <label :title="t('proxy.paths')">Own connections</label>
-        <div><input v-for="(_, i) in connections" :key="i" type="text" v-model="connections[i]" placeholder="/abs/path/connection.json"><button @click="connections.push('')">+ more</button></div>
+        <label for="p-upstream">Upstream</label><input id="p-upstream" type="text" v-model="upstream" placeholder="http://127.0.0.1:11434">
+        <label for="p-port">Port</label><input id="p-port" type="text" v-model="port" placeholder="0">
+        <label for="p-name">Name</label><input id="p-name" type="text" v-model="name" placeholder="name">
+        <label for="p-dialect-0" :title="t('proxy.paths')">Own dialects</label>
+        <div><input v-for="(_, i) in dialects" :key="i" :id="`p-dialect-${i}`" :aria-label="`Own dialect ${i + 1}`" :title="t('proxy.paths')" type="text" v-model="dialects[i]" placeholder="/abs/path/dialect.mjs"><button @click="dialects.push('')">+ more</button></div>
+        <label for="p-connection-0" :title="t('proxy.paths')">Own connections</label>
+        <div><input v-for="(_, i) in connections" :key="i" :id="`p-connection-${i}`" :aria-label="`Own connection ${i + 1}`" :title="t('proxy.paths')" type="text" v-model="connections[i]" placeholder="/abs/path/connection.json"><button @click="connections.push('')">+ more</button></div>
       </div>
       <div class="row" style="margin:8px 0"><button class="primary" @click="start" :disabled="starting">Start</button><span class="muted">{{ t('proxy.paths') }}</span></div>
-      <div v-if="error" class="err form-err">{{ error }}</div>
+      <div v-if="error" class="err form-err" role="alert">{{ error }}</div>
       <p v-if="!items.length" class="muted">{{ t('proxy.none') }}</p>
       <div v-for="p in items" :key="p.id" class="proxy-card">
         <div class="line"><span><b>{{ p.name }}</b> · {{ p.upstream }} · :{{ p.port }}<span v-if="p.exit" class="chip err">{{ exited(p) }}</span></span>
           <button :disabled="stopping.has(p.id)" @click="stop(p.id)">{{ p.exit ? (stopping.has(p.id) ? 'removing…' : 'Remove') : (stopping.has(p.id) ? 'stopping…' : 'Stop') }}</button></div>
         <pre v-if="p.lines.length" class="muted">{{ p.lines.join('\n') }}</pre>
         <div class="runs">
-          <div v-for="r in sessions(p)" :key="r.id" class="session" @click="emit('open', r)">
-            <div class="line"><span>{{ r.id.slice(0, 8) }} · {{ r.reason ?? 'running' }}</span><span>{{ r.turns ?? '-' }} turns · {{ new Date(r.started).toLocaleTimeString() }}</span></div>
-            <div class="muted">{{ r.task.slice(0, 60) }}</div>
+          <div v-for="r in sessions(p)" :key="r.id" class="card session">
+            <button class="open" @click="emit('open', r)">
+              <span class="line split"><span>{{ r.id.slice(0, 8) }} · {{ r.reason ?? 'running' }}</span><span>{{ r.turns ?? '-' }} turns · {{ new Date(r.started).toLocaleTimeString() }}</span></span>
+              <span class="muted">{{ r.task.slice(0, 60) }}</span>
+            </button>
           </div>
         </div>
-        <div v-if="stopError[p.id]" class="err">{{ stopError[p.id] }}</div>
+        <div v-if="stopError[p.id]" class="err" role="alert">{{ stopError[p.id] }}</div>
         <pre v-if="p.tail" class="muted">{{ p.tail }}</pre>
       </div>
     </template>

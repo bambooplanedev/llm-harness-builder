@@ -250,9 +250,11 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
       <details v-if="files.length" :open="!file"><summary class="hint">{{ file || 'pick a bench' }} · {{ files.length }} bench{{ files.length === 1 ? '' : 'es' }}</summary>
       <input type="search" v-model="fileFilter" aria-label="Filter benches" placeholder="file, model">
       <div class="runs">
-        <div v-for="f in shownFiles" :key="f.file" :class="{ on: f.file === file }" @click="openFile(f.file)">
-          <b>{{ f.file }}</b>
-          <div class="line one muted"><span :title="shown(f.model.join(', '), names)">{{ shown(f.model.join(', '), names) || '?' }}<span v-if="!f.complete"> · incomplete</span></span><span>{{ new Date(f.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></div>
+        <div v-for="f in shownFiles" :key="f.file" :class="{ card: 1, on: f.file === file }">
+          <button class="open" @click="openFile(f.file)">
+            <b>{{ f.file }}</b>
+            <span class="line split one muted"><span :title="shown(f.model.join(', '), names)">{{ shown(f.model.join(', '), names) || '?' }}<span v-if="!f.complete"> · incomplete</span></span><span>{{ new Date(f.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></span>
+          </button>
         </div>
       </div>
       </details>
@@ -265,25 +267,26 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <div class="runs">
           <template v-for="(h, hi) in result.harnesses" :key="labels[hi]">
             <h5 class="group">{{ labels[hi] }} · runs</h5>
-            <div v-for="(r, i) in h.runs" :key="labels[hi] + '#' + i" :class="{ notrace: !r.trace, on: !!r.trace && sideA?.run.trace === r.trace, b: !!r.trace && diff?.run.trace === r.trace }"
-                 @click="r.trace && (sel = { id: r.trace })">
-              <div class="line"><span><b>{{ runTitle(r) }}</b> <span :class="['chip', 'solid', r.verdict === 'PASS' ? 'ok' : 'err']">{{ r.verdict }}</span> {{ r.reason }}</span><span>{{ r.turns }} turns · {{ r.toolCalls }} tool calls · {{ mmss(r.ms) }}</span></div>
-              <div v-if="r.verdict === 'FAIL' && r.reason === 'final'">{{ t('bench.redTests') }}</div>
-              <div v-if="r.lastError" class="clip" :title="shown(r.lastError, names)">{{ shown(r.lastError, names) }}</div>
-              <div v-if="r.trace && analysis[r.trace]" class="analysis" :title="t('h.analysis')">{{ cellsLine(analysis[r.trace]) }}</div>
-              <small class="where" :title="shown(r.workdir, names)">
-                <template v-if="r.trace">{{ r.trace }}</template>
-                <template v-else>{{ t('bench.noTrace') }}</template> · {{ lastSegment(shown(r.workdir, names)) }}
-              </small>
+            <div v-for="(r, i) in h.runs" :key="labels[hi] + '#' + i" :class="{ card: 1, notrace: !r.trace, on: !!r.trace && sideA?.run.trace === r.trace, b: !!r.trace && diff?.run.trace === r.trace }">
+              <component :is="r.trace ? 'button' : 'div'" class="open" @click="r.trace && (sel = { id: r.trace })">
+                <span class="line split"><span><b>{{ runTitle(r) }}</b> <span :class="['chip', 'solid', r.verdict === 'PASS' ? 'ok' : 'err']">{{ r.verdict }}</span> {{ r.reason }}</span><span>{{ r.turns }} turns · {{ r.toolCalls }} tool calls · {{ mmss(r.ms) }}</span></span>
+                <span v-if="r.verdict === 'FAIL' && r.reason === 'final'">{{ t('bench.redTests') }}</span>
+                <span v-if="r.lastError" class="clip" :title="shown(r.lastError, names)">{{ shown(r.lastError, names) }}</span>
+                <span v-if="r.trace && analysis[r.trace]" class="analysis" :title="t('h.analysis')">{{ cellsLine(analysis[r.trace]) }}</span>
+                <small class="where" :title="shown(r.workdir, names)">
+                  <template v-if="r.trace">{{ r.trace }}</template>
+                  <template v-else>{{ t('bench.noTrace') }}</template> · {{ lastSegment(shown(r.workdir, names)) }}
+                </small>
+              </component>
               <div v-if="!example || canCompare(r)" class="actions">
-                <button v-if="!example" @click.stop="emit('toWorkbench', h.config, r.workdir)">to Workbench</button>
-                <button v-if="canCompare(r)" :title="t('bench.compareTitle')" @click.stop="compare(labels[hi], r, h.config)">⇄</button>
+                <button v-if="!example" @click="emit('toWorkbench', h.config, r.workdir)">To Workbench</button>
+                <button v-if="canCompare(r)" :title="t('bench.compareTitle')" @click="compare(labels[hi], r, h.config)">⇄</button>
               </div>
             </div>
           </template>
         </div>
       </template>
-      <div class="err">{{ shown(error, names) }}</div>
+      <div class="err" role="alert">{{ shown(error, names) }}</div>
     </div>
     <div class="col" ref="pane">
       <div v-if="pending" class="table-wrap new-bench">
@@ -345,7 +348,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </div>
         <p v-if="runs.length" class="hint">{{ t('bench.wilsonNote') }}</p>
         <p v-if="runs.length" class="hint">{{ t('bench.readRuns') }}</p>
-        <details v-if="runs.length" class="inspector"><summary class="hint">plain table (every column)</summary><pre>{{ plainTable }}</pre></details>
+        <details v-if="runs.length" class="inspector"><summary class="hint">Plain table (every column)</summary><pre>{{ plainTable }}</pre></details>
       </template>
       <h5 v-if="result && events.length && !(sideA && sideB)" class="group">{{ sideA ? `${sideA.name} #${sideA.run.round} · ${sideA.run.verdict} · trace` : `${active?.harness ?? ''} #${active?.round ?? ''} · live trace` }}</h5>
       <Diff v-if="sideA && sideB" :a="sideA" :b="sideB" @close="closeDiff" />

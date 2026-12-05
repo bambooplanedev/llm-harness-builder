@@ -101,7 +101,7 @@ test('emptying a context box leaves the knob out of the saved harness, an emptie
   const answers: Record<string, unknown> = { '/api/harnesses': [{ name: 'c' }], '/api/harnesses/c': harness({ context: { maxToolOutputChars: 50, budgetTokens: 60 } }), '/api/runs': [], '/api/models': [] }
   const app = await mount(answers)
   await app.load('c')
-  const box = (label: string) => { const span = all(app.root).find(n => n.tag === 'span' && textOf(n).startsWith(label))!; return span.parent!.children[span.parent!.children.indexOf(span) + 1] }
+  const box = (label: string) => { const span = all(app.root).find(n => n.tag === 'label' && textOf(n).startsWith(label))!; return span.parent!.children[span.parent!.children.indexOf(span) + 1] }
   const put = async (label: string, value: string) => { box(label).props.onChange({ target: { value } }); await settle() }
   const saved = async () => {
     all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Save as')!.props.onClick(); await settle()
@@ -121,7 +121,7 @@ test('emptying a tools limit box leaves the key out of the saved harness, and a 
   const answers: Record<string, unknown> = { '/api/harnesses': [{ name: 'c' }], '/api/harnesses/c': harness({ tools: { enabled: ['bash'], approveBash: false, readMaxBytes: 50, bashTimeoutS: 5 } }), '/api/runs': [], '/api/models': [] }
   const app = await mount(answers)
   await app.load('c')
-  const box = (label: string) => { const span = all(app.root).find(n => n.tag === 'span' && textOf(n).startsWith(label))!; return span.parent!.children[span.parent!.children.indexOf(span) + 1] }
+  const box = (label: string) => { const span = all(app.root).find(n => n.tag === 'label' && textOf(n).startsWith(label))!; return span.parent!.children[span.parent!.children.indexOf(span) + 1] }
   const put = async (label: string, value: string) => { box(label).props.onChange({ target: { value } }); await settle() }
   const saved = async () => {
     all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Save as')!.props.onClick(); await settle()
@@ -137,7 +137,7 @@ test('emptying a tools limit box leaves the key out of the saved harness, and a 
 test('a decimal comma in the temp box is a decimal point; text that is no number leaves it alone', async () => {
   const app = await mount({ '/api/harnesses': [{ name: 'c' }], '/api/harnesses/c': harness({ backend: { kind: 'ollama', baseUrl: 'http://localhost:11434', model: 'm', temperature: 0.7 } }), '/api/runs': [], '/api/models': [] })
   await app.load('c')
-  const span = all(app.root).find(n => n.tag === 'span' && textOf(n) === 'temp')!
+  const span = all(app.root).find(n => n.tag === 'label' && textOf(n) === 'temp')!
   const box = span.parent!.children[span.parent!.children.indexOf(span) + 1]
   const put = async (value: string) => { box.props.onChange({ target: { value } }); await settle() }
   const temp = () => {
@@ -1002,4 +1002,49 @@ test('one shell: a product name h1, a lede under Start here, a model label, a re
   expect(all_.some(n => n.tag === 'label' && textOf(n) === 'Model')).toBe(true)
   expect(textOf(all_.find(n => n.tag === 'h2' && textOf(n).startsWith('Runs'))!)).toContain('Example bench →')
   expect(all_.some(n => String(n.props.class ?? '').split(' ').includes('warn') && textOf(n).startsWith('cannot list models'))).toBe(true)
+})
+
+test('folder picker rows are buttons; the empty line is not', async () => {
+  const dirs = (path: string, parent: string | null, names: string[]) => ({ path, parent, dirs: names.map(n => ({ name: n, path: `${path}/${n}` })) })
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/dirs?path=': dirs('/w', '/', ['a', 'b']) })
+  all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Browse…')!.props.onClick(); await settle()
+  const list = all(app.root).find(n => n.props.class === 'dirs')!
+  expect(list.children.filter(n => n.tag === 'button').map(textOf)).toEqual(['..', 'a/', 'b/'])
+  expect(list.children.filter(n => n.tag === 'button').every(n => n.props.class === 'dir' && n.props.onClick)).toBe(true)
+})
+
+test('⌘↵ / Ctrl+↵ in Task runs only when Run is enabled; Esc closes a finished run, never a live one', async () => {
+  const answers: Record<string, unknown> = { '/api/harnesses': [], '/api/runs': [], '/api/models': ['m'], '/api/demo': { workdir: '/tmp/lhb-demo-x' } }
+  const app = await mount(answers)
+  let es: { onmessage?: (m: { data: string }) => void } = {}
+  const savedES = globalThis.EventSource
+  globalThis.EventSource = class { static CLOSED = 2; constructor() { es = this } addEventListener() {} close() {} } as unknown as typeof EventSource
+  try {
+    const task = () => all(app.root).find(n => n.tag === 'textarea' && n.props.id === 'task')!
+    const label = all(app.root).find(n => n.tag === 'label' && n.props.for === 'task')
+    expect(label).toBeDefined()
+    const key = (n: N | undefined, e: object) => { for (; n; n = n.parent) [n.props.onKeydown].flat().filter(Boolean).forEach(f => f({ preventDefault() {}, ...e })) } // bubbles up like a browser
+    const runs = () => app.calls.filter(c => c.url === '/api/runs' && c.body)
+    key(task(), { key: 'Enter', metaKey: true }); await settle()
+    expect(runs()).toHaveLength(0) // no workdir yet: Run is disabled
+    all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Create demo project')!.props.onClick(); await settle()
+    answers['/api/runs'] = { runId: 'r1' }
+    key(task(), { key: 'Enter', metaKey: true }); await settle()
+    answers['/api/runs'] = []
+    expect(runs()).toHaveLength(1)
+    key(task(), { key: 'Enter', ctrlKey: true }); await settle()
+    expect(runs()).toHaveLength(1) // running: no second start
+    const stage = () => all(app.root).find(n => n.props.class === 'run-head')!
+    const open = () => all(app.root).some(n => n.props.class === 'run-head')
+    key(stage(), { key: 'Escape' }); await settle()
+    expect(open()).toBe(true) // a live run is not closed, nor aborted
+    es.onmessage!({ data: JSON.stringify({ seq: 0, turn: 0, ts: 0, type: 'done', reason: 'final' }) }); await settle()
+    // Esc in Task or the folder picker bubbles through the stage column but never reaches the run view
+    const picker = all(app.root).find(n => n.props.class === 'browse film-hide')!
+    key(task(), { key: 'Escape' }); key(picker, { key: 'Escape' }); await settle()
+    expect(open()).toBe(true)
+    key(stage(), { key: 'Escape' }); await settle()
+    expect(open()).toBe(false)
+    expect(app.calls.some(c => c.url.endsWith('/abort'))).toBe(false)
+  } finally { globalThis.EventSource = savedES }
 })

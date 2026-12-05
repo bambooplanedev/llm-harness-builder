@@ -141,7 +141,7 @@ const clearNotes = () => { if (confirm(t('evolve.clearConfirm'))) void loadNotes
     </section>
     <div class="row">
       <button class="primary" :disabled="!canStart" @click="start">Start</button>
-      <span class="err">{{ error }}</span>
+      <span class="err" role="alert">{{ error }}</span>
     </div>
 
     <section v-if="consent && !running">
@@ -194,7 +194,7 @@ const clearNotes = () => { if (confirm(t('evolve.clearConfirm'))) void loadNotes
 
     <h3 class="head">Notes</h3>
     <p class="muted">{{ t(notesOn ? 'evolve.notesOn' : 'evolve.notesOff', { harness: current }) }}</p>
-    <div v-if="notesError" class="err">{{ notesError }}</div>
+    <div v-if="notesError" class="err" role="alert">{{ notesError }}</div>
     <div v-else-if="!notes.length" class="muted">{{ t('evolve.noNotes') }}</div>
     <ul class="notes">
       <li v-for="n in notes" :key="n.id">

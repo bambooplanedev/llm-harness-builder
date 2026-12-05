@@ -10,6 +10,7 @@ export const uk: Record<Key, string> = {
   'app.pickWorkdir': 'оберіть робочу теку або Create demo project',
   'app.noFolders': 'тут немає тек',
   'app.checkNote': 'запускає node --test на коді, який написала модель',
+  'app.runKeys': '⌘↵ або Ctrl+↵ запускає',
   'start.title': 'Почніть звідси',
   'start.lede': 'Дізнайтеся, що ваш харнес насправді надсилає моделі і чому прогін падає.',
   'start.example': 'Відкрийте приклад прогону: {pass} і {fail} — модель не потрібна.',
