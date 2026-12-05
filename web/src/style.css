@@ -82,7 +82,9 @@ button.primary:disabled { background: var(--surface); border-color: var(--line);
 .cfg .row:has(> label + input, > label + select) > label { margin: 0; font: 13px/1.3 var(--sans); color: var(--text); }
 .cfg .row:has(> label + input, > label + select) > input, .cfg .row:has(> label + input, > label + select) > select { width: 100%; }
 /* A checkbox with its words: one label, the whole line clicks. */
-label.check { display: flex; gap: 6px; align-items: center; font: 400 13px var(--sans); color: var(--text); margin: 4px 0; white-space: nowrap; }
+label.check { display: flex; gap: 6px; align-items: center; font: 400 13px var(--sans); color: var(--text); margin: 4px 0; }
+/* A harness name stays on one line; its description wraps. */
+.new-bench label.check > span:not(.muted) { white-space: nowrap; }
 /* A name with a hover hint says so: dotted underline, the help cursor. */
 label[title], .label[title], .label > span[title], th[title], summary[title] { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; cursor: help; }
 .label button { min-height: 24px; padding: 0 8px; font-size: 12px; font-weight: 500; }

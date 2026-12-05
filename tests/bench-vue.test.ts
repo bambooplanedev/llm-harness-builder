@@ -1698,3 +1698,9 @@ test('every bench th is described by a dd that exists; Skip to results lands on 
   expect(m.find(n => n.props.id === 'results')).toBeDefined()
   expect(m.find(n => n.tag === 'aside')!.props['aria-label']).toBe('Benches and runs'); expect(m.find(n => n.tag === 'main')).toBeDefined()
 })
+
+test('only a harness name in New bench keeps to one line; its description and other check labels wrap', () => {
+  const css = readFileSync('web/src/style.css', 'utf8')
+  expect(css).not.toMatch(/label\.check \{[^}]*white-space: nowrap/)
+  expect(css).toMatch(/\.new-bench label\.check > span:not\(\.muted\) \{[^}]*white-space: nowrap/)
+})
