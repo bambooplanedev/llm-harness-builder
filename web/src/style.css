@@ -154,6 +154,7 @@ details.inspector pre { max-height: 300px; overflow: auto; background: var(--sun
 /* but the models: a long --models list wraps between its names, and the pane never scrolls sideways. */
 .bench-head .meta > span.models { white-space: normal; overflow-wrap: anywhere; }
 .bench-head .again { display: flex; align-items: center; gap: 8px; }
+.bench-head .again input { width: 5em; }
 .bench-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .new-bench { padding: 4px 14px 12px; }
 .new-bench > h2.head { margin: 10px 0 0; }
@@ -183,9 +184,9 @@ table.bench td.reasons { white-space: normal; } table.bench td.reasons .chip { m
 .ci .tick.mid { left: 50%; } .ci .tick.end { left: auto; right: 0; }
 .ci .pt { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 5px; background: var(--text); }
 .ci-num { display: block; }
-/* The verdict against the base in two even lines (lower · / p 0.008), so the default table fits beside the runs at 1280.
-   5.4em = 9 characters of the mono: ch falls back to .5em with this font. */
-table.bench td.vs { white-space: normal; text-wrap: balance; min-width: 5.4em; }
+/* The verdict against the base: "not told apart" on one line with the runs it needs under it, "lower · p 0.008" balanced into two.
+   8.4em = 14 characters of the mono (.6em each; ch falls back to .5em with this font). */
+table.bench td.vs { white-space: normal; text-wrap: balance; min-width: 8.4em; }
 table.bench td.vs small.vs-need { display: block; }
 .chip { display: inline-block; padding: 1px 7px; border-radius: 4px; font: 500 12px var(--mono); white-space: nowrap; background: var(--sunk); color: var(--text); }
 .chip.ok { background: var(--ok-bg); color: var(--ok); } .chip.err { background: var(--err-bg); color: var(--err); } .chip.warn { background: var(--warn-bg); color: var(--warn); }
