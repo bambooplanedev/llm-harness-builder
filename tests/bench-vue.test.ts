@@ -1,5 +1,5 @@
 import { test, expect, afterEach, vi } from 'vitest'
-import { createRenderer, createSSRApp, nextTick, reactive, type App as VueApp } from 'vue'
+import { createRenderer, createSSRApp, nextTick, reactive, h, ref, KeepAlive, type App as VueApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
 import Diff from '../web/src/Diff.vue'
@@ -1588,4 +1588,29 @@ test('Hide runs folds the Bench list and says so; in film mode opening a bench f
     expect(String(f.find(n => String(n.props.class ?? '').startsWith('layout'))!.props.class)).toContain('folded')
     expect(textOf(f.find(n => n.tag === 'button' && n.props.class === 'fold')!)).toBe('Show runs')
   } finally { film.value = false }
+})
+
+const filmOff = async (m: { replaced: string[] }) => { film.value = true; await settle(); m.replaced.length = 0; film.value = false; await settle() }
+test('film off with a bench open writes bench= back; with none open or on an example, nothing', async () => {
+  const m = await mount({}); await m.open(); await filmOff(m)
+  expect(m.replaced).toEqual(['?bench=b1.json'])
+  apps.pop()!.unmount() // an earlier Bench would answer the same film switch
+  const none = await mount({}); await filmOff(none); expect(none.replaced).toEqual([]); apps.pop()!.unmount()
+  const ex = await mount({}, true); await ex.open(); await filmOff(ex); expect(ex.replaced).toEqual([])
+})
+
+test('a deactivated Bench writes nothing when film goes off; coming back catches the address up', async () => {
+  const m = await mount({}) // only for the page globals and its recording history
+  apps.pop()!.unmount()
+  const show = ref(true), root = node('root2')
+  const app = createApp({ setup: () => () => h(KeepAlive, null, [show.value ? h(Bench, { backend: config.backend, example: false }) : h('div')]) })
+  apps.push(app); app.mount(root); await settle()
+  all(root).find(n => n.props.onClick && textOf(n).includes('b1.json'))!.props.onClick(); await settle()
+  show.value = false; await settle()
+  await filmOff(m)
+  expect(m.replaced).toEqual([])
+  film.value = true; await settle()
+  show.value = true; await settle(); m.replaced.length = 0
+  film.value = false; await settle()
+  expect(m.replaced).toEqual(['?bench=b1.json'])
 })

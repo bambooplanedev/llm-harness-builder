@@ -260,6 +260,6 @@ test('the refresh button is named', async () => {
   expect(html).toMatch(/<button[^>]*aria-label="Refresh model list"[^>]*title="Refresh model list"[^>]*>↻<\/button>/)
 })
 
-test('in film mode the Model label is hidden with its row', async () => {
+test('the Model label carries film-hide', async () => {
   expect(await render(base)).toMatch(/<label class="section film-hide" for="model-pick"[^>]*>Model<\/label>/)
 })

@@ -331,7 +331,9 @@ const pickerOpen = ref(true)
 /** The run list folded to its Show runs button; in film mode a pick folds it, so the table keeps the room. */
 const listFolded = ref(false)
 /** Film off again: the open bench's name goes back to the address bar (on, it was dropped). */
-watch(film, on => { if (!on && file.value && !props.example) patchUrl({ bench: file.value }) })
+let onScreen = true // outside a KeepAlive onActivated never fires
+const restoreUrl = () => { if (onScreen && !film.value && file.value && !props.example) patchUrl({ bench: file.value }) }
+watch(film, restoreUrl)
 /** Its summary takes the focus of whatever opened a bench: a card the pick folds away, a Start or an Open that goes. */
 const pickerRef = shallowRef<HTMLElement | null>(null)
 function openFile(f: string) {
@@ -378,9 +380,9 @@ watch([runs, total, () => result.value?.complete], () => {
 
 onMounted(() => { document.addEventListener('visibilitychange', onVisible); props.example ? openFile('bench-example.json') : void tick() })
 // The first mount activates too, unpaused: onMounted has already polled.
-onActivated(() => { if (paused) { paused = false; restart() } })
+onActivated(() => { onScreen = true; restoreUrl(); if (paused) { paused = false; restart() } })
 // The SSE streams stay open: the open run and the Diff are there on return. A consent question goes: it was asked about this view.
-onDeactivated(() => { paused = true; gen++; if (timer) clearTimeout(timer); timer = null; document.title = TITLE; drop(); accepted.value = false })
+onDeactivated(() => { onScreen = false; paused = true; gen++; if (timer) clearTimeout(timer); timer = null; document.title = TITLE; drop(); accepted.value = false })
 onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible); stopped = true; if (timer) clearTimeout(timer); unsub?.(); diffUnsub?.(); document.title = TITLE })
 </script>
 
