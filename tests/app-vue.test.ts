@@ -268,6 +268,16 @@ test('the family note says what the button changed, and follows a language switc
   expect(textOf(app.root)).toContain(uk['family.mode'].replace('{a}', 'native').replace('{b}', 'prompted'))
 })
 
+test('the rail counts read Ukrainian under uk, including subagents', async () => {
+  const run = (id: string, started: number, extra: object = {}) => ({ id, harness: 'oc', task: id, workdir: '', started, active: false, ...extra })
+  const S = 'aaaa1111-0000', sub = (id: string, n: number) => run(id, n, { session: S, agent: `agent-${n}`, parent: 'main', agentType: 'Plan' })
+  const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [run('m0', 9, { session: S, agent: 'main', turns: 5, toolCallCount: 2 }), sub('s1', 8), sub('s2', 7), sub('s3', 6)] })
+  lang.value = 'uk'; await settle()
+  const text = textOf(app.root)
+  expect(text).toContain(tn('count.turns', 5)); expect(text).toContain(tn('count.calls', 2)); expect(text).toContain(tn('count.subagents', 3))
+  expect(text).toContain(uk['count.subagents.few'].replace('{n}', '3'))
+})
+
 test('a Claude Code session is one group: main first, subagents indented under it; a group without main still groups', async () => {
   const run = (id: string, started: number, task: string, extra: object = {}) => ({ id, harness: 'oc', task, workdir: '', started, active: false, ...extra })
   const A = 'aaaa1111-0000', B = 'bbbb2222-0000'
@@ -1192,10 +1202,54 @@ test('Start here is an h2 under the page h1, not an h5; the Workdir label names 
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
   const all_ = all(app.root)
   expect(all_.some(n => n.tag === 'h5')).toBe(false)
-  expect(all_.find(n => textOf(n) === en['start.title'] && /^h\d$/.test(n.tag))!.tag).toBe('h2')
+  const sh = all_.find(n => textOf(n) === 'Start here' && /^h\d$/.test(n.tag))!
+  expect(sh.tag).toBe('h2'); expect(String(sh.props.class).split(' ')).toContain('head')
   const label = all_.find(n => n.tag === 'label' && textOf(n) === 'Workdir')!
   expect(label.props.for).toBeTruthy()
   expect(all_.find(n => n.tag === 'input' && n.props.id === label.props.for)!.props.placeholder).toBe('/path/to/project')
+})
+
+test('the run head labels its id', async () => {
+  const ex = [{ id: '059867d3', harness: 'bare', task: 'demo task', started: 1, active: false, reason: 'final' }]
+  const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': [], '/api/runs?example=1': ex, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await press(app.root, 'PASS')
+    const h = all(headOf(app.root)!)
+    const code = h.find(n => n.tag === 'code' && textOf(n) === '059867d3')!
+    expect(code).toBeTruthy()
+    expect(h.some(n => hasClass(n, 'muted') && textOf(n) === 'run')).toBe(true)
+  } finally { es.restore() }
+})
+
+test('Example runs stays reachable after the first run', async () => {
+  const ex = [{ id: '059867d3', harness: 'bare', task: 'demo task', started: 1, active: false, reason: 'final' }]
+  const mine = [{ id: 'r1', harness: 'bare', task: 'mine', started: 2, active: false, reason: 'final' }]
+  const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': mine, '/api/runs?example=1': ex, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('mine'))!.props.onClick(); await settle()
+    await press(app.root, 'Example runs')
+    expect(textOf(headOf(app.root)!)).toContain('059867d3')
+  } finally { es.restore() }
+})
+
+test('a filter with no match says so; Clear brings the list back', async () => {
+  const mine = [{ id: 'r1', harness: 'bare', task: 'first task', started: 2, active: false, reason: 'final' }]
+  const app = await mount({ '/api/harnesses': [], '/api/runs': mine, '/api/models': [] })
+  const box = all(app.root).find(n => n.tag === 'input' && n.props['aria-label'] === 'Filter runs')!
+  box.value = 'zzz'; box.on.input?.forEach(f => f({ target: box })); await settle()
+  expect(textOf(app.root)).toContain(t('app.noMatch', { q: 'zzz' }))
+  expect(textOf(app.root)).not.toContain('first task')
+  await press(app.root, 'Clear')
+  expect(textOf(app.root)).not.toContain(t('app.noMatch', { q: 'zzz' }))
+  expect(textOf(app.root)).toContain('first task')
+})
+
+test('a run with no turn or call count shows no bare dash', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', harness: 'bare', task: 'x', started: 2, active: false }], '/api/models': [] })
+  const meta = all(app.root).find(n => hasClass(n, 'meta'))!
+  expect(textOf(meta)).not.toContain('-')
 })
 
 test('folder picker rows are buttons; the empty line is not', async () => {
@@ -1953,16 +2007,16 @@ test('the first mount polls once, not twice', async () => {
   expect(polls(app)).toBe(1)
 })
 
-test('Examples and back: each shows its own bench', async () => {
+test('Example bench and back: each shows its own bench', async () => {
   const app = await onBench()
   await openCard(app.root, 'b1.json')
   const own = benchHead(app.root)
   expect(own).not.toContain('example-task')
-  await press(app.root, 'Examples')
+  await press(app.root, 'Example bench')
   expect(benchHead(app.root)).toContain('example-task')
-  await press(app.root, 'your benches')
+  await press(app.root, 'Your benches')
   expect(benchHead(app.root)).toBe(own)
-  await press(app.root, 'Examples')
+  await press(app.root, 'Example bench')
   expect(benchHead(app.root)).toContain('example-task')
 })
 
@@ -2111,11 +2165,36 @@ test('the rail\'s ⇄ is named the same', async () => {
   } finally { globalThis.EventSource = savedES }
 })
 async function railName() {
-  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', task: 'first task', active: false }, { id: 'r2', task: 'second task', active: false }], '/api/models': [] })
+  const started = Date.UTC(2026, 0, 5, 12)
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', harness: 'bare', started, task: 'first task', active: false }, { id: 'r2', harness: 'bare', started, task: 'second task', active: false }], '/api/models': [] })
   all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
   const card = all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes('second task'))!
-  expect(all(card).find(n => n.tag === 'button' && textOf(n) === '⇄')!.props['aria-label']).toBe('Compare with the open run')
+  expect(all(card).find(n => n.tag === 'button' && textOf(n) === '⇄')!.props['aria-label']).toBe(`Compare bare ${new Date(started).toLocaleString('en', { dateStyle: 'short', timeStyle: 'short' })} with the open run`)
 }
+
+const cardOf = (app: { root: N }, text: string) => all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes(text))!
+async function twoRuns(over: object[], extra: Record<string, unknown> = {}) {
+  return mount({ ...extra, '/api/harnesses': [], '/api/runs': over.map((o, i) => ({ id: `r${i + 1}`, harness: 'bare', started: Date.UTC(2026, 0, 5, 12), task: `task ${i + 1}`, active: false, ...o })), '/api/models': ['form-secret'] })
+}
+test('A and B are named by harness and role', async () => {
+  const app = await twoRuns([{}])
+  const names = all(cardOf(app, 'task 1')).filter(n => n.tag === 'button' && ['A', 'B'].includes(textOf(n))).map(n => n.props['aria-label'])
+  const d = new Date(Date.UTC(2026, 0, 5, 12)).toLocaleString('en', { dateStyle: 'short', timeStyle: 'short' })
+  expect(names).toEqual([`Mark bare ${d} run as A (before)`, `Mark bare ${d} run as B (after)`])
+})
+test('a run with no harness names its ⇄ by its task; in film mode that name masks a model', async () => {
+  const savedES = globalThis.EventSource
+  globalThis.EventSource = class { static CLOSED = 2; set onmessage(_: unknown) {} set onerror(_: unknown) {} addEventListener() {} close() {} } as unknown as typeof EventSource
+  try {
+    const app = await twoRuns([{ task: 'first task' }, { harness: '', task: 'ask form-secret' }], { '/api/model-info': { takes: {} } })
+    await app.type('form-secret', true)
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    const swap = () => all(all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && /ask (form-secret|model)/.test(textOf(n)))!).find(n => n.tag === 'button' && textOf(n) === '⇄')!
+    expect(swap().props['aria-label']).toBe('Compare ask form-secret with the open run')
+    setFilm(true); await settle()
+    expect(swap().props['aria-label']).toBe('Compare ask model with the open run')
+  } finally { globalThis.EventSource = savedES }
+})
 
 // Final fix wave: focus that sat on a control the page removes goes where the next step is, never to the page.
 test('⌘↵ lands focus on Edit next run, and Esc from there closes the finished run into Task', async () => {
@@ -2413,6 +2492,24 @@ test('Pick a model in Workbench lands on Workbench with the model field focused'
   expect(focused?.props['aria-label']).toBe('Model id')
 })
 
+test('Pick a model in Workbench unfolds the form a run had folded, and focuses the model field', async () => {
+  const noModel = { ...llama, backend: { ...llama.backend, model: '' } }
+  for (const models of [[], ['m1', 'm2']]) {
+    const app = await mount({ '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': noModel, '/api/runs': firstRun(), '/api/models': models, '/api/bench?': { files: [] } })
+    const es = streamsOf()
+    try {
+      await app.load('k')
+      ;(globalThis as { document?: unknown }).document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
+      await openFirst(app)
+      expect(hasClass(all(app.root).find(n => hasClass(n, 'layout'))!, 'folded')).toBe(true)
+      if (models.length) { const b = all(app.root).find(n => n.props['aria-label'] === 'Model id')!; b.value = ''; b.on.change?.forEach(f => f({ target: b })); b.on.input?.forEach(f => f({ target: b })); await settle() } // the page picked the first one
+      await press(app.root, 'Bench'); await press(app.root, 'New bench'); await press(app.root, 'Pick a model in Workbench')
+      expect(hasClass(all(app.root).find(n => hasClass(n, 'layout'))!, 'folded')).toBe(false)
+      expect(focused?.tag).toBe(models.length ? 'select' : 'input')
+    } finally { es.restore(); apps.splice(0).forEach(a => a.unmount()); focused = null }
+  }
+})
+
 const openRun1 = async () => {
   const runs = [{ id: 'r1', harness: 'bare', task: 'first task', started: 1, active: false }]
   const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': runs, '/api/models': [] })
@@ -2524,4 +2621,63 @@ test('the preview is headed and summarised; its JSON is folded', async () => {
 test('pick a model is said once, in the Run row', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/preview': fakePreview })
   expect(textOf(app.root).split(en['app.pickModel']).length - 1).toBe(1)
+})
+
+test('the active tab is aria-current page; landmarks exist', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
+  const tabs = all(app.root).find(n => n.tag === 'nav')!
+  expect(tabs.props['aria-label']).toBe('Tabs')
+  const cur = () => all(tabs).filter(n => n.props['aria-current'] === 'page').map(textOf)
+  expect(cur()).toEqual(['Workbench'])
+  tabButton(app.root).props.onClick(); await settle()
+  expect(cur().map(s => s.replace(/running$/, ''))).toEqual(['Evolve'])
+  workbench(app.root).props.onClick(); await settle()
+  const lm = (tag: string, label?: string) => all(app.root).filter(n => n.tag === tag && (!label || n.props['aria-label'] === label))
+  expect(lm('section', 'Harness')).toHaveLength(1)
+  expect(lm('main')).toHaveLength(1)
+  expect(lm('aside', 'Runs')[0].props.id).toBe('runs')
+})
+
+test('every skip link\'s target id is in the tree, with a run open and with none', async () => {
+  const es = streamsOf()
+  try {
+    const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
+    const skips = () => all(app.root).filter(n => n.tag === 'a' && hasClass(n, 'skip'))
+    const resolves = () => skips().every(a => all(app.root).some(n => n.props.id === String(a.props.href).slice(1)))
+    expect(skips().map(textOf)).toEqual(['Skip to content', 'Skip to task', 'Skip to runs'])
+    expect(skips().map(a => a.props.href)).toEqual(['#content', '#task', '#runs']); expect(resolves()).toBe(true)
+    await openFirst(app)
+    es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle()
+    expect(skips().map(a => a.props.href)).toEqual(['#content', '#edit-next', '#runs']); expect(resolves()).toBe(true)
+    all(app.root).find(n => n.props.class === 'fold')!.props.onClick(); await settle()
+    expect(resolves()).toBe(true)
+  } finally { es.restore() }
+})
+
+test('one "Skip to content" leads each of the four tabs and its target exists', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/bench?': { files: [] } });
+  (globalThis as { document?: unknown }).document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
+  for (const tab of ['Workbench', 'Bench', 'Evolve', 'Proxy']) {
+    await press(app.root, tab)
+    const first = all(app.root).find(n => n.tag === 'a' && hasClass(n, 'skip'))!
+    expect(textOf(first)).toBe('Skip to content'); expect(first.props.href).toBe('#content')
+    expect(all(app.root).filter(n => n.props.id === 'content')).toHaveLength(1)
+  }
+})
+
+test('focus on a field shows its hint in the sticky foot; focusout clears it', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
+  const cfg = all(app.root).find(n => hasClass(n, 'cfg'))!
+  const foot = () => all(cfg).find(n => hasClass(n, 'field-hint'))!
+  expect(textOf(foot())).toBe('')
+  cfg.props.onFocusin({ target: { title: 'the hint' } }); await settle()
+  expect(textOf(foot())).toBe('the hint')
+  cfg.props.onFocusout(); await settle()
+  expect(textOf(foot())).toBe('')
+})
+
+test('the Evolve h2 holds the tab name only', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [] })
+  await openWindow(app)
+  expect(all(app.root).filter(n => n.tag === 'h2' && hasClass(n, 'head')).map(textOf)).toEqual(['Evolve'])
 })

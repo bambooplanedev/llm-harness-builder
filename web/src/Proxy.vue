@@ -58,9 +58,10 @@ onUnmounted(() => clearInterval(timer))
 
 <template>
   <div class="proxy page">
+    <h2 class="head">Proxy</h2>
     <p v-if="available === false" class="muted">{{ t('proxy.unavailable') }}</p>
     <template v-else>
-      <h2 class="head">New proxy</h2>
+      <h3 class="head">New proxy</h3>
       <p class="muted lede">{{ t('proxy.lede') }}</p>
       <div class="proxy-form">
         <label class="film-hide" for="p-upstream">Upstream</label><input class="film-hide" id="p-upstream" type="text" v-model="upstream" placeholder="http://127.0.0.1:11434">

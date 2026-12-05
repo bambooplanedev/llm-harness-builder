@@ -50,7 +50,7 @@ const sides = computed(() => [{ tag: 'A', runs: props.a }, { tag: 'B', runs: pro
           {{ labels?.[r.id] ?? '' }} <code>{{ r.id }}</code>
           <div v-if="r.v.empty" class="muted">{{ t('groups.empty') }}</div>
           <template v-else>
-            <div class="chips"><span v-for="(c, j) in r.v.chips" :key="j" :class="['chip', { err: c.bad }]">{{ c.label }}{{ c.detail ? ` ${shown(c.detail, names)}` : '' }}{{ c.truncated ? ' ↯' : '' }}</span></div>
+            <div class="chips"><span v-for="(c, j) in r.v.chips" :key="j" :class="['chip', { err: c.bad }]"><template v-if="c.bad"><span aria-hidden="true">✗ </span><span class="sr-only">failed </span></template>{{ c.label }}{{ c.detail ? ` ${shown(c.detail, names)}` : '' }}{{ c.truncated ? ' ↯' : '' }}</span></div>
             <pre>{{ shown(r.v.result, names) }}</pre>
             <pre v-if="r.v.reasoning">{{ shown(r.v.reasoning, names) }}</pre>
             <div v-else class="muted">{{ t('groups.noReasoning') }}</div>

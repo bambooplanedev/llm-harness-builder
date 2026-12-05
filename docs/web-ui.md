@@ -103,6 +103,25 @@ starts with "≈". In prompted mode the tool descriptions are part of the system
 show as one `system + tools` layer, and the results it sends back as user text still count as tool
 results. Anthropic thinking blocks are counted in no layer, and the line says so.
 
+- **Reach.** In every tab the first Tab stops at **Skip to content**, which jumps to the tab's panel. After the tab bar come
+  the per-tab links: in the Workbench **Skip to task** (the Task box, or **Edit next run** while a run is open) and
+  **Skip to runs**; in the Bench **Skip to results**. Tabs, form,
+  stage and run list are landmarks (navigation, region, main, complementary), and the tab you are on is marked current.
+- **Field hint.** Focusing a form control shows its hover hint in a strip at the foot of the form column, so it is
+  in view without scrolling; the strip is invisible while nothing is focused.
+- **Names per run.** On a Runs card, `⇄`, A and B are named for the run (harness and start time, or its task when it has
+  no harness), and in the Bench table `⇄` is named by harness and round. A and B show on hover or focus of the
+  card and stay once set. `⇄` and the A/B marks compare differently: `⇄` sets two runs against each other, A/B groups N
+  runs against M.
+- **Anatomy colours.** The layers are four steps of grey, told apart by lightness, with a 1 px gap between them. A
+  jump from the strip to a turn lights that turn for 1.2 s, unless the browser asks for reduced motion.
+- **Trace.** A reply's thinking is its own row, folded as "thinking · N lines"; the latency is shown once, not
+  on the reply. The request and the response each carry a caption above their JSON, and a turn's sources fold
+  as "sources (N)". **↑ overview**, at the top of a turn's raw request / response fold and shown only when the strip exists, scrolls back to it.
+- **Lists.** The Bench picker reads **Your benches** / **Example bench**. The Runs list also offers **Example runs**
+  (the recorded PASS run), and a filter that matches nothing offers **Clear**. Settings, Start here and the Bench picker
+  keep their English captions under Ukrainian.
+
 `?film=1` (for example `http://127.0.0.1:7331/?film=1`) is for filming or showing the screen:
 larger, higher-contrast type, and model names, server addresses and paths under /tmp, /Users,
 /home, /var, /private replaced on display. The trace files are not changed. It is a convenience for showing a screen, **not a privacy guard**: text it does
@@ -110,9 +129,9 @@ not recognise still shows, and an approval shows its command exactly as it will 
 the same switch, **Film mode**: it writes `film=1` to the address and drops `bench=`. Film covers
 Workbench and Bench, and also hides Evolve's repo row and Proxy's upstream.
 
-On a first open, with no runs yet, **Start here**, above the request preview, walks through three steps: open a
+On a first open, with no runs yet, **Start here** (always English), under the request preview, walks through three steps: open a
 recorded PASS run and a FAIL one, open the example bench, then make a run of your own. **Example bench →** above
-the Runs list, and **Examples** on the Bench tab, open the bench that ships with the package: read-only, no model needed.
+the Runs list, and **Example bench** on the Bench tab, open the bench that ships with the package: read-only, no model needed.
 
 - **Create demo project** makes a fresh copy of the demo task in a temp folder and points the
   workdir at it; after the run, **Check** runs `node --test` on the code the model wrote and shows

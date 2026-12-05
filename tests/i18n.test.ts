@@ -45,7 +45,7 @@ test('Settings: a native dialog with one radio per language, each named in its o
   lang.value = 'uk'
   const uk = await renderToString(createSSRApp(App))
   expect(uk).toMatch(/value="uk"[^>]*checked/)
-  expect(uk).toContain(t('settings.title'))
+  for (const w of ['Settings', 'Language', 'Close']) expect(uk).toContain(w)
   expect(uk).toMatch(/<dialog[^>]*aria-labelledby="settings-title"/); expect(uk).toContain('id="settings-title"')
   expect(uk).toMatch(/value="uk"[^>]*autofocus/); expect(uk).not.toMatch(/value="en"[^>]*autofocus/)
 })
@@ -70,7 +70,7 @@ test('Start here keeps its buttons inside the sentence, word for word as before'
 
 test('the empty Bench page keeps its <code> and its button inside the sentence', async () => {
   const html = plain(await renderToString(createSSRApp(Bench, { backend: NEW_HARNESS.backend, example: false })))
-  expect(html).toContain('no benches yet: run <code>llm-harness-builder bench</code> or New bench, or open the <button class="link">Examples</button>')
+  expect(html).toContain('no benches yet: run <code>llm-harness-builder bench</code> or New bench, or open the <button class="link">Example bench</button>')
   expect(html).toContain('this page reads only <code>runs/*.json</code> — a bench written with <code>--out</code> elsewhere will not show up here')
 })
 
@@ -106,7 +106,7 @@ test('every {placeholder} of a key is in both languages', () => {
 test('under uk, Start here and a hint read in Ukrainian; buttons and labels stay English', async () => {
   lang.value = 'uk'
   const html = plain(await renderToString(createSSRApp(App)))
-  expect(html).toContain(uk['start.title'])
+  expect(html).toContain('Start here'); expect(html).toContain(uk['start.lede'])
   expect(html).toContain(`title="${uk['h.task']}">Task</label>`)
   expect(html).toContain('<button class="link">PASS</button>')
   expect(html).toContain('>Run</button>')
@@ -132,7 +132,7 @@ test('tn: English one/other; Ukrainian one/few/many on 1, 2, 5, 11, 21', () => {
 test('tn fills params beside {n}', () => expect(tn('bench.runsWarn', 3, { task: 'pool' })).toContain('3 runs of pool'))
 
 /** Plural groups added by the UI-critique tasks; each later task appends its own. */
-const NEW_GROUPS = ['bench.runsWarn', 'bench.nSays.none', 'bench.nSays.only', 'bench.nSays.all', 'bench.nSays.ends', 'bench.vs.needs', 'ctx.dropped', 'bench.endedAt', 'an.loop', 'count.tools', 'count.messages'] as const
+const NEW_GROUPS = ['bench.runsWarn', 'bench.nSays.none', 'bench.nSays.only', 'bench.nSays.all', 'bench.nSays.ends', 'bench.vs.needs', 'ctx.dropped', 'bench.endedAt', 'an.loop', 'count.tools', 'count.messages', 'count.subagents', 'count.lines'] as const
 test('NEW_GROUPS under uk: all four keys exist, tn at 1, 2, 5, 21 renders .one, .few, .many, .one filled, and .one !== .many', () => {
   lang.value = 'uk'
   for (const g of NEW_GROUPS) {

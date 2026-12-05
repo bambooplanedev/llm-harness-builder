@@ -164,3 +164,9 @@ test('the form says what the proxy is, hints the port, and the trust warning sit
   expect(textOf(warn)).toContain('full trust')
   expect(warn.parent!.children.some(n => n.props.id === 'p-dialect-0')).toBe(true)
 })
+
+test('the Proxy h2 holds the tab name only; the form is an h3', async () => {
+  const m = await mount({ 'GET /api/proxies': [], 'GET /api/runs': [] })
+  expect(all(m.root).filter(n => n.tag === 'h2').map(textOf)).toEqual(['Proxy'])
+  expect(all(m.root).filter(n => n.tag === 'h3').map(textOf)).toContain('New proxy')
+})

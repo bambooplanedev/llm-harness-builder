@@ -70,3 +70,11 @@ test('a run is captioned with its label next to its id', async () => {
   const html = await render({ a: [run('r1', 'R')], b: [run('r2', 'R')], labels: { r1: 'bare · final' } })
   expect(html).toContain('bare · final')
 })
+
+test('an errored call reads ✗ (hidden) and failed, in Groups', async () => {
+  const bad: HarnessEvent = { seq: 3, turn: 1, ts: 0, type: 'error', message: 'boom' }
+  const html = await render({ a: [run('a1', 'R', [res('x'), bad])], b: [run('b1', 'R')] })
+  const text = html.replace(/<!--.*?-->/g, '')
+  expect(text).toContain('<span aria-hidden="true">✗ </span><span class="sr-only">failed </span>error')
+  expect(text.split('failed </span>')).toHaveLength(2)
+})

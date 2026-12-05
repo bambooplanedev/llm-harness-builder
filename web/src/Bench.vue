@@ -169,8 +169,8 @@ async function start(call: Call, accept?: string, done?: () => void) {
     pending.value = undefined; done?.()
     own.value = r.file; openFile(r.file)
   } catch (e) {
-    const errs = (e as { errors?: string[] }).errors
-    if (errs?.length && newOpen.value && !pending.value) newErrors.value = errs; else error.value = (e as Error).message
+    const errs = (e as { errors?: string[] }).errors // `done` is New bench's own: Run bench again's errors stay in the page's banner
+    if (errs?.length && done && !pending.value) newErrors.value = errs; else error.value = (e as Error).message
   } finally { starting.value = false }
 }
 async function stop() {
@@ -246,7 +246,7 @@ const vsTitle = (v: NonNullable<(typeof vs.value)[number]>) => [v.overlap && t('
 const fileFilter = ref('')
 const shownFiles = computed(() => {
   const q = fileFilter.value.toLowerCase()
-  return files.value.filter(f => !q || `${f.file} ${shown(f.model.join(', '), names.value)}`.toLowerCase().includes(q))
+  return files.value.filter(f => !q || `${f.file} ${shown(f.model.join(', '), names.value)} ${cardLine(f)}`.toLowerCase().includes(q))
 })
 /** Each run card's analysis line by trace id, in words (its paths are the model's and come out showable). The id is the bench JSON's: only an own key of `analysis` is a run's, never `constructor`. */
 const analysisLine = computed(() => new Map(runs.value.flatMap(r => r.trace && Object.hasOwn(analysis.value, r.trace) ? [[r.trace, analysisWords(analysis.value[r.trace])] as const] : [])))
@@ -278,6 +278,7 @@ const legend = computed(() => {
   for (const c of heads.value) by.set(c.hint, [...by.get(c.hint) ?? [], c.head])
   return [...by].map(([hint, hs]) => ({ head: hs.join(', '), hint }))
 })
+const legendIx = computed(() => new Map(legend.value.map((l, i) => [l.hint, i])))
 const tracedRuns = computed(() => runs.value.filter(r => r.trace).length)
 const medCost = (h: BenchHarness) => { const c = h.runs.flatMap(r => r.costUsd ?? []); return c.length ? `$${Number(median(c).toPrecision(3))}` : '-' }
 
@@ -339,8 +340,8 @@ const pickerRef = shallowRef<HTMLElement | null>(null)
 function openFile(f: string) {
   // in film mode no file name goes to the URL: it can name a model
   if (!props.example) patchUrl({ bench: film.value ? undefined : f })
-  closeDiff(); drop(); pickerOpen.value = false; if (film.value) listFolded.value = true
-  file.value = f; sel.value = 'live'; result.value = null; analysis.value = {}; active.value = null; events.value = []
+  closeDiff(); drop(); pickerOpen.value = false; fileFilter.value = ''; if (film.value) listFolded.value = true
+  file.value = f; more.value = false; sel.value = 'live'; result.value = null; analysis.value = {}; active.value = null; events.value = []
   unsub?.(); unsub = null
   restart()
   void nextTick(() => pickerRef.value?.focus())
@@ -388,20 +389,21 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
 
 <template>
   <div class="layout bench" :class="{ folded: listFolded }" @keydown.esc="esc">
-    <div class="col left">
+    <a v-if="runs.length" class="skip" href="#results">Skip to results</a>
+    <aside class="col left" aria-label="Benches and runs">
       <button class="fold" :aria-expanded="!listFolded" @click="listFolded = !listFolded">{{ listFolded ? 'Show runs' : 'Hide runs' }}</button>
-      <div class="bench-title"><h2 class="head">Bench</h2> <button class="link" @click="emit('example', !example)">{{ example ? 'your benches' : 'Examples' }}</button></div>
+      <div class="bench-title"><h2 class="head">Bench</h2> <span role="group" aria-label="Benches shown"><button :aria-pressed="!example" @click="emit('example', false)">Your benches</button><button :aria-pressed="example" @click="emit('example', true)">Example bench</button></span></div>
       <div v-if="example" class="hint">{{ t('bench.exampleNote') }}</div>
       <div v-else class="actions">
         <button ref="newRef" :aria-expanded="newOpen" @click="toggleNew">New bench</button>
         <button v-if="starting || own" :disabled="stopping" :title="t('bench.stopTitle')" @click="stop">{{ stopping ? 'stopping…' : 'Stop bench' }}</button>
       </div>
       <div v-if="!files.length && !example" class="hint">
-        <T k="bench.empty"><template #cmd><code>llm-harness-builder bench</code></template><template #examples><button class="link" @click="emit('example', true)">Examples</button></template></T><br>
+        <T k="bench.empty"><template #cmd><code>llm-harness-builder bench</code></template><template #examples><button class="link" @click="emit('example', true)">Example bench</button></template></T><br>
         <T k="bench.emptyRuns"><template #runs><code>runs/*.json</code></template><template #out><code>--out</code></template></T>
       </div>
-      <details v-if="files.length" class="bench-picker" :open="pickerOpen" @toggle="pickerOpen = ($event.target as HTMLDetailsElement).open"><summary ref="pickerRef">{{ file ? `Change bench · ${shown(file, names)}` : tn('bench.pickSummary', files.length) }}</summary>
-      <input type="search" v-model="fileFilter" aria-label="Filter benches" placeholder="file, model">
+      <details v-if="files.length" class="bench-picker" :open="pickerOpen" @toggle="pickerOpen = ($event.target as HTMLDetailsElement).open"><summary ref="pickerRef">{{ file ? `Change bench · ${shown(file, names)}` : `Benches (${files.length})` }}</summary>
+      <input type="search" v-model="fileFilter" aria-label="Filter benches" placeholder="file, task, harness, model">
       <div class="runs">
         <div v-for="f in shownFiles" :key="f.file" :class="{ card: 1, on: f.file === file }">
           <button class="open" @click="openFile(f.file)">
@@ -438,14 +440,14 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                 </span>
               </component>
               <div v-if="canCompare(r)" class="actions">
-                <button :title="t('bench.compareTitle')" aria-label="Compare with the open run" @click="compare(labels[hi], r, h.config)">⇄</button>
+                <button :title="t('bench.compareTitle')" :aria-label="shown(`Compare ${labels[hi]} #${r.round} with the open run`, names)" @click="compare(labels[hi], r, h.config)">⇄</button>
               </div>
             </div>
           </details></template>
         </div>
       </template>
-    </div>
-    <div class="col" ref="pane">
+    </aside>
+    <main class="col" ref="pane">
       <div v-if="error" class="err" role="alert">{{ shown(error, names) }}</div>
       <div v-if="killedCmd" class="row"><code>{{ killedCmd }}</code> <button @click="copy">Copy</button></div>
       <div v-if="pending" class="table-wrap new-bench">
@@ -499,9 +501,9 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </div>
         <div v-if="state === 'idle' || state === 'stopped'" class="warn block">{{ tn('bench.endedAt', total, { done: runs.length }) }}</div>
         <div v-if="!example" class="hint" aria-live="polite">{{ nSaysLine(Number(againN)) }}</div>
-        <div v-if="runs.length" class="table-wrap">
+        <div v-if="runs.length" id="results" class="table-wrap">
           <table class="bench">
-            <thead><tr><th v-for="c in heads" :key="c.head" :class="c.cls || undefined" :title="c.hint">{{ c.head }}</th></tr></thead>
+            <thead><tr><th v-for="c in heads" :key="c.head" :class="c.cls || undefined" :title="c.hint" :aria-describedby="`colmean-${legendIx.get(c.hint)}`">{{ c.head }}</th></tr></thead>
             <tbody>
               <tr v-for="(h, hi) in result.harnesses" :key="labels[hi]" :class="{ on: labels[hi] === openHarness, b: labels[hi] === diff?.name }">
                 <td><button v-if="h.runs.length" class="link" @click="toGroup(labels[hi])">{{ shown(labels[hi], names) }}</button><template v-else>{{ shown(labels[hi], names) }}</template></td>
@@ -528,7 +530,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </div>
         <div v-if="runs.length" class="table-tools"><button :aria-pressed="more" @click="more = !more">More columns</button>
           <details class="inspector"><summary class="hint">What the columns mean</summary>
-            <dl class="columns-mean"><template v-for="c in legend" :key="c.head"><dt>{{ c.head }}</dt><dd>{{ c.hint }}</dd></template></dl>
+            <dl class="columns-mean"><template v-for="(c, i) in legend" :key="c.head"><dt>{{ c.head }}</dt><dd :id="`colmean-${i}`">{{ c.hint }}</dd></template></dl>
             <p class="hint">{{ t('bench.wilsonNote') }}</p>
           </details>
           <details class="inspector"><summary class="hint">CLI output (copy as text)</summary><pre>{{ shown(plainTable.grid, names) }}</pre><div class="plain-notes">{{ plainTable.notes }}</div></details>
@@ -545,9 +547,9 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <span>{{ ended.answer === undefined ? t('run.noAnswer') : shown(t('run.answer', { text: ended.answer }), outcomeNames) }}</span>
         <span v-if="ended.check" :class="ended.check.passed ? 'ok' : 'err'">{{ shown(t(ended.check.passed ? 'run.checkPassed' : 'run.checkFailed', { cmd: ended.check.command }), outcomeNames) }}</span>
       </div>
-      <h3 v-else-if="result && events.length && !sideA" class="group">{{ active ? `${active.harness} #${active.round} · ${t(live ? 'bench.liveTrace' : 'bench.staleTrace')}` : t('bench.trace') }}</h3>
+      <h3 v-if="result && events.length && !sideA" class="group">{{ active ? `${active.harness} #${active.round} · ${t(live ? 'bench.liveTrace' : 'bench.staleTrace')}` : t('bench.trace') }}</h3>
       <Diff v-if="sideA && sideB" ref="diffRef" :a="sideA" :b="sideB" @close="leaveDiff" />
       <Trace v-else-if="result && events.length" :events="events" :task="result.task" :approvable="false" :names="names" />
-    </div>
+    </main>
   </div>
 </template>

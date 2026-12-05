@@ -312,6 +312,16 @@ test('More columns is a pressed toggle: the same caption, aria-pressed follows',
   expect(m.button('More columns')!.parent!.props.class).toBe('table-tools')
 })
 
+test('opening another bench turns More columns off', async () => {
+  const two = [...files, { ...files[0], file: 'b2.json' }]
+  const m = await mount({}, false, two, config.backend, { result: duo() })
+  await m.open()
+  await m.click('More columns')
+  expect(m.button('More columns')!.props['aria-pressed']).toBe(true)
+  m.find(n => n.props.onClick && textOf(n).includes('b2.json'))!.props.onClick(); await settle()
+  expect(m.button('More columns')!.props['aria-pressed']).toBe(false)
+})
+
 test('What the columns mean lists every visible header with its hint, keyboard-reachable, and holds the Wilson note', async () => {
   const m = await mounted(duo({ editMiss: 2 }))
   const meaning = () => m.find(n => n.tag === 'details' && all(n).some(c => c.tag === 'summary' && textOf(c) === 'What the columns mean'))!
@@ -401,7 +411,7 @@ test('no bench open: one sentence on what Bench answers, the newest bench as the
   expect(opens()).toEqual([])
   // no bench yet: the example only
   const none = await mount({}, false, [])
-  expect(all(none.root).filter(n => n.tag === 'button' && ['Open latest bench', 'Example bench'].includes(textOf(n))).map(n => [textOf(n), n.props.class])).toEqual([['Example bench', 'primary']])
+  expect(all(all(none.root).find(n => classes(n).includes('col') && !classes(n).includes('left'))!).filter(n => n.tag === 'button' && ['Open latest bench', 'Example bench'].includes(textOf(n))).map(n => [textOf(n), n.props.class])).toEqual([['Example bench', 'primary']])
 })
 
 test('under uk, the empty page\'s sentence is Ukrainian and its buttons English', async () => {
@@ -410,15 +420,15 @@ test('under uk, the empty page\'s sentence is Ukrainian and its buttons English'
     const m = await mount({})
     expect(textOf(m.root)).toContain(uk['bench.what'])
     expect(textOf(m.root)).not.toContain('Bench runs harnesses')
-    for (const b of ['Open latest bench', 'Example bench', 'New bench', 'Examples']) expect(m.button(b), b).toBeTruthy()
+    for (const b of ['Open latest bench', 'Example bench', 'New bench', 'Your benches']) expect(m.button(b), b).toBeTruthy()
   } finally { lang.value = 'en' }
 })
 
-test('the Bench heading is just "Bench"; Examples sits beside it', async () => {
+test('the Bench heading is just "Bench"; the Your benches / Example bench group sits beside it', async () => {
   const m = await mount({})
   const head = all(m.root).find(n => n.tag === 'h2' && textOf(n).trim() === 'Bench')!
   expect(head.children.some(n => n.tag === 'button')).toBe(false)
-  expect(m.button('Examples')!.parent).toBe(head.parent)
+  expect(m.button('Example bench')!.parent!.parent).toBe(head.parent)
 })
 
 test('a bench card says its task and each harness\'s result', async () => {
@@ -442,10 +452,17 @@ test('film mode: a bench card masks a model its task or a row name carries', asy
   expect(line).not.toContain('secret-model')
 })
 
+test('in film mode a ⇄ name masks a model', async () => {
+  setFilm(true)
+  const d = duo(), m = await mounted({ ...d, harnesses: d.harnesses.map(h => ({ ...h, name: `${h.name} · secret-model` })) }, { events: { tr12: [], tr14: [] } })
+  m.find(n => n.props.class === 'open' && textOf(n).includes('tr12'))!.props.onClick(); await settle()
+  const swap = all(m.find(n => n.props.class === 'open' && textOf(n).includes('tr14'))!.parent!).find(n => n.tag === 'button' && textOf(n) === '⇄')!
+  expect(swap.props['aria-label']).toBe('Compare b · model #1 with the open run')
+})
+
 test('the head and the files count are plural only when they should be', async () => {
   const m = await mount({})
-  expect(textOf(m.root)).toContain('1 bench')
-  expect(textOf(m.root)).not.toContain('1 benches')
+  expect(textOf(m.root)).toContain('Benches (1)')
   await m.open()
   expect(textOf(m.root)).toContain(`${tn('count.harnesses', 1)} × ${tn('count.runs', 1)}`)
   expect(textOf(m.root)).not.toContain('1 harnesses')
@@ -523,6 +540,16 @@ test('a 400 with errors lists them beside Start, as an alert, masked in film mod
   expect(m.find(n => n.tag === 'ul' && n.props.role === 'alert')).toBeUndefined()
 })
 
+test('a Run bench again 400 does not appear under New bench\'s Start', async () => {
+  const bad = () => new Response(JSON.stringify({ errors: ['n must be an integer from 1 to 50'] }), { status: 400 })
+  const m = await mount({ '/api/bench/again': bad }, false, files)
+  await m.open()
+  await m.click('New bench')
+  await m.click('Run bench again')
+  expect(m.find(n => n.tag === 'ul' && n.props.role === 'alert')).toBeUndefined()
+  expect(textOf(m.root)).toContain('n must be an integer from 1 to 50')
+})
+
 test('Pick a model in Workbench asks the page to move there', async () => {
   const heard: string[] = []
   const m = await mount({}, false, files, { ...config.backend, model: '' }, { props: { onToModel: () => heard.push('toModel') } })
@@ -575,6 +602,33 @@ test('the files filter leaves the files whose name or model matches', async () =
   expect(shownFiles()).toEqual(['other.json'])
   await type('secret')
   expect(shownFiles()).toEqual(['b1.json'])
+})
+
+test('the filter finds a bench by a harness name and clears on open', async () => {
+  const two = [...files, { file: 'other.json', date: result.date, model: ['plain'], complete: true, task: 't', rows: [{ name: 'bare-hermes', pass: 1, runs: 1 }] }]
+  const m = await mount({}, false, two)
+  const q = m.find(n => n.tag === 'input' && n.props.type === 'search')!
+  const type = async (v: string) => { q.value = v; q.on.input.forEach(f => f({ target: q })); await settle() }
+  const shownFiles = () => all(m.root).filter(n => n.tag === 'b' && /\.json$/.test(textOf(n))).map(textOf)
+  await type('HERMES')
+  expect(shownFiles()).toEqual(['other.json'])
+  m.find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes('other.json'))!.props.onClick(); await settle()
+  expect(shownFiles()).toEqual(['b1.json', 'other.json'])
+})
+
+test('a pressed button keeps its fill on hover', () => {
+  expect(readFileSync('web/src/style.css', 'utf8')).toMatch(/button\[aria-pressed=true\]:hover:not\(:disabled\) \{ background: var\(--accent-bg\)/)
+})
+
+test('Your benches / Example bench is one group with aria-pressed', async () => {
+  const asked: unknown[][] = []
+  const m = await mount({}, false, files, config.backend, { props: { onExample: (...a: unknown[]) => asked.push(a) } })
+  const group = m.find(n => n.props.role === 'group' && textOf(n) === 'Your benchesExample bench')!
+  expect(group.parent).toBe(all(m.root).find(n => n.tag === 'h2' && textOf(n).trim() === 'Bench')!.parent)
+  const [mine, ex] = group.children.filter(n => n.tag === 'button')
+  expect([mine, ex].map(b => [textOf(b), b.props['aria-pressed']])).toEqual([['Your benches', true], ['Example bench', false]])
+  ex.props.onClick(); await settle()
+  expect(asked).toEqual([[true]])
 })
 
 test('every list row is a button: bench files and run cards, with the actions beside the run button, never inside', async () => {
@@ -633,7 +687,7 @@ test('the live run row is a button a keyboard reaches; group and trace headings 
   expect(textOf(row)).toContain('tuned #2')
   expect(all(m.root).some(n => n.tag === 'h5')).toBe(false)
   const heads = all(m.root).filter(n => /^h\d$/.test(n.tag)).map(n => `${n.tag} ${textOf(n).trim()}`)
-  expect(heads).toEqual(['h2 Bench', 'h3 tuned · runs', 'h2 b1.json', `h3 tuned #2 · ${t('bench.liveTrace')}`])
+  expect(heads).toEqual(['h2 Bench', 'h3 tuned · runs', 'h2 b1.json', `h3 tuned #2 · ${t('bench.liveTrace')}`, 'h4 request'])
   await m.click('New bench')
   expect(m.find(n => textOf(n).startsWith('Harnesses') && /^h\d$/.test(n.tag))!.tag).toBe('h3')
 })
@@ -911,7 +965,7 @@ test('⇄ is named, opens the Diff in view and focuses it, and the table marks s
   const m = await mounted(duo(), { events: { tr12: [], tr14: [] } })
   m.find(n => n.props.class === 'open' && textOf(n).includes('tr12'))!.props.onClick(); await settle()
   const swap = all(m.find(n => n.props.class === 'open' && textOf(n).includes('tr14'))!.parent!).find(n => n.tag === 'button' && textOf(n) === '⇄')!
-  expect(swap.props['aria-label']).toBe('Compare with the open run')
+  expect(swap.props['aria-label']).toBe('Compare b #1 with the open run')
   const rows = () => all(m.root).filter(n => n.tag === 'tr' && n.parent?.tag === 'tbody')
   expect(rows().some(r => String(r.props.class).split(' ').includes('b'))).toBe(false)
   swap.props.onClick(); await settle()
@@ -939,7 +993,7 @@ const diffOpen = (m: { root: N }) => all(m.root).some(n => n.props.class === 'di
 test('picking a bench closes the picker; its summary reads like a control', async () => {
   const m = await mount({})
   expect(picker(m).props.open).toBe(true)
-  expect(pickerSummary(m)).toBe(tn('bench.pickSummary', 1))
+  expect(pickerSummary(m)).toBe('Benches (1)')
   await m.open()
   expect(picker(m).props.open).toBe(false)
   expect(pickerSummary(m).startsWith('Change bench')).toBe(true)
@@ -950,14 +1004,11 @@ test('picking a bench closes the picker; its summary reads like a control', asyn
   expect(picker(m).props.open).toBe(false)
 })
 
-test('under uk, the picker counts benches at 1, 2, 5 and 21', async () => {
+test('the picker summary is English under uk', async () => {
   lang.value = 'uk'
   try {
-    for (const [count, form] of [[1, 'one'], [2, 'few'], [5, 'many'], [21, 'one']] as const) {
-      const m = await mount({}, false, Array.from({ length: count }, (_, i) => ({ ...files[0], file: `f${i}.json` })))
-      expect(pickerSummary(m)).toBe(uk[`bench.pickSummary.${form}`].replace('{n}', String(count)))
-    }
-    expect(new Set((['one', 'few', 'many', 'other'] as const).map(k => uk[`bench.pickSummary.${k}`])).size).toBe(4)
+    const m = await mount({}, false, Array.from({ length: 5 }, (_, i) => ({ ...files[0], file: `f${i}.json` })))
+    expect(pickerSummary(m)).toBe('Benches (5)')
   } finally { lang.value = 'en' }
 })
 
@@ -1112,7 +1163,8 @@ test('⇄ sits in the card\'s second grid column, beside the run button, never i
   const row = (text: string) => m.find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes(text))!
   row('aabbccdd').props.onClick(); await settle()
   const css = readFileSync('web/src/style.css', 'utf8')
-  expect(css).toMatch(/\.bench \.runs \.card \{[^}]*grid-template-columns: 1fr 28px/)
+  expect(css).toMatch(/\.bench \.runs details > \.card \{[^}]*grid-template-columns: 1fr 28px/)
+  expect(css).not.toMatch(/\.bench \.runs \.card \{/) // the picker's file cards keep one column
   expect(css).toMatch(/\.bench \.runs \.actions \{[^}]*grid-column: 2/)
   const card = row('eeff0011').parent!
   const kids = card.children.filter(n => n.tag !== '#comment')
@@ -1162,7 +1214,7 @@ test('a run card is named short and described by its details', async () => {
   expect(details[0].tag).toBe('span')
   for (const s of ['2 turns · 1 tool call', 'tr12']) expect(textOf(details[0]), s).toContain(s)
   // one id per card
-  const ids = all(m.root).filter(n => n.props['aria-describedby']).map(n => n.props['aria-describedby'])
+  const ids = all(m.root).filter(n => n.tag !== 'th' && n.props['aria-describedby']).map(n => n.props['aria-describedby'])
   expect(ids).toHaveLength(4)
   expect(new Set(ids).size).toBe(4)
   // the analysis line, spelled out, is part of the details; a card with nothing to say has none
@@ -1643,4 +1695,23 @@ test('a deactivated Bench writes nothing when film goes off; coming back catches
   show.value = true; await settle(); m.replaced.length = 0
   film.value = false; await settle()
   expect(m.replaced).toEqual(['?bench=b1.json'])
+})
+
+test('every bench th is described by a dd that exists; Skip to results lands on the table wrap, folded or not', async () => {
+  const m = await mounted(duo())
+  const ids = all(m.root).filter(n => n.tag === 'dd').map(n => n.props.id)
+  expect(ids.length).toBeGreaterThan(0)
+  for (const th of heads(m)) expect(ids, textOf(th)).toContain(th.props['aria-describedby'])
+  const skip = m.find(n => n.tag === 'a' && n.props.class === 'skip')!
+  expect(textOf(skip)).toBe('Skip to results'); expect(skip.props.href).toBe('#results')
+  expect(m.find(n => n.props.id === 'results')!.props.class).toContain('table-wrap')
+  m.find(n => n.props.class === 'fold')!.props.onClick(); await settle()
+  expect(m.find(n => n.props.id === 'results')).toBeDefined()
+  expect(m.find(n => n.tag === 'aside')!.props['aria-label']).toBe('Benches and runs'); expect(m.find(n => n.tag === 'main')).toBeDefined()
+})
+
+test('only a harness name in New bench keeps to one line; its description and other check labels wrap', () => {
+  const css = readFileSync('web/src/style.css', 'utf8')
+  expect(css).not.toMatch(/label\.check \{[^}]*white-space: nowrap/)
+  expect(css).toMatch(/\.new-bench label\.check > span:not\(\.muted\) \{[^}]*white-space: nowrap/)
 })

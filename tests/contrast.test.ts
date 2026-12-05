@@ -47,6 +47,26 @@ test('the interval band meets 3:1 on the surface in both themes', () => {
   expect(band).not.toContain('opacity')
 })
 
+test('the interval band meets 3:1 on accent-bg too', () => {
+  for (const th of [light, dark]) expect(contrast(tok(th, 'ci'), tok(th, 'accent-bg'))).toBeGreaterThanOrEqual(3)
+})
+
+const LAYERS = ['l-system', 'l-tools', 'l-history', 'l-results']
+test('anatomy layers meet 3:1 on surface and 1.4:1 to their neighbour, in both themes', () => {
+  for (const th of [light, dark]) LAYERS.forEach((l, i) => {
+    expect(contrast(tok(th, l), tok(th, 'surface'))).toBeGreaterThanOrEqual(3)
+    if (i) expect(contrast(tok(th, l), tok(th, LAYERS[i - 1]))).toBeGreaterThanOrEqual(1.4)
+  })
+})
+
+test('anatomy layers are neutral: the R/G/B spread is <= 24, and none equals --ok, --warn, --err or --accent', () => {
+  for (const th of [light, dark]) for (const l of LAYERS) {
+    const c = [1, 3, 5].map(i => parseInt(tok(th, l).slice(i, i + 2), 16))
+    expect(Math.max(...c) - Math.min(...c)).toBeLessThanOrEqual(24)
+    for (const k of ['ok', 'warn', 'err', 'accent']) expect(tok(th, l).toLowerCase()).not.toBe(tok(th, k).toLowerCase())
+  }
+})
+
 test('a stubbed mark on an error line meets 4.5:1 in both themes', () => {
   expect(contrast(tok(light, 'stub'), tok(light, 'err-bg'))).toBeGreaterThanOrEqual(4.5)
   expect(contrast(tok(dark, 'stub'), tok(dark, 'err-bg'))).toBeGreaterThanOrEqual(4.5)

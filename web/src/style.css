@@ -2,8 +2,8 @@
   color-scheme: light dark;
   --bg: #F5F5F2; --surface: #FFFFFF; --sunk: #EEEEEA; --line: #DADBD5; --text: #1B1D21; --muted: #575D66;
   --accent: #1F4FB8; --accent-bg: #E7EEFB; --warn: #7A4E00; --warn-bg: #FCF0D2; --err: #A3221A; --err-bg: #FBE7E4;
-  --l-system: var(--muted); --l-tools: var(--accent); --l-history: var(--ok); --l-results: var(--warn);
-  --ok: #17663A; --ok-bg: #E2F2E7; --stub: #666A71; --faint: #6B6F76; --ci: #8A9099;
+  --l-system: #292D32; --l-tools: #4A5059; --l-history: #676F79; --l-results: #808893;
+  --ok: #17663A; --ok-bg: #E2F2E7; --stub: #666A71; --faint: #6B6F76; --ci: #767C85;
   --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   font: 14px/1.45 var(--sans); color: var(--text); background: var(--bg);
 }
@@ -11,7 +11,8 @@
   :root {
     --bg: #0F1114; --surface: #161A1F; --sunk: #1D2229; --line: #2B3139; --text: #E5E8EC; --muted: #9EA6B0;
     --accent: #8AB0FF; --accent-bg: #17243D; --warn: #F0BC5A; --warn-bg: #2A2010; --err: #FF9A90; --err-bg: #2F1614;
-    --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099; --faint: #8A9099; --ci: #636A74;
+    --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099; --faint: #8A9099; --ci: #7A818C;
+    --l-system: #DDE0E3; --l-tools: #B7BCC3; --l-history: #969DA6; --l-results: #78808C;
   }
 }
 body { margin: 0; }
@@ -38,6 +39,14 @@ dialog label { display: flex; gap: 6px; font: 400 14px var(--sans); color: var(-
 dialog { padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
 dialog::backdrop { background: rgb(0 0 0 / .4); }
 .col { overflow: auto; padding: 16px 20px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; top: 4px; left: 4px; z-index: 20; padding: 6px 10px; border-radius: 6px; background: var(--surface); color: var(--text); border: 1px solid var(--line); transform: translateY(-200%); }
+.skip:nth-of-type(2) { left: 140px; }
+.skip:focus { transform: none; }
+#content:focus { outline: none; }
+.field-hint { position: sticky; bottom: -16px; margin: 12px -20px -16px; padding: 8px 20px; min-height: 2.6em; background: var(--surface); border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.field-hint:empty { visibility: hidden; }
+.head-row { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; } .head-row > h2.head { margin: 0; }
 .col.left { border-right: 1px solid var(--line); background: var(--surface); }
 .col.rail { border-left: 1px solid var(--line); }
 /* .label: a heading with buttons in it. A <label> hands any click on it to its first button, so a click on the name would apply a preset. */
@@ -59,6 +68,7 @@ input:disabled, select:disabled, textarea:disabled { background: var(--sunk); co
 textarea { min-height: 90px; line-height: 1.5; }
 button { font: 500 13px var(--sans); min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
 button:hover:not(:disabled) { background: var(--sunk); }
+button[aria-pressed=true], button[aria-pressed=true]:hover:not(:disabled) { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
 button:disabled { color: var(--muted); cursor: default; opacity: .6; }
@@ -72,7 +82,9 @@ button.primary:disabled { background: var(--surface); border-color: var(--line);
 .cfg .row:has(> label + input, > label + select) > label { margin: 0; font: 13px/1.3 var(--sans); color: var(--text); }
 .cfg .row:has(> label + input, > label + select) > input, .cfg .row:has(> label + input, > label + select) > select { width: 100%; }
 /* A checkbox with its words: one label, the whole line clicks. */
-label.check { display: flex; gap: 6px; align-items: center; font: 400 13px var(--sans); color: var(--text); margin: 4px 0; white-space: nowrap; }
+label.check { display: flex; gap: 6px; align-items: center; font: 400 13px var(--sans); color: var(--text); margin: 4px 0; }
+/* A harness name stays on one line; its description wraps. */
+.new-bench label.check > span:not(.muted) { white-space: nowrap; }
 /* A name with a hover hint says so: dotted underline, the help cursor. */
 label[title], .label[title], .label > span[title], th[title], summary[title] { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; cursor: help; }
 .label button { min-height: 24px; padding: 0 8px; font-size: 12px; font-weight: 500; }
@@ -134,6 +146,7 @@ button.open:focus-visible, button.turnrow:focus-visible, button.dir:focus-visibl
 .runs .open > span.line.task { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .runs .actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
 .runs .actions button { min-width: 24px; min-height: 24px; padding: 0 6px; font-size: 11px; }
+.runs .card:not(:hover):not(:focus-within) .actions button.mark:not(.on) { visibility: hidden; }
 .runs .actions button.on { background: var(--accent-bg); color: var(--accent); }
 .col.rail > input[type=search] { width: 100%; margin-bottom: 8px; }
 .abbar { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 -20px 8px; padding: 8px 20px; background: var(--bg); border-bottom: 1px solid var(--line); font: 12px var(--mono); }
@@ -178,14 +191,17 @@ table.bench .n { text-align: right; }
 table.bench th.more { text-transform: none; }
 table.bench td:first-child, table.bench th:first-child { position: sticky; left: 0; background: var(--surface); }
 table.bench tr.on td, table.bench tr.on td:first-child { background: var(--accent-bg); }
-table.bench tr.b td { outline: 1px dashed var(--accent); outline-offset: -1px }
+/* Side B's row: a 1px frame round the whole row. */
+table.bench tr.b td { box-shadow: inset 0 1px var(--accent), inset 0 -1px var(--accent) }
+table.bench tr.b td:first-child { box-shadow: inset 0 1px var(--accent), inset 0 -1px var(--accent), inset 1px 0 var(--accent) }
+table.bench tr.b td:last-child { box-shadow: inset 0 1px var(--accent), inset 0 -1px var(--accent), inset -1px 0 var(--accent) }
 /* How runs ended wraps between its chips, never inside one, and a wrapped chip starts flush: with vs base the default table fits at 1280. */
 table.bench td.reasons { white-space: normal; } table.bench td.reasons .chip { margin-right: 4px; }
 /* The PASS rate as a point on 0..1, its 95% interval as the band around it, ticks at 0, 1/2 and 1; the interval's numbers under it. */
 .ci { position: relative; width: 140px; height: 14px; }
 .ci .axis { position: absolute; left: 0; right: 0; top: 7px; height: 1px; background: var(--muted); }
 .ci .range { position: absolute; top: 3px; height: 8px; border-radius: 4px; background: var(--ci); }
-.ci .base-lo, .ci .base-hi { position: absolute; top: 3px; width: 1px; height: 8px; background: var(--muted); }
+.ci .base-lo, .ci .base-hi { position: absolute; top: 0; width: 1px; height: 14px; background: var(--muted); }
 .ci .tick { position: absolute; left: 0; top: 4px; width: 1px; height: 6px; background: var(--muted); }
 .ci .tick.mid { left: 50%; } .ci .tick.end { left: auto; right: 0; }
 .ci .pt { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 5px; background: var(--text); }
@@ -207,10 +223,11 @@ table.bench td.vs small.vs-need { display: block; }
 .runs > details > summary > .group { display: inline; margin: 0; }
 /* A harness name in the table goes to its runs: a link in the table's own type. */
 table.bench button.link { font: inherit; }
-.runs div.on { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+.runs div.on { border-color: var(--accent); }
 /* A bench run card: where it ran, then its buttons in a strip of their own below a line. */
 .runs small.where { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
-.bench .runs .card { display: grid; grid-template-columns: 1fr 28px; column-gap: 6px; }
+/* only a run's card has the ⇄ column; the bench picker's cards do not */
+.bench .runs details > .card { display: grid; grid-template-columns: 1fr 28px; column-gap: 6px; }
 .bench .runs .actions { grid-column: 2; margin: 0; justify-content: center; align-items: flex-start; }
 /* Side B of an open comparison: the same accent, dashed. */
 .runs div.b { border: 1px dashed var(--accent); }
@@ -268,7 +285,7 @@ button.link:hover:not(:disabled) { background: none; }
 .alegend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; margin-bottom: 6px; }
 .alegend .sw { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; }
 .acols { display: flex; align-items: flex-end; gap: 2px; height: 72px; overflow-x: auto; }
-.acol { flex: 1 0 6px; max-width: 28px; min-height: 2px; padding: 0; border: 0; border-radius: 0; background: none; display: flex; flex-direction: column-reverse; cursor: pointer; }
+.acol { flex: 1 0 6px; max-width: 28px; min-height: 2px; padding: 0; border: 0; border-radius: 0; background: none; display: flex; flex-direction: column-reverse; gap: 1px; cursor: pointer; }
 .acol.est { outline: 1px dashed var(--muted); }
 .acol:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .acol:hover:not(:disabled) { background: none; opacity: .8; }
@@ -321,6 +338,11 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 /* A jump to a turn or its inspector lands below a stuck head, even one wrapped to three lines. */
 .turn, details.inspector { scroll-margin-top: 120px }
 .compose-bar .task-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 12px var(--mono) }
+.ev.think::before { content: 'think'; }
+.ev details.think summary { cursor: pointer; color: var(--muted); }
+details.inspector h4 { margin: 8px 0 4px; font: 600 11px var(--sans); color: var(--muted); }
+@keyframes turn-flash { from { background: var(--accent-bg); } to { background: transparent; } }
+@media (prefers-reduced-motion: no-preference) { .turn.flash { animation: turn-flash 1.2s ease-out; } }
 .turn-head { margin: 12px 0 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font: 12px var(--mono); }
 .table-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; margin-top: 14px; }
 .table-tools details[open] { flex-basis: 100%; }

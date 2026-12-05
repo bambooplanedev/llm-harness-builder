@@ -17,7 +17,7 @@ import Evolve from './Evolve.vue'
 import Proxy from './Proxy.vue'
 import Groups from './Groups.vue'
 import Preview from './Preview.vue'
-import { t, T, lang, LANGS, langName, setLang, type Key } from './i18n'
+import { t, tn, T, lang, LANGS, langName, setLang, type Key } from './i18n'
 import { shown, namesIn, film, setFilm } from './film'
 import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel, outcome } from './runInfo'
 
@@ -189,6 +189,10 @@ const refusalFix = computed(() => {
 })
 /** A Claude Code session is one group at the place of its newest run: mains first, then subagents, each oldest first. A group without a main still gets its head, on its first member. */
 const runFilter = ref('')
+const fmt = computed(() => new Intl.DateTimeFormat(lang.value, { dateStyle: 'short', timeStyle: 'short' }))
+const when = (ms: number) => fmt.value.format(ms)
+/** What names a run to a screen reader: its harness and start, or its task when it has no harness (recorded before harness names existed). */
+const runName = (r: RunSummary) => shown(r.harness ? `${r.harness} ${when(r.started)}` : showableText(r.task), names.value)
 const listed = computed(() => {
   const groups = new Map<string, RunSummary[]>(), seen = new Set<string>()
   const q = runFilter.value.toLowerCase(), kept = runs.value.filter(r => !q || `${r.harness}${shown(r.task, names.value)}${r.reason ?? ''}${r.id}`.toLowerCase().includes(q))
@@ -215,7 +219,7 @@ async function load(name: string, keepBackend = false) {
   let c: HarnessConfig, file: string
   try { c = await api.harness(name); file = await digest(c) } catch (e) { error.value = (e as Error).message; return false } // the form and what it came from stay
   config.value = { ...c, backend: keeps ? config.value.backend : c.backend }
-  rebase(); loaded.value = name; loadedFile.value = file; saved.value = ''; restored.value = false; strippedDraft.value = false; fromBench.value = undefined; formFolded.value = false
+  rebase(); loaded.value = name; loadedFile.value = file; saved.value = ''; restored.value = false; strippedDraft.value = false; fromBench.value = undefined; formFolded.value = false; error.value = ''
   return true
 }
 /** Evolve's Load vN: the tab changes only once the form holds the version, so a refused discard keeps the review. */
@@ -317,11 +321,11 @@ const check = () => { verdict.value = ''; api.demoCheck(workdir.value, outbound(
  *  the run's was a temp folder, gone after the run. A copy: the form never writes into the bench's result. */
 const formRef = ref<InstanceType<typeof ConfigForm> | null>(null)
 /** New bench has no model to run on: the Workbench opens with its model field focused. */
-async function toModel() { tab.value = 'workbench'; await nextTick(); formRef.value?.focusModel() }
+async function toModel() { tab.value = 'workbench'; formFolded.value = false; await nextTick(); formRef.value?.focusModel() }
 function toWorkbench(c: HarnessConfig, from: string) {
   if (!discard()) return
   const was = config.value.backend
-  config.value = JSON.parse(JSON.stringify(c)); rebase(); loaded.value = ''; saved.value = ''; restored.value = false; strippedDraft.value = false
+  config.value = JSON.parse(JSON.stringify(c)); rebase(); loaded.value = ''; loadedFile.value = ''; saved.value = ''; restored.value = false; strippedDraft.value = false
   const { kind, baseUrl, model, apiKeyEnv } = config.value.backend
   const changed = kind !== was.kind || baseUrl !== was.baseUrl || model !== was.model || apiKeyEnv !== was.apiKeyEnv
   fromBench.value = { harness: c.name, bench: from, ...changed ? { backend: { kind, baseUrl, model, apiKeyEnv } } : {} }
@@ -349,7 +353,7 @@ onUnmounted(() => globalThis.removeEventListener?.('beforeunload', guard))
 const evolve = ref<EvolveStatus>({})
 let evolveAsk = 0, evolveTimer: ReturnType<typeof setTimeout> | undefined, gone = false
 /** The Notes switch is under Advanced; the form reads the key once, when the Workbench opens. */
-function openAdvanced() { try { localStorage.setItem('lhb.advanced', '1') } catch { /* not kept */ } tab.value = 'workbench' }
+function openAdvanced() { try { localStorage.setItem('lhb.advanced', '1') } catch { /* not kept */ } tab.value = 'workbench'; formFolded.value = false }
 /** On mount, on the window's ask, then every 2 s while one runs. An evolve that just ended may have written a vN: the
  *  harness list is read again, and the status once more, since the report's tail can still be arriving.
  *  `evolveAsk` drops an answer a later ask overtook, so two chains never run at once. */
@@ -396,24 +400,27 @@ watch(() => config.value.backend.model, () => {
 
 <template>
   <div class="app">
-    <div class="tabs">
+    <a class="skip" href="#content">Skip to content</a>
+    <nav class="tabs" aria-label="Tabs">
       <h1 class="brand">llm-harness-builder</h1>
-      <button :class="{ on: tab === 'workbench' }" @click="tab = 'workbench'">Workbench</button>
-      <button :class="{ on: tab === 'bench' }" @click="tab = 'bench'">Bench</button>
-      <button :class="{ on: tab === 'evolve' }" @click="tab = 'evolve'">Evolve<span v-if="evolve.running" class="chip">running</span></button>
-      <button :class="{ on: tab === 'proxy' }" @click="tab = 'proxy'">Proxy</button>
-      <button class="settings" @click="settings?.showModal()">⚙ {{ t('settings.title') }}</button>
-    </div>
+      <button :class="{ on: tab === 'workbench' }" :aria-current="tab === 'workbench' ? 'page' : undefined" @click="tab = 'workbench'">Workbench</button>
+      <button :class="{ on: tab === 'bench' }" :aria-current="tab === 'bench' ? 'page' : undefined" @click="tab = 'bench'">Bench</button>
+      <button :class="{ on: tab === 'evolve' }" :aria-current="tab === 'evolve' ? 'page' : undefined" @click="tab = 'evolve'">Evolve<span v-if="evolve.running" class="chip">running</span></button>
+      <button :class="{ on: tab === 'proxy' }" :aria-current="tab === 'proxy' ? 'page' : undefined" @click="tab = 'proxy'">Proxy</button>
+      <button class="settings" @click="settings?.showModal()">⚙ Settings</button>
+    </nav>
     <!-- kept, not rebuilt: a trip to another tab leaves the open bench, run and Diff as they were. Two: yours and the example. -->
-    <KeepAlive :max="2"><Bench v-if="tab === 'bench'" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" @to-model="toModel" /></KeepAlive>
-    <Evolve v-if="tab === 'evolve'" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @workbench="openAdvanced" @use="useVersion" />
-    <Proxy v-if="tab === 'proxy'" @open="r => { tab = 'workbench'; open(r.id, r.task, r.active) }" />
-    <div class="layout wb" :class="{ folded: formFolded }" v-if="tab === 'workbench'">
-      <div class="col left">
+    <KeepAlive :max="2"><Bench v-if="tab === 'bench'" id="content" tabindex="-1" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" @to-model="toModel" /></KeepAlive>
+    <Evolve v-if="tab === 'evolve'" id="content" tabindex="-1" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @workbench="openAdvanced" @use="useVersion" />
+    <Proxy v-if="tab === 'proxy'" id="content" tabindex="-1" @open="r => { tab = 'workbench'; open(r.id, r.task, r.active) }" />
+    <div id="content" tabindex="-1" class="layout wb" :class="{ folded: formFolded }" v-if="tab === 'workbench'">
+      <a v-if="composerOn || (runId && !groupsOpen)" class="skip" :href="composerOn ? '#task' : '#edit-next'">Skip to task</a><a class="skip" href="#runs">Skip to runs</a>
+      <section class="col left" aria-label="Harness">
         <button class="fold" :aria-expanded="!formFolded" @click="formFolded = !formFolded">{{ formFolded ? 'Show form' : 'Hide form' }}</button>
         <ConfigForm ref="formRef" v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" :loaded="loaded" :dirty="dirty()" :saved="saved" :saving="saving" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
-      </div>
-      <div class="col stage" ref="stage">
+      </section>
+      <main class="col stage" ref="stage">
+        <h2 class="head sr-only">Workbench</h2>
         <div v-if="restored" class="hint" role="status">{{ t('app.restored') }}<template v-if="strippedDraft">. {{ t('app.restoredStripped') }}</template> <button @click="discardDraft">Discard</button></div>
         <div v-if="fromBench" class="hint from-bench" role="status">{{ fromBenchText }} <button aria-label="Dismiss" @click="fromBench = undefined">×</button></div>
         <template v-if="composerOn">
@@ -437,7 +444,7 @@ watch(() => config.value.backend.model, () => {
         <label for="task" :title="t('h.task')">Task</label>
         <textarea id="task" ref="taskRef" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
         </template>
-        <div v-else-if="runId && !groupsOpen" class="row compose-bar" @keydown.esc="escClose"><button ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ showableText(shown(task.trim().split('\n')[0], names)) }}</span></div>
+        <div v-else-if="runId && !groupsOpen" class="row compose-bar" @keydown.esc="escClose"><button id="edit-next" ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ showableText(shown(task.trim().split('\n')[0], names)) }}</span></div>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }} <button v-if="refusalFix" @click="refusalFix.go()">{{ refusalFix.text }}</button></div>
         <div class="row run-row" :class="{ stuck: !runId || canAbort() }">
           <button class="primary" :title="composerOn ? t('app.runKeys') : undefined" @click="start" :disabled="!canRun()">{{ runId ? 'Run next' : 'Run' }}</button>
@@ -457,7 +464,7 @@ watch(() => config.value.backend.model, () => {
           <span class="rh">
           <b>{{ runHarness }}</b>
           <span>{{ shown(runModelName, { ...names, models: [...names.models, runModelName] }) }}</span>
-          <code>{{ runId }}</code>
+          <span class="muted">run</span> <code>{{ runId }}</code>
           <span v-if="head" class="muted">{{ new Date(head.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span>
           <span :class="['chip', reasonTone(doneReason ?? 'running')]" :title="doneReason === 'final' ? t('run.finalTitle') : undefined">{{ doneReason ?? 'running' }}</span>
           <span v-if="endText" class="muted">{{ endText }}</span>
@@ -477,7 +484,7 @@ watch(() => config.value.backend.model, () => {
         </div>
         <template v-else>
         <div v-if="!runs.length" class="start">
-          <h2 class="group">{{ t('start.title') }}</h2>
+          <h2 class="head">Start here</h2>
           <p class="muted">{{ t('start.lede') }}</p>
           <ol>
             <li><T k="start.example"><template #pass><button class="link" @click="openExample('059867d3', 'PASS')">PASS</button></template><template #fail><button class="link" @click="openExample('d63e9548', 'FAIL')">FAIL</button></template></T></li>
@@ -486,37 +493,38 @@ watch(() => config.value.backend.model, () => {
           </ol>
         </div>
         </template>
-      </div>
-      <div class="col rail">
-        <h2 class="head">Runs <button class="link" @click="openExamples">Example bench →</button></h2>
+      </main>
+      <aside id="runs" class="col rail" aria-label="Runs">
+        <h2 class="head">Runs <button class="link" @click="openExample('059867d3', 'PASS')">Example runs</button> <button class="link" @click="openExamples">Example bench →</button></h2>
         <input type="search" v-model="runFilter" aria-label="Filter runs" placeholder="harness, task, reason, id">
         <div v-if="groupA.length || groupB.length" class="abbar"><span>A: {{ groupA.length }} · B: {{ groupB.length }}</span><button v-if="!groupsOpen && groupA.length && groupB.length" :title="t('runs.compareGroups')" @click="showGroups(true)">Compare groups</button></div>
         <div class="runs">
+          <div v-if="runFilter && !listed.length" class="muted">{{ shown(t('app.noMatch', { q: runFilter }), names) }} <button @click="runFilter = ''">Clear</button></div>
           <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId, b: r.id === compareId && !groupsOpen }">
             <button class="open" @click="open(r.id, r.task, r.active)">
               <span class="line segs"><b>{{ r.harness }}</b><span v-if="head">session {{ head.session.slice(0, 4) }}…</span><span v-if="sub">↳ subagent {{ r.agentType ?? r.agent }}</span><span v-else-if="head">main</span></span>
               <span class="line chips"><span :class="['chip', reasonTone(r.reason ?? 'running')]" :title="summaryCause(r.reason, r.turns) && t(summaryCause(r.reason, r.turns)!.k, summaryCause(r.reason, r.turns)!.p)">{{ r.reason ?? 'running' }}</span></span>
-              <span class="line muted meta"><span v-if="head?.subagents">{{ head.subagents }} subagent{{ head.subagents === 1 ? '' : 's' }}</span><span>{{ new Date(r.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span><span>{{ r.turns ?? '-' }} turns</span><span>{{ r.toolCallCount ?? '-' }} tool calls</span></span>
+              <span class="line muted meta"><span v-if="head?.subagents">{{ tn('count.subagents', head.subagents) }}</span><span>{{ when(r.started) }}</span><span v-if="r.turns != null">{{ tn('count.turns', r.turns) }}</span><span v-if="r.toolCallCount != null">{{ tn('count.calls', r.toolCallCount) }}</span></span>
               <span class="line muted task" :title="shown(showableText(r.task), names)">{{ shown(showableText(r.task), names) }}</span>
             </button>
             <div v-if="(runId && !exampleOpen && r.id !== runId && !groupsOpen) || !r.agent || r.agent === 'main'" class="actions">
-              <button v-if="runId && !exampleOpen && r.id !== runId && !groupsOpen" :title="t('trace.compare')" :aria-pressed="compareId === r.id" aria-label="Compare with the open run" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
-              <template v-if="!r.agent || r.agent === 'main'"><button v-for="g in (['A', 'B'] as const)" :key="g" :class="{ on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :title="t(`runs.mark${g}`)" @click="mark(r.id, g)">{{ g }}</button></template>
+              <button v-if="runId && !exampleOpen && r.id !== runId && !groupsOpen" :title="t('trace.compare')" :aria-pressed="compareId === r.id" :aria-label="`Compare ${runName(r)} with the open run`" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
+              <template v-if="!r.agent || r.agent === 'main'"><button v-for="g in (['A', 'B'] as const)" :key="g" :class="{ mark: 1, on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :aria-label="`Mark ${runName(r)} run as ${g} (${g === 'A' ? 'before' : 'after'})`" :title="t(`runs.mark${g}`)" @click="mark(r.id, g)">{{ g }}</button></template>
             </div>
           </div>
         </div>
-      </div>
+      </aside>
     </div>
     <dialog ref="settings" aria-labelledby="settings-title">
       <form method="dialog">
-        <h3 id="settings-title">{{ t('settings.title') }}</h3>
+        <h3 id="settings-title">Settings</h3>
         <fieldset>
-          <legend>{{ t('settings.language') }}</legend>
+          <legend>Language</legend>
           <label v-for="l in LANGS" :key="l"><input type="radio" name="lang" :value="l" :autofocus="l === lang" :checked="l === lang" @change="setLang(l)"> {{ langName(l) }}</label>
         </fieldset>
         <label><input type="checkbox" :checked="film" @change="filmMode(($event.target as HTMLInputElement).checked)"> Film mode</label>
         <p class="muted">{{ t('settings.filmNote') }}</p>
-        <button>{{ t('settings.close') }}</button>
+        <button>Close</button>
       </form>
     </dialog>
   </div>
