@@ -2451,6 +2451,7 @@ test('Edit next run shows the preview with the open run', async () => {
     await press(app.root, 'Edit next run')
     expect(block(app.root)).toBeDefined()
     expect(headOf(app.root)).toBeDefined()
+    const order = all(app.root); expect(order.indexOf(block(app.root)!)).toBeLessThan(order.indexOf(headOf(app.root)!))
   } finally { es.restore() }
 })
 
@@ -2459,12 +2460,12 @@ test('Compare groups hides the preview with the composer', async () => {
   const app = await mount({ ...PV, '/api/runs': runs, '/api/preview': fakePreview })
   const es = streamsOf()
   try {
-  expect(block(app.root)).toBeDefined()
-  const card = (task: string) => all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes(task))!
-  for (const [task, g] of [['second task', 'A'], ['third task', 'B']] as const) { all(card(task)).find(n => n.tag === 'button' && textOf(n) === g)!.props.onClick({ stopPropagation() {} }); await settle() }
-  button(app.root, 'Compare groups')!.props.onClick(); await settle()
-  expect(byId(app.root, 'task')).toBeUndefined()
-  expect(block(app.root)).toBeUndefined()
+    expect(block(app.root)).toBeDefined()
+    const card = (task: string) => all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes(task))!
+    for (const [task, g] of [['second task', 'A'], ['third task', 'B']] as const) { all(card(task)).find(n => n.tag === 'button' && textOf(n) === g)!.props.onClick({ stopPropagation() {} }); await settle() }
+    button(app.root, 'Compare groups')!.props.onClick(); await settle()
+    expect(byId(app.root, 'task')).toBeUndefined()
+    expect(block(app.root)).toBeUndefined()
   } finally { es.restore() }
 })
 

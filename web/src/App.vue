@@ -446,6 +446,7 @@ watch(() => config.value.backend.model, () => {
           <span v-if="runBlock" class="muted">{{ runBlock }}</span>
           <span class="err" role="alert">{{ shown(error, names) }}</span>
         </div>
+        <Preview v-if="composerOn" :config="config" :base="baseConfig" :task="task" :info="modelInfo" :mcp-error="mcpError" :quiet="!config.backend.model" />
         <div v-if="canCheck()" class="row" style="margin:8px 0">
           <button @click="check">Check</button>
           <span class="muted">{{ t('app.checkNote') }}</span>
@@ -485,7 +486,6 @@ watch(() => config.value.backend.model, () => {
           </ol>
         </div>
         </template>
-        <Preview v-if="composerOn" :config="config" :base="baseConfig" :task="task" :info="modelInfo" :mcp-error="mcpError" :quiet="!config.backend.model" />
       </div>
       <div class="col rail">
         <h2 class="head">Runs <button class="link" @click="openExamples">Example bench →</button></h2>
