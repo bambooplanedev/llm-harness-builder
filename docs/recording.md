@@ -77,8 +77,10 @@ Both sign-ins work. With an API key, set `ANTHROPIC_API_KEY` (sent as `x-api-key
 Claude Code sends your CLAUDE.md, memory, git identity and local paths in every request, so the
 trace holds them. Record a session you will show from a clean profile: a temporary `HOME` or
 `CLAUDE_CONFIG_DIR`, no global CLAUDE.md or memory, a synthetic repository with a throwaway git
-identity. Hiding names on screen while filming is a display convenience, not privacy protection.
-Recordings stay on your machine; never commit them.
+identity. Hiding names on screen while filming (`?film=1`, or **Film mode** in Settings) is a display
+convenience, not privacy protection. Film covers Workbench and Bench, and also hides Evolve's repo
+and Proxy's upstream. Recordings stay on your
+machine; never commit them.
 
 **A running session.** While the proxy that writes it is alive (its pid is in the meta line)
 `serve` does not mark the run aborted, and the page picks up new events every few seconds. If the
