@@ -107,7 +107,7 @@ test('each request says its anatomy above the raw JSON, in either format; an emp
   expect(html).toContain(en['trace.anatomyEstimate'])
   expect((html.match(new RegExp(en['trace.anatomyEstimate'], 'g')) ?? []).length).toBe(1) // not for the exact turn
   expect(html.indexOf(la)).toBeLessThan(html.indexOf('&quot;system&quot;'))
-  expect(html.match(/ tok</g)?.length).toBe(3) // two anatomy lines plus turn 1's head; nothing for the empty body
+  expect(html.match(/ tok[< ]/g)?.length).toBe(3) // two anatomy lines plus turn 1's head; nothing for the empty body
 })
 
 // The done line says why the run ended (F39): endCause picks the cause; an empty message adds nothing.
@@ -320,8 +320,22 @@ test('compare: no k-th request there is a muted line; an unreadable body gives n
   expect(inspector(html, 2)).toContain('no request 2 there')
   expect(inspector(html, 1)).toContain('vs abc request 1')
   const bad = await render({ approvable: false, compareId: 'abc', compareEvents: [reqEv(0, 1, { model: 'm' })], events: [reqEv(0, 1, body('a'))] })
-  expect(bad).not.toContain('vs abc')
+  expect(bad).not.toContain('vs abc request')
+  expect(bad).not.toContain('every request the same')
+  expect(bad).not.toContain('requests differ')
   expect(bad).not.toContain('no request')
+})
+
+test('compare: a summary line says how many requests differ and where; the differing turn says so', async () => {
+  const other = [reqEv(0, 1, body('a')), reqEv(1, 2, body('a'))]
+  const html = await render({ approvable: false, compareId: 'abc', compareEvents: other, events: [reqEv(0, 1, body('a')), reqEv(1, 2, body('b'))] })
+  expect(html).toContain('vs abc: 1 of 2 requests differ; the first at turn 2')
+  expect(html.match(/>differs</g)).toHaveLength(1)
+  expect(html).toMatch(/turn-head[^>]*>[^<]*<button class="chip warn"[^>]*>differs</)
+  const same = await render({ approvable: false, compareId: 'abc', compareEvents: other, events: other })
+  expect(same).toContain('vs abc: every request the same')
+  expect(same).not.toContain('>differs<')
+  expect(await render({ approvable: false, events: other })).not.toContain('every request the same')
 })
 
 test('compare: nothing without a compare run; film hides names in the block', async () => {
@@ -473,6 +487,6 @@ test('an error tool result is never folded', async () => {
 
 test('a turn head carries the latency and prompt tokens', async () => {
   const evs: HarnessEvent[] = [{ seq: 0, turn: 1, ts: 0, type: 'llm_response', raw: {}, content: 'hi', latencyMs: 1900, usage: { promptTokens: 500, completionTokens: 3 } as any }]
-  expect(await render({ events: evs })).toContain('<div class="turn-head">turn 1 · 1900ms · 500 tok</div>')
+  expect(await render({ events: evs })).toContain('<div class="turn-head">turn 1 · 1900ms · 500 tok ')
   expect(await render({ events: [{ seq: 0, turn: 0, ts: 0, type: 'llm_request', payload: {} }] })).not.toContain('turn-head')
 })

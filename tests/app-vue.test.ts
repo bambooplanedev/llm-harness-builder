@@ -583,38 +583,56 @@ test('a Start with a yes that comes back with consent again says the commands ch
 })
 
 const COMPARE_HINT = 'Set each request of this run against the same-numbered request of another of your runs.'
-test('compare with…: lists the other own runs, closes its stream when the pick changes, another run opens, or on unmount', async () => {
+test('compare ⇄: on every other card, closes its stream when the pick changes, another run opens, or on unmount', async () => {
   const runs = [{ id: 'r1', task: 'first task', active: false }, { id: 'r2', task: 'second task', active: false }, { id: 'r3', task: 'third', active: false }]
   const app = await mount({ '/api/harnesses': [], '/api/runs': runs, '/api/models': [] })
   const streams: { url: string; closed: boolean; onmessage?: (m: { data: string }) => void; onerror?: () => void }[] = []
   const savedES = globalThis.EventSource
   globalThis.EventSource = class { static CLOSED = 2; s: (typeof streams)[number]; constructor(url: string) { this.s = { url, closed: false }; streams.push(this.s) }
     set onmessage(f: (m: { data: string }) => void) { this.s.onmessage = f } set onerror(f: () => void) { this.s.onerror = f } addEventListener() {} close() { this.s.closed = true } } as unknown as typeof EventSource
+  const card = (task: string) => all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes(task))!
+  const swap = (task: string) => all(card(task)).find(n => n.tag === 'button' && n.props.title === COMPARE_HINT)
+  const pick = async (task: string) => { swap(task)!.props.onClick(); await settle() }
+  const head = () => textOf(all(app.root).find(n => n.tag === 'div' && n.props.class === 'run-head')!)
   try {
-    const sel = () => all(app.root).find(n => n.tag === 'select' && n.props.title === COMPARE_HINT)
-    expect(sel()).toBeUndefined() // no run open
+    expect(swap('first task')).toBeUndefined() // no run open
     all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     expect(streams.map(s => s.url)).toEqual(['/api/runs/r1/events'])
-    const opts = all(sel()!).filter(n => n.tag === 'option')
-    expect(opts.map(o => o.props.value)).toEqual(['', 'r2', 'r3'])
-    sel()!.props.onChange({ target: { value: 'r2' } }); await settle()
+    expect(swap('first task')).toBeUndefined() // not on the open run's own card
+    expect(['second task', 'third'].map(t => !!swap(t))).toEqual([true, true])
+    expect(head()).not.toContain('vs')
+    await pick('second task')
     expect(streams.map(s => s.url)).toEqual(['/api/runs/r1/events', '/api/runs/r2/events'])
-    sel()!.props.onChange({ target: { value: 'r3' } }); await settle()
+    expect(/\bb\b/.test(String(card('second task').props.class))).toBe(true)
+    expect(swap('second task')!.props['aria-pressed']).toBe(true)
+    expect(head()).toContain('vs'); expect(head()).toContain('r2')
+    await pick('third')
     expect(streams[1].closed).toBe(true)
     expect(streams[2].url).toBe('/api/runs/r3/events')
+    expect(/\bb\b/.test(String(card('second task').props.class))).toBe(false)
+    // pressing the compared card again clears the compare
+    await pick('third')
+    expect(streams[2].closed).toBe(true)
+    expect(head()).not.toContain('vs')
+    await pick('third')
+    // the header's own clear
+    all(app.root).find(n => n.tag === 'button' && n.props['aria-label'] === 'Stop comparing')!.props.onClick(); await settle()
+    expect(streams[3].closed).toBe(true)
+    expect(head()).not.toContain('vs')
+    await pick('third')
     // opening another run closes the compare stream and resets the pick
     all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('second task'))!.props.onClick(); await settle()
-    expect(streams[2].closed).toBe(true)
-    expect(sel()!.props.value ?? '').toBe('')
-    expect(all(sel()!).filter(n => n.tag === 'option').map(o => o.props.value)).toEqual(['', 'r1', 'r3'])
-    sel()!.props.onChange({ target: { value: 'r1' } }); await settle()
+    expect(streams[4].closed).toBe(true)
+    expect(head()).not.toContain('vs')
+    expect(['first task', 'third'].map(t => !!swap(t))).toEqual([true, true])
+    await pick('first task')
     const last = streams.at(-1)!
     apps.splice(0).forEach(a => a.unmount())
     expect(last.closed).toBe(true)
   } finally { globalThis.EventSource = savedES }
 })
 
-test('compare with…: a compare stream error drops the compare events (no false "no request")', async () => {
+test('compare ⇄: a compare stream error drops the compare events (no false "no request")', async () => {
   const runs = [{ id: 'r1', task: 'first task', active: false }, { id: 'r2', task: 'x'.repeat(60), active: false }]
   const app = await mount({ '/api/harnesses': [], '/api/runs': runs, '/api/models': [] })
   const streams: { url: string; onmessage?: (m: { data: string }) => void; onerror?: () => void }[] = []
@@ -623,11 +641,10 @@ test('compare with…: a compare stream error drops the compare events (no false
     set onmessage(f: (m: { data: string }) => void) { this.s.onmessage = f } set onerror(f: () => void) { this.s.onerror = f } addEventListener() {} close() {} } as unknown as typeof EventSource
   try {
     all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
-    const sel = all(app.root).find(n => n.tag === 'select' && n.props.title === COMPARE_HINT)!
-    expect(all(sel).filter(n => n.tag === 'option')[1].children.map(textOf).join('').length).toBeLessThanOrEqual('r2 · '.length + 40)
+    const swap = all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes('xxxx'))!
     const rq = (seq: number) => JSON.stringify({ seq, turn: 1, ts: 0, type: 'llm_request', payload: { model: 'm', messages: [{ role: 'user', content: 'go' }] } })
     streams[0].onmessage!({ data: rq(0) }); streams[0].onmessage!({ data: rq(1).replace('"turn":1', '"turn":2') })
-    sel.props.onChange({ target: { value: 'r2' } }); await settle()
+    all(swap).find(n => n.tag === 'button' && n.props.title === COMPARE_HINT)!.props.onClick(); await settle()
     streams[1].onmessage!({ data: rq(0) }); await settle()
     expect(textOf(app.root)).toContain('no request 2 there')
     streams[1].onerror!(); await settle()

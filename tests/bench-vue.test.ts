@@ -4,6 +4,8 @@ import { createRenderer, nextTick, type App as VueApp } from 'vue'
 import Bench from '../web/src/Bench.vue'
 import { setFilm } from '../web/src/film'
 import { harness } from './helpers.js'
+import { WIDE_HEAD, P_HEAD } from '../src/core/bench'
+import { t } from '../web/src/i18n'
 
 // Runs in the `dom` project (vitest.config.ts). The renderer is the DOM-less one of app-vue.test.ts.
 type N = { tag: string; text: string; props: Record<string, any>; on: Record<string, ((e: object) => void)[]>; children: N[]; options: N[]; parent?: N; checked?: boolean; value?: unknown
@@ -34,17 +36,17 @@ const files = [{ file: 'b1.json', date: result.date, model: ['secret-model'], co
 const TEXT = '"tuned":\n  model "secret-model", "openai" at "http://10.1.2.3:8080/v1"\n  no key\ntask "slug", 1 harnesses × 1 runs = 1 runs'
 
 /** Mounts Bench against a fetch that answers by URL; a POST answer is a function of the body. */
-async function mount(posts: Record<string, (body: any) => Response | Promise<Response>>) {
+async function mount(posts: Record<string, (body: any) => Response | Promise<Response>>, example = false, listed = files, backend = config.backend) {
   const calls: { url: string; body?: any }[] = []
   g.document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     if (init?.method === 'POST') { calls.push({ url, body }); return posts[url](body) }
     if (url === '/api/harnesses') return new Response(JSON.stringify([{ name: 'a' }, { name: 'b' }]))
-    return new Response(JSON.stringify(url.includes('file=') ? { files, result, analysis: {} } : { files }))
+    return new Response(JSON.stringify(url.includes('file=') ? { files: listed, result, analysis: {} } : { files: listed }))
   }) as typeof fetch
   const root = node('root')
-  const app = createApp(Bench, { backend: config.backend, example: false }); apps.push(app); app.mount(root)
+  const app = createApp(Bench, { backend, example }); apps.push(app); app.mount(root)
   await settle()
   const find = (f: (n: N) => boolean) => all(root).find(f)
   const button = (label: string) => find(n => n.tag === 'button' && textOf(n).trim() === label)
@@ -135,4 +137,73 @@ test('New bench: the question shows under a 409, the form\'s own Start waits, an
   expect(m.consent()).toBeDefined()
   await m.pick('b')
   expect(m.consent()).toBeUndefined()
+})
+
+test('the bench table shows the deciding columns first; the wide ones come with More columns', async () => {
+  const m = await mount({}); await m.open()
+  const heads = () => all(m.find(n => n.tag === 'table')!).filter(n => n.tag === 'th')
+  const names = () => heads().map(n => textOf(n))
+  expect(names()).not.toContain(WIDE_HEAD[0])
+  expect(names()[3]).toBe('how runs ended')
+  await m.click('More columns')
+  for (const w of [...WIDE_HEAD, ...P_HEAD]) expect(names()).toContain(w)
+  const title = (w: string) => heads().find(n => textOf(n) === w)!.props.title
+  expect(title(WIDE_HEAD[0])).toBe(t('h.wide'))
+  expect(title(P_HEAD[0])).toBe(t('h.p'))
+  await m.click('Fewer columns')
+  expect(names()).not.toContain(WIDE_HEAD[0])
+})
+
+test('no bench open: the right pane says what to do, with a link to the example bench', async () => {
+  const m = await mount({})
+  expect(textOf(m.root)).toContain('Pick a bench on the left')
+  expect(m.button('example bench')).toBeTruthy()
+  await m.open()
+  expect(textOf(m.root)).not.toContain('Pick a bench on the left')
+})
+
+test('the head and the files count are plural only when they should be', async () => {
+  const m = await mount({})
+  expect(textOf(m.root)).toContain('1 bench')
+  expect(textOf(m.root)).not.toContain('1 benches')
+  await m.open()
+  expect(textOf(m.root)).toContain('1 harness × 1 run')
+  expect(textOf(m.root)).not.toContain('1 harnesses')
+  expect(textOf(m.root)).toContain(t('bench.readRuns'))
+})
+
+test('in example mode a run card has no empty actions strip; the workdir shows its last segment', async () => {
+  const m = await mount({}, true)
+  const card = m.find(n => n.props.onClick && textOf(n).includes('aabbccdd'))!
+  expect(all(card).some(n => n.props.class === 'actions')).toBe(false)
+  const where = all(card).find(n => n.tag === 'small')!
+  expect(textOf(where)).toContain('wd')
+  expect(textOf(where)).not.toContain('/tmp')
+  expect(where.props.title).toBe('/tmp/wd')
+})
+
+test('New bench: All and None set the harness list, the Start row says why it waits, runsWarn needs a pick', async () => {
+  const m = await mount({}, false, files, { ...config.backend, model: '' })
+  await m.click('New bench')
+  expect(textOf(m.root)).toContain('pick a model in Workbench first')
+  expect(textOf(m.root)).not.toContain('a few minutes')
+  await m.click('All')
+  expect(m.find(n => n.tag === 'input' && n.props.value === 'a')!.checked).toBe(true)
+  expect(textOf(m.root)).toContain('a few minutes')
+  await m.click('None')
+  expect(textOf(m.root)).not.toContain('a few minutes')
+})
+
+test('the files filter leaves the files whose name or model matches', async () => {
+  const two = [...files, { file: 'other.json', date: result.date, model: ['plain'], complete: true }]
+  const m = await mount({}, false, two)
+  const q = m.find(n => n.tag === 'input' && n.props.type === 'search')!
+  expect(q.props['aria-label']).toBe('Filter benches')
+  const type = async (v: string) => { q.value = v; q.on.input.forEach(f => f({ target: q })); await settle() }
+  const shownFiles = () => all(m.root).filter(n => n.tag === 'b' && /\.json$/.test(textOf(n))).map(textOf)
+  expect(shownFiles()).toEqual(['b1.json', 'other.json'])
+  await type('OTHER')
+  expect(shownFiles()).toEqual(['other.json'])
+  await type('secret')
+  expect(shownFiles()).toEqual(['b1.json'])
 })

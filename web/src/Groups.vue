@@ -7,7 +7,7 @@ import { namesIn, shown, type FilmNames } from './film'
 import type { HarnessEvent } from './api'
 
 type Run = { id: string; events: HarnessEvent[] }
-const props = defineProps<{ a: Run[]; b: Run[]; names: FilmNames }>()
+const props = defineProps<{ a: Run[]; b: Run[]; names: FilmNames; labels?: Record<string, string> }>()
 defineEmits<{ close: [] }>()
 
 /** Film mode hides the page's model and server, and every model the runs name. */
@@ -45,7 +45,7 @@ const sides = computed(() => [{ tag: 'A', runs: props.a }, { tag: 'B', runs: pro
       <div v-for="s in sides" :key="s.tag">
         <h5>{{ s.tag }}</h5>
         <div v-for="r in s.runs" :key="r.id" class="grun">
-          <code>{{ r.id }}</code>
+          {{ labels?.[r.id] ?? '' }} <code>{{ r.id }}</code>
           <div v-if="r.v.empty" class="muted">nothing recorded yet</div>
           <template v-else>
             <div class="chips"><span v-for="(c, j) in r.v.chips" :key="j" :class="['chip', { err: c.bad }]">{{ c.label }}{{ c.detail ? ` ${shown(c.detail, names)}` : '' }}{{ c.truncated ? ' ↯' : '' }}</span></div>

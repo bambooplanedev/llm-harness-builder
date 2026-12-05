@@ -9,7 +9,7 @@ import { mcpApprovalServer, mcpCounts, showableText, UNTIL_BASH, PROMPT_HOOK } f
 import { analyzeTrace, summaryLine } from '../../src/core/analyze'
 import { diffsBySeq, versusBySeq, sourcesOf } from './reqDiffs'
 import { lineLabels, type Source } from '../../src/core/sources'
-import type { ReqDiff as ReqDiffT } from '../../src/core/diff'
+import { isNoChange, type ReqDiff as ReqDiffT } from '../../src/core/diff'
 import { anatomies, anatomyLine } from '../../src/core/anatomy'
 import { film, filmDeep, filmText, namesIn, shown, type FilmNames } from './film'
 import { endCause } from './runInfo'
@@ -132,6 +132,10 @@ const versusBySeqM = computed(() => {
   const m = props.compareEvents ? versusBySeq(props.events, props.compareEvents) : new Map()
   return film.value ? new Map([...m].map(([k, v]) => [k, v.diff ? { ...v, diff: filmedDiff(v.diff) } : v])) : m
 })
+/** seq of each llm_request that differs from the other run's (or has no counterpart there), in run order. */
+const differing = computed(() => [...versusBySeqM.value].filter(([, v]) => v.missing || (v.diff && !isNoChange(v.diff))).map(([seq]) => seq).sort((a, b) => a - b))
+const differTurns = computed(() => new Set(differing.value.map(s => eventBySeq.value.get(s)?.turn)))
+const requestCount = computed(() => props.events.filter(e => e.type === 'llm_request').length)
 const anatBySeq = computed(() => new Map(anat.value.map(x => [x.seq, x.a])))
 // The current turn is "open" from its llm_request until its llm_response; the live bubble shows the streamed text meanwhile,
 // and stays (without the cursor) if the run ended first, since that text is not in the trace.
@@ -147,10 +151,11 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
 <template>
   <div v-if="summary" class="analysis" :title="t('h.analysis')">{{ summary }}</div>
   <div v-for="k in knobsOff" :key="k" class="warn">{{ k }}</div>
+  <div v-if="compareEvents && requestCount && (differing.length || versusBySeqM.size === requestCount)" class="vs-summary muted">{{ differing.length ? t('trace.vsSummary', { id: compareId ?? '', n: differing.length, m: requestCount, turn: eventBySeq.get(differing[0])?.turn ?? 0 }) : t('trace.vsSame', { id: compareId ?? '' }) }}</div>
   <Anatomy v-if="bars" :items="anat" @pick="pick" />
   <div v-if="task" class="ev user">{{ shown(task, names) }}</div>
   <div v-for="[turn, evs] in turns" :key="turn" class="turn" :ref="(el: any) => { el ? turnEls.set(turn, el) : turnEls.delete(turn) }">
-    <div v-if="turn > 0" class="turn-head">{{ turnHead(turn, evs) }}</div>
+    <div v-if="turn > 0" class="turn-head">{{ turnHead(turn, evs) }} <button v-if="differTurns.has(turn)" class="chip warn" @click="pick(turn)">differs</button></div>
     <template v-for="e in evs" :key="e.seq">
       <div v-if="e.type === 'llm_response'" class="ev assistant">
         <div v-if="e.reasoning" class="muted">thinking: {{ fold(e.seq, e.reasoning).text }} <button v-if="fold(e.seq, e.reasoning).total" class="link" @click="toggle(e.seq)">show all ({{ e.reasoning.split('\n').length }} lines)</button></div>{{ e.content || '(empty content)' }}

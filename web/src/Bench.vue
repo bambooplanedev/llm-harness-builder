@@ -61,8 +61,13 @@ const sideA = computed<DiffSide | null>(() => {
   }
   return null
 })
+/** ⇄ shows on a run that has a trace and is neither side already. */
+const canCompare = (r: BenchRun) => !!r.trace && !!sideA.value && r.trace !== sideA.value.run.trace && r.trace !== diff.value?.run.trace
 const sideB = computed<DiffSide | null>(() => diff.value && { ...diff.value, events: diffEvents.value })
 const total = computed(() => result.value ? benchTotal(result.value) : 0)
+/** The workdir as it shows on a card: its last path segment (after film masking). */
+const lastSegment = (p: string) => p.split('/').filter(Boolean).at(-1) ?? p
+const perHarness = computed(() => result.value ? total.value / result.value.harnesses.length : 0)
 const msDone = computed(() => runs.value.reduce((a, r) => a + r.ms, 0))
 const backend = computed(() => result.value?.harnesses[0].config.backend)
 const modelsLine = computed(() => result.value ? benchModels(result.value.harnesses).join(', ') : '')
@@ -137,10 +142,17 @@ async function startNew() {
 // Per-success costs against the first harness on the same model (the same rule as evolve) and the tool-use means; '-' where a run did not report.
 // p is up to 20000 shuffles per number per harness, and a poll hands over a new result every two seconds: it is redone only when a run came in or the file changed.
 let pKey = '', pMemo: string[][] = [], pText = ''
+const more = ref(false)
 const wide = computed(() => {
   const hs = result.value?.harnesses ?? [], key = `${result.value?.date}/${runs.value.length}`
   if (key !== pKey) { pMemo = pCells(hs); pText = formatTable(hs, { wide: true }); pKey = key }
   return wideCells(hs).map((c, i) => [...c, ...pMemo[i]])
+})
+/** The files filter: file name or (film-masked) model, case-insensitive. */
+const fileFilter = ref('')
+const shownFiles = computed(() => {
+  const q = fileFilter.value.toLowerCase()
+  return files.value.filter(f => !q || `${f.file} ${shown(f.model.join(', '), names.value)}`.toLowerCase().includes(q))
 })
 const plainTable = computed(() => (wide.value, pText))
 /** A row's name: with --models the same harness name stands on several models, so the model is part of it (and of every key). */
@@ -205,10 +217,10 @@ watch(sel, s => {
 const age = computed(() => active.value ? now.value - active.value.started : 0)
 const silence = computed(() => active.value ? now.value - (active.value.events.at(-1)?.ts ?? active.value.started) : 0)
 
-// A bench run takes up to 30 minutes: without this, "live" means "scroll it yourself".
+// A bench run takes up to 30 minutes: without this, "live" means "scroll it yourself". A pinned (finished) run is read from the top.
 watch(() => events.value.length, async () => {
   const el = pane.value
-  if (!el || !nearBottom(el)) return // measured before the patch: flush is 'pre'
+  if (sel.value !== 'live' || !el || !nearBottom(el)) return // measured before the patch: flush is 'pre'
   await nextTick()
   el.scrollTop = el.scrollHeight
 })
@@ -235,9 +247,10 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <T k="bench.empty"><template #cmd><code>llm-harness-builder bench</code></template><template #examples><button class="link" @click="emit('example', true)">Examples</button></template></T><br>
         <T k="bench.emptyRuns"><template #runs><code>runs/*.json</code></template><template #out><code>--out</code></template></T>
       </div>
-      <details v-if="files.length" :open="!file"><summary class="hint">{{ file || 'pick a bench' }} · {{ files.length }} benches</summary>
+      <details v-if="files.length" :open="!file"><summary class="hint">{{ file || 'pick a bench' }} · {{ files.length }} bench{{ files.length === 1 ? '' : 'es' }}</summary>
+      <input type="search" v-model="fileFilter" aria-label="Filter benches" placeholder="file, model">
       <div class="runs">
-        <div v-for="f in files" :key="f.file" :class="{ on: f.file === file }" @click="openFile(f.file)">
+        <div v-for="f in shownFiles" :key="f.file" :class="{ on: f.file === file }" @click="openFile(f.file)">
           <b>{{ f.file }}</b>
           <div class="line one muted"><span :title="shown(f.model.join(', '), names)">{{ shown(f.model.join(', '), names) || '?' }}<span v-if="!f.complete"> · incomplete</span></span><span>{{ new Date(f.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></div>
         </div>
@@ -258,13 +271,13 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
               <div v-if="r.verdict === 'FAIL' && r.reason === 'final'">{{ t('bench.redTests') }}</div>
               <div v-if="r.lastError" class="clip" :title="shown(r.lastError, names)">{{ shown(r.lastError, names) }}</div>
               <div v-if="r.trace && analysis[r.trace]" class="analysis" :title="t('h.analysis')">{{ cellsLine(analysis[r.trace]) }}</div>
-              <small class="where">
+              <small class="where" :title="shown(r.workdir, names)">
                 <template v-if="r.trace">{{ r.trace }}</template>
-                <template v-else>{{ t('bench.noTrace') }}</template> · {{ shown(r.workdir, names) }}
+                <template v-else>{{ t('bench.noTrace') }}</template> · {{ lastSegment(shown(r.workdir, names)) }}
               </small>
-              <div class="actions">
+              <div v-if="!example || canCompare(r)" class="actions">
                 <button v-if="!example" @click.stop="emit('toWorkbench', h.config, r.workdir)">to Workbench</button>
-                <button v-if="r.trace && sideA && r.trace !== sideA.run.trace && r.trace !== diff?.run.trace" :title="t('bench.compareTitle')" @click.stop="compare(labels[hi], r, h.config)">⇄</button>
+                <button v-if="canCompare(r)" :title="t('bench.compareTitle')" @click.stop="compare(labels[hi], r, h.config)">⇄</button>
               </div>
             </div>
           </template>
@@ -281,7 +294,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <div class="row"><button class="primary" :disabled="!accepted || starting" @click="start(pending.call, pending.hash, pending.done)">Start</button> <button @click="pending = undefined">Cancel</button></div>
       </div>
       <div v-if="newOpen" class="table-wrap new-bench">
-        <h5 class="group">Harnesses <span class="muted">· {{ t('bench.fromHarnesses') }}</span></h5>
+        <h5 class="group">Harnesses <span class="muted">· {{ t('bench.fromHarnesses') }}</span> <button @click="picked = list.map(h => h.name)">All</button> <button @click="picked = []">None</button></h5>
         <div v-for="h in list" :key="h.name">
           <label><input type="checkbox" :value="h.name" v-model="picked"> <b>{{ h.name }}</b></label> <span v-if="h.description" class="muted film-hide">{{ shown(h.description, names) }}</span>
         </div>
@@ -291,22 +304,25 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           <label v-if="BENCH_TASKS[task]"><b>size</b> <input type="number" min="1" :max="BENCH_TASKS[task]" v-model.number="size"></label>
           <label><b>runs per harness</b> <input type="number" min="1" max="50" v-model.number="runsPer"></label>
         </div>
-        <div class="warn">{{ tn('bench.runsWarn', picked.length * runsPer) }}</div>
+        <div v-if="picked.length" class="warn">{{ tn('bench.runsWarn', picked.length * runsPer) }}</div>
         <div class="hint">{{ t('bench.autoApproves') }}</div>
         <button class="primary" :disabled="starting || !!pending || !picked.length || !props.backend.model" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
+        <span v-if="!props.backend.model" class="muted">{{ t('bench.needModel') }}</span>
       </div>
+      <p v-if="!pending && !newOpen && !result" class="hint"><T k="bench.pick"><template #examples><button class="link" @click="emit('example', true)">example bench</button></template></T></p>
       <template v-if="result">
         <div class="bench-head">
           <div>
-          <h2>{{ result.taskName ?? 'bench' }}<template v-if="result.size"> · size {{ result.size }}</template> · {{ result.harnesses.length }} harnesses × {{ total / result.harnesses.length }} runs</h2>
+          <h2>{{ result.taskName ?? 'bench' }}<template v-if="result.size"> · size {{ result.size }}</template> · {{ result.harnesses.length }} harness{{ result.harnesses.length === 1 ? '' : 'es' }} × {{ perHarness }} run{{ perHarness === 1 ? '' : 's' }}</h2>
           <div class="muted">{{ shown(modelsLine, names) }} · {{ backend?.kind }} {{ shown(backend?.baseUrl ?? '', names) }}<template v-if="nCtx"> · window {{ nCtx.toLocaleString(lang) }}</template> · timeout {{ mmss(result.timeoutS * 1000) }} · {{ new Date(result.date).toLocaleString(lang) }}</div>
           <div class="muted">{{ runs.length }}/{{ total }} runs<template v-if="!result.complete"> · {{ result.stopped ? 'stopped' : 'incomplete' }}</template> · {{ mmss(msDone) }} in</div>
           </div>
           <button v-if="!example" @click="again" :disabled="starting || !!active" :title="active ? t('h.againBusy') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
         </div>
+        <button v-if="runs.length" @click="more = !more">{{ more ? 'Fewer columns' : 'More columns' }}</button>
         <div v-if="runs.length" class="table-wrap">
           <table class="bench">
-            <thead><tr><th>harness</th><th class="n" :title="t('h.pass')">pass</th><th :title="t('h.rate')">rate · 95% interval</th><th class="n" :title="t('h.medTurns')">med turns</th><th class="n" :title="t('h.medTime')">med time</th><th v-if="hasCost" class="n" :title="t('h.medCost')">med cost</th><th v-if="hasPeak" class="n" :title="t('h.peak')">peak tok</th><th v-for="w in [...WIDE_HEAD, ...P_HEAD]" :key="w" class="n" :title="w.startsWith('p ') ? 'p (permutations): two-sided permutation test of the mean against the first harness of the same model, shuffled inside each task. With many columns some p < 0.05 come by chance.' : 'mean per run, or per success on the tasks shared with the first harness of the same model; ! = dearer than evolve allows'">{{ w }}</th><th :title="t('h.reasons')">how runs ended</th></tr></thead>
+            <thead><tr><th>harness</th><th class="n" :title="t('h.pass')">pass</th><th :title="t('h.rate')">rate · 95% interval</th><th :title="t('h.reasons')">how runs ended</th><th class="n" :title="t('h.medTurns')">med turns</th><th class="n" :title="t('h.medTime')">med time</th><th v-if="hasCost" class="n" :title="t('h.medCost')">med cost</th><th v-if="hasPeak" class="n" :title="t('h.peak')">peak tok</th><template v-if="more"><th v-for="w in [...WIDE_HEAD, ...P_HEAD]" :key="w" class="n" :title="w.startsWith('p ') ? t('h.p') : t('h.wide')">{{ w }}</th></template></tr></thead>
             <tbody>
               <tr v-for="(h, hi) in result.harnesses" :key="labels[hi]" :class="{ on: labels[hi] === openHarness }">
                 <td>{{ labels[hi] }}</td>
@@ -317,17 +333,18 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                     <div class="pt" :style="{ left: pct(h.pass / h.runs.length) }"></div></div>
                   <span v-else class="muted">-</span>
                 </td>
+                <td><span v-for="(v, k) in h.reasons" :key="k" :class="['chip', reasonTone(String(k))]">{{ k }} ×{{ v }}</span></td>
                 <td class="n">{{ h.median.turns }}</td>
                 <td class="n">{{ mmss(h.median.ms) }}</td>
                 <td v-if="hasCost" class="n">{{ medCost(h) }}</td>
                 <td v-if="hasPeak" class="n" :class="{ warn: nCtx && (peak(h) ?? 0) > nCtx * 0.9 }">{{ peak(h)?.toLocaleString(lang) ?? '-' }}</td>
-                <td v-for="(w, wi) in wide[hi]" :key="wi" class="n">{{ w }}</td>
-                <td><span v-for="(v, k) in h.reasons" :key="k" :class="['chip', reasonTone(String(k))]">{{ k }} ×{{ v }}</span></td>
+                <template v-if="more"><td v-for="(w, wi) in wide[hi]" :key="wi" class="n">{{ w }}</td></template>
               </tr>
             </tbody>
           </table>
         </div>
         <p v-if="runs.length" class="hint">{{ t('bench.wilsonNote') }}</p>
+        <p v-if="runs.length" class="hint">{{ t('bench.readRuns') }}</p>
         <details v-if="runs.length" class="inspector"><summary class="hint">plain table (every column)</summary><pre>{{ plainTable }}</pre></details>
       </template>
       <h5 v-if="result && events.length && !(sideA && sideB)" class="group">{{ sideA ? `${sideA.name} #${sideA.run.round} · ${sideA.run.verdict} · trace` : `${active?.harness ?? ''} #${active?.round ?? ''} · live trace` }}</h5>
