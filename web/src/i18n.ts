@@ -11,6 +11,7 @@ export const en = {
   'settings.title': 'Settings',
   'settings.language': 'Language',
   'settings.close': 'Close',
+  'settings.filmNote': 'Hides paths, model names and servers on Workbench and Bench, for recording.',
   'app.pickModel': 'pick or type a model first',
   'app.pickWorkdir': 'pick a workdir, or Create demo project',
   'app.noFolders': 'no folders here',

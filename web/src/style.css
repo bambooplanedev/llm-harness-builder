@@ -20,9 +20,10 @@ body { margin: 0; }
 .layout.wb { grid-template-columns: 440px minmax(0, 1fr) 280px; }
 /* The folded form is a strip as wide as its Show form button, so at 1280 the trace column keeps 900px and the strip never scrolls sideways. */
 .layout.wb.folded { grid-template-columns: max-content minmax(0, 1fr) 280px }
-.layout.wb.folded .col.left { padding: 16px 8px }
-.layout.wb.folded .col.left > :not(.fold) { display: none }
-.layout.wb.folded .fold { padding: 0 6px }
+.layout.bench.folded { grid-template-columns: max-content minmax(0, 1fr) }
+.layout.folded .col.left { padding: 16px 8px }
+.layout.folded .col.left > :not(.fold) { display: none }
+.layout.folded .fold { padding: 0 6px }
 .layout.bench { grid-template-columns: 440px 1fr; }
 .tabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .tabs button { min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; }

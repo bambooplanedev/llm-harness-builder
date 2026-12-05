@@ -6,6 +6,7 @@ export const uk: Record<Key, string> = {
   'settings.title': 'Налаштування',
   'settings.language': 'Мова',
   'settings.close': 'Закрити',
+  'settings.filmNote': 'Ховає шляхи, назви моделей і сервери на Workbench і Bench, для запису.',
   'app.pickModel': 'спершу оберіть або впишіть модель',
   'app.pickWorkdir': 'оберіть робочу теку або Create demo project',
   'app.noFolders': 'тут немає тек',

@@ -2391,3 +2391,23 @@ test('the bar is near at 90 %, over past 100 %', async () => {
     expect(cls()).toMatch(/over/)
   } finally { es.restore() }
 })
+
+test('Settings\' Film mode turns film on and off and keeps it in the URL', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] }, { search: '?tab=workbench' })
+  const box = () => all(app.root).find(n => n.tag === 'input' && n.props.type === 'checkbox' && textOf(n.parent!).includes('Film mode'))!
+  try {
+    expect(textOf(box().parent!)).toContain('Film mode'); expect(textOf(app.root)).toContain(t('settings.filmNote'))
+    box().props.onChange({ target: { checked: true } }); await settle()
+    expect(globalThis.location.search).toBe('?tab=workbench&film=1'); expect(box().props.checked).toBe(true)
+    box().props.onChange({ target: { checked: false } }); await settle()
+    expect(globalThis.location.search).toBe('?tab=workbench'); expect(box().props.checked).toBe(false)
+  } finally { setFilm(false) }
+})
+
+test('turning film on with a bench open leaves no bench= in the URL', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] }, { search: '?bench=b1.json&trace=aabbccdd' })
+  try {
+    all(app.root).find(n => n.tag === 'input' && n.props.type === 'checkbox' && textOf(n.parent!).includes('Film mode'))!.props.onChange({ target: { checked: true } }); await settle()
+    expect(globalThis.location.search).toBe('?trace=aabbccdd&film=1')
+  } finally { setFilm(false) }
+})

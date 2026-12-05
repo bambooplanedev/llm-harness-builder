@@ -18,7 +18,7 @@ import Proxy from './Proxy.vue'
 import Groups from './Groups.vue'
 import Preview from './Preview.vue'
 import { t, T, lang, LANGS, langName, setLang, type Key } from './i18n'
-import { shown, namesIn } from './film'
+import { shown, namesIn, film, setFilm } from './film'
 import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel, outcome } from './runInfo'
 
 /** Read before any ref and any watch: the restored form is the first value, so restoring asks the server nothing more. */
@@ -124,6 +124,8 @@ const showGroups = (on: boolean) => { groupsOpen.value = on; syncGroups() }
 const runTask = ref('')
 /** The composer (Workdir and Task) in full; an open run folds it to one bar, so the run gets the room. */
 const composing = ref(true)
+/** Film mode from Settings: the address bar follows. On, a bench file name leaves it (it can name a model); Bench writes it back when off. */
+function filmMode(on: boolean) { setFilm(on); patchUrl({ film: on ? '1' : undefined, bench: undefined }) }
 /** The form column folded to its Show form button. */
 const formFolded = ref(false)
 /** The run this page started. Run is about it, not about any run opened from the list (a live proxy session among them). */
@@ -508,6 +510,8 @@ watch(() => config.value.backend.model, () => {
           <legend>{{ t('settings.language') }}</legend>
           <label v-for="l in LANGS" :key="l"><input type="radio" name="lang" :value="l" :autofocus="l === lang" :checked="l === lang" @change="setLang(l)"> {{ langName(l) }}</label>
         </fieldset>
+        <label><input type="checkbox" :checked="film" @change="filmMode(($event.target as HTMLInputElement).checked)"> Film mode</label>
+        <p class="muted">{{ t('settings.filmNote') }}</p>
         <button>{{ t('settings.close') }}</button>
       </form>
     </dialog>

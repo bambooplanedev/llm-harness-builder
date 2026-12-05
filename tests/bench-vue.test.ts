@@ -5,7 +5,7 @@ import { renderToString } from 'vue/server-renderer'
 import Diff from '../web/src/Diff.vue'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
 import Bench from '../web/src/Bench.vue'
-import { setFilm } from '../web/src/film'
+import { setFilm, film } from '../web/src/film'
 import { harness } from './helpers.js'
 import type { HarnessEvent } from '../src/core/events'
 import { t, tn, lang, type Key } from '../web/src/i18n'
@@ -1568,4 +1568,24 @@ test('pinning another run clears the command', async () => {
   globalThis.EventSource = class { static CLOSED = 2; readyState = 1; addEventListener() {} close() {} } as unknown as typeof EventSource
   runCard(m, 'eeff0011').props.onClick(); await settle()
   expect(mvCode(m)).toBeUndefined()
+})
+
+test('Hide runs folds the Bench list and says so; in film mode opening a bench folds it', async () => {
+  const m = await mount({})
+  const fold = () => m.find(n => n.tag === 'button' && n.props.class === 'fold')!
+  const layout = () => m.find(n => String(n.props.class ?? '').startsWith('layout'))!
+  expect(textOf(fold())).toBe('Hide runs'); expect(fold().props['aria-expanded']).toBe(true)
+  await m.open()
+  expect(String(layout().props.class)).not.toContain('folded')
+  fold().props.onClick(); await settle()
+  expect(textOf(fold())).toBe('Show runs'); expect(fold().props['aria-expanded']).toBe(false); expect(String(layout().props.class)).toContain('folded')
+  fold().props.onClick(); await settle()
+  expect(String(layout().props.class)).not.toContain('folded')
+  film.value = true
+  try {
+    const f = await mount({}, false, files, config.backend, { search: '?film=1' })
+    await f.open()
+    expect(String(f.find(n => String(n.props.class ?? '').startsWith('layout'))!.props.class)).toContain('folded')
+    expect(textOf(f.find(n => n.tag === 'button' && n.props.class === 'fold')!)).toBe('Show runs')
+  } finally { film.value = false }
 })

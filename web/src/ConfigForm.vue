@@ -187,7 +187,7 @@ onUnmounted(() => globalThis.removeEventListener?.('keydown', onKey))
     </div>
     <div v-if="keyLine()" class="hint film-hide">{{ keyLine() }}</div>
     <div v-if="keyLine() && !models.length" class="hint film-hide">{{ t('form.refreshKey') }}</div>
-    <label class="section" for="model-pick" :title="t('h.model')">Model</label>
+    <label class="section film-hide" for="model-pick" :title="t('h.model')">Model</label>
     <div class="row film-hide">
       <select id="model-pick" ref="modelPick" :title="t('h.model')" v-model="config.backend.model"><option v-for="m in models" :key="m" :value="m">{{ m }}</option></select>
       <input type="text" ref="modelBox" aria-label="Model id" v-model.lazy="config.backend.model" placeholder="or type a model id">

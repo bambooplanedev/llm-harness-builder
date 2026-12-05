@@ -328,12 +328,16 @@ const onVisible = () => { if (!document.hidden) restart() }
 
 /** The bench list: open until a bench is; @toggle keeps it in step when opened by hand, so the next pick closes it. */
 const pickerOpen = ref(true)
+/** The run list folded to its Show runs button; in film mode a pick folds it, so the table keeps the room. */
+const listFolded = ref(false)
+/** Film off again: the open bench's name goes back to the address bar (on, it was dropped). */
+watch(film, on => { if (!on && file.value && !props.example) patchUrl({ bench: file.value }) })
 /** Its summary takes the focus of whatever opened a bench: a card the pick folds away, a Start or an Open that goes. */
 const pickerRef = shallowRef<HTMLElement | null>(null)
 function openFile(f: string) {
   // in film mode no file name goes to the URL: it can name a model
   if (!props.example) patchUrl({ bench: film.value ? undefined : f })
-  closeDiff(); drop(); pickerOpen.value = false
+  closeDiff(); drop(); pickerOpen.value = false; if (film.value) listFolded.value = true
   file.value = f; sel.value = 'live'; result.value = null; analysis.value = {}; active.value = null; events.value = []
   unsub?.(); unsub = null
   restart()
@@ -381,8 +385,9 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
 </script>
 
 <template>
-  <div class="layout bench" @keydown.esc="esc">
+  <div class="layout bench" :class="{ folded: listFolded }" @keydown.esc="esc">
     <div class="col left">
+      <button class="fold" :aria-expanded="!listFolded" @click="listFolded = !listFolded">{{ listFolded ? 'Show runs' : 'Hide runs' }}</button>
       <div class="bench-title"><h2 class="head">Bench</h2> <button class="link" @click="emit('example', !example)">{{ example ? 'your benches' : 'Examples' }}</button></div>
       <div v-if="example" class="hint">{{ t('bench.exampleNote') }}</div>
       <div v-else class="actions">

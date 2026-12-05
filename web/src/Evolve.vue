@@ -126,7 +126,7 @@ const deleteNote = (id: string) => { if (confirm(t('evolve.deleteConfirm'))) voi
     <p class="lede muted">{{ t('evolve.lede') }}</p>
     <div class="row"><label for="evolve-harness">Harness</label><select id="evolve-harness" :value="running?.harness ?? harness" :disabled="!!running" @change="harness = ($event.target as HTMLSelectElement).value"><option v-for="n in harnessNames" :key="n" :value="n">{{ n }}</option><option v-if="running && !harnessNames.includes(running.harness)" :value="running.harness">{{ running.harness }}</option></select></div>
     <div class="hint">{{ t('evolve.saved') }}</div>
-    <div class="row"><label for="evolve-repo">Repo</label><input id="evolve-repo" type="text" v-model="repo" placeholder="/path/to/repo" :disabled="!!running" @change="loadNotes()"></div>
+    <div class="row film-hide"><label for="evolve-repo">Repo</label><input id="evolve-repo" type="text" v-model="repo" placeholder="/path/to/repo" :disabled="!!running" @change="loadNotes()"></div>
     <div class="hint">{{ t('evolve.repo') }}</div>
     <div v-if="checkError" class="err" role="alert">{{ checkError }}<template v-if="checkError.includes('lhb-tasks.json')"><br>{{ t('evolve.tasksHow') }}</template></div>
     <div class="row"><label for="evolve-mode">Mode</label><select id="evolve-mode" :value="mode" :disabled="!!running" @change="mode = ($event.target as HTMLSelectElement).value"><option value="" disabled>choose a mode</option><option v-for="m in MODES" :key="m" :value="m">{{ m }} · {{ t(`evolve.modeShort.${m}` as Key) }}</option></select><span class="muted">{{ mode ? t(`evolve.mode.${mode}` as Key) : '' }}</span></div>

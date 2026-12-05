@@ -63,7 +63,7 @@ onUnmounted(() => clearInterval(timer))
       <h2 class="head">New proxy</h2>
       <p class="muted lede">{{ t('proxy.lede') }}</p>
       <div class="proxy-form">
-        <label for="p-upstream">Upstream</label><input id="p-upstream" type="text" v-model="upstream" placeholder="http://127.0.0.1:11434">
+        <label class="film-hide" for="p-upstream">Upstream</label><input class="film-hide" id="p-upstream" type="text" v-model="upstream" placeholder="http://127.0.0.1:11434">
         <label for="p-port">Port</label><div><input id="p-port" type="text" v-model="port" placeholder="0"><small class="muted">{{ t('proxy.port') }}</small></div>
         <label for="p-name">Name</label><input id="p-name" type="text" v-model="name" placeholder="name">
         <label for="p-dialect-0" :title="t('proxy.paths')">Own dialects</label>
