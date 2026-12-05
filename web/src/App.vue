@@ -399,6 +399,7 @@ watch(() => config.value.backend.model, () => {
 
 <template>
   <div class="app">
+    <a class="skip" href="#content">Skip to content</a>
     <nav class="tabs" aria-label="Tabs">
       <h1 class="brand">llm-harness-builder</h1>
       <button :class="{ on: tab === 'workbench' }" :aria-current="tab === 'workbench' ? 'page' : undefined" @click="tab = 'workbench'">Workbench</button>
@@ -408,10 +409,10 @@ watch(() => config.value.backend.model, () => {
       <button class="settings" @click="settings?.showModal()">⚙ Settings</button>
     </nav>
     <!-- kept, not rebuilt: a trip to another tab leaves the open bench, run and Diff as they were. Two: yours and the example. -->
-    <KeepAlive :max="2"><Bench v-if="tab === 'bench'" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" @to-model="toModel" /></KeepAlive>
-    <Evolve v-if="tab === 'evolve'" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @workbench="openAdvanced" @use="useVersion" />
-    <Proxy v-if="tab === 'proxy'" @open="r => { tab = 'workbench'; open(r.id, r.task, r.active) }" />
-    <div class="layout wb" :class="{ folded: formFolded }" v-if="tab === 'workbench'">
+    <KeepAlive :max="2"><Bench v-if="tab === 'bench'" id="content" tabindex="-1" :key="String(benchExample)" :backend="config.backend" :example="benchExample" @example="v => (benchExample = v)" @to-workbench="toWorkbench" @to-model="toModel" /></KeepAlive>
+    <Evolve v-if="tab === 'evolve'" id="content" tabindex="-1" :harness-names="harnessNames" :current="config.name" :workdir="workdir" :notes-on="!!config.notes?.enabled" :status="evolve" @poll="pollEvolve" @workbench="openAdvanced" @use="useVersion" />
+    <Proxy v-if="tab === 'proxy'" id="content" tabindex="-1" @open="r => { tab = 'workbench'; open(r.id, r.task, r.active) }" />
+    <div id="content" tabindex="-1" class="layout wb" :class="{ folded: formFolded }" v-if="tab === 'workbench'">
       <a v-if="composerOn || (runId && !groupsOpen)" class="skip" :href="composerOn ? '#task' : '#edit-next'">Skip to task</a><a class="skip" href="#runs">Skip to runs</a>
       <section class="col left" aria-label="Harness">
         <button class="fold" :aria-expanded="!formFolded" @click="formFolded = !formFolded">{{ formFolded ? 'Show form' : 'Hide form' }}</button>

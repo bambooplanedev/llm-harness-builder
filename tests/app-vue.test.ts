@@ -2626,14 +2626,25 @@ test('every skip link\'s target id is in the tree, with a run open and with none
     const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
     const skips = () => all(app.root).filter(n => n.tag === 'a' && hasClass(n, 'skip'))
     const resolves = () => skips().every(a => all(app.root).some(n => n.props.id === String(a.props.href).slice(1)))
-    expect(skips().map(textOf)).toEqual(['Skip to task', 'Skip to runs'])
-    expect(skips().map(a => a.props.href)).toEqual(['#task', '#runs']); expect(resolves()).toBe(true)
+    expect(skips().map(textOf)).toEqual(['Skip to content', 'Skip to task', 'Skip to runs'])
+    expect(skips().map(a => a.props.href)).toEqual(['#content', '#task', '#runs']); expect(resolves()).toBe(true)
     await openFirst(app)
     es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle()
-    expect(skips().map(a => a.props.href)).toEqual(['#edit-next', '#runs']); expect(resolves()).toBe(true)
+    expect(skips().map(a => a.props.href)).toEqual(['#content', '#edit-next', '#runs']); expect(resolves()).toBe(true)
     all(app.root).find(n => n.props.class === 'fold')!.props.onClick(); await settle()
     expect(resolves()).toBe(true)
   } finally { es.restore() }
+})
+
+test('one "Skip to content" leads each of the four tabs and its target exists', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/bench?': { files: [] } });
+  (globalThis as { document?: unknown }).document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '' }
+  for (const tab of ['Workbench', 'Bench', 'Evolve', 'Proxy']) {
+    await press(app.root, tab)
+    const first = all(app.root).find(n => n.tag === 'a' && hasClass(n, 'skip'))!
+    expect(textOf(first)).toBe('Skip to content'); expect(first.props.href).toBe('#content')
+    expect(all(app.root).filter(n => n.props.id === 'content')).toHaveLength(1)
+  }
 })
 
 test('focus on a field shows its hint in the sticky foot; focusout clears it', async () => {
