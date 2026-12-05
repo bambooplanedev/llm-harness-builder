@@ -155,8 +155,8 @@ const KEYS: Record<string, string[]> = {
   hooks: ['userPrompt'],
   notes: ['enabled', 'maxTokens'],
 }
-const MCP_SERVER_KEYS = ['command', 'args', 'tools', 'useInstructions']
-const HOOK_KEYS = ['command', 'args']
+export const MCP_SERVER_KEYS = ['command', 'args', 'tools', 'useInstructions']
+export const HOOK_KEYS = ['command', 'args']
 const PRICE_KEYS = ['input', 'output', 'cacheRead', 'cacheWrite']
 /** The thinking switch `loop.repeatThinkTokens` flips: a line of its own, which is how the qwen3 family writes it. */
 export const NO_THINK_LINE = /^\/no_think$/m

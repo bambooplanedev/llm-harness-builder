@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import type { HarnessConfig, ServerInfo } from './api'
 import { PRESETS, FAMILIES, applyFamily, DEFAULT_PROMPTED_TEMPLATE, DEFAULT_PARSE_ERROR_HINT } from '../../src/core/prompts'
 import { TOOL_NAMES, REASONING_EFFORTS, keyNote, type ReasoningEffort } from '../../src/core/config'
@@ -8,9 +8,10 @@ import { advancedSet } from './advanced'
 import { KIND_LABEL } from './runInfo'
 
 const config = defineModel<HarnessConfig>({ required: true })
-const props = defineProps<{ models: string[]; modelsError: string; harnessNames: string[]; modelInfo?: ServerInfo }>()
+/** `saved`: the name the last Save as wrote, '' since a load; `saving`: a Save as is on its way. */
+const props = withDefaults(defineProps<{ models: string[]; modelsError: string; harnessNames: string[]; modelInfo?: ServerInfo; loaded?: string; dirty?: boolean; saved?: string; saving?: boolean }>(), { loaded: '', dirty: false, saved: '', saving: false })
 const emit = defineEmits<{ refreshModels: []; load: [name: string]; saveAs: [name: string] }>()
-/** The select is a menu, not a state: back to "— load —" so a refused load shows nothing and the same pick fires again. */
+/** The select is a menu, not a state: its value snaps back to '' (the first option names what is loaded), so the same pick fires again. */
 const loadPicked = (el: HTMLSelectElement) => { const name = el.value; el.value = ''; emit('load', name) }
 
 const saveName = ref(config.value.name)
@@ -140,6 +141,19 @@ function editMcp(text: string) {
     mcpErr.value = ''
   } catch (e) { mcpErr.value = (e as Error).message } // last valid value stays in the config; Run and Save as are disabled meanwhile
 }
+/** ⌘S / Ctrl+S is Save as while the form is on screen; the browser's Save Page never opens for it. `code`: the S key on any layout. */
+function onKey(e: KeyboardEvent) {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || !(e.code === 'KeyS' || e.key.toLowerCase() === 's')) return
+  e.preventDefault()
+  if (e.repeat || props.saving || mcpErr.value) return
+  // The box being typed in commits first, as the blur of a click on Save as would; focus stays. A text box only: a checkbox
+  // or a select has had its change already, and another would flip a tool.
+  const el = globalThis.document?.activeElement as HTMLInputElement | null | undefined
+  if (el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio'].includes(el.type)))) el.dispatchEvent(new Event('change', { bubbles: true }))
+  emit('saveAs', saveName.value)
+}
+onMounted(() => globalThis.addEventListener?.('keydown', onKey))
+onUnmounted(() => globalThis.removeEventListener?.('keydown', onKey))
 </script>
 
 <template>
@@ -147,11 +161,12 @@ function editMcp(text: string) {
     <label class="section" for="f-harness-load" :title="t('h.harness')">Harness</label>
     <div class="row">
       <select id="f-harness-load" :title="t('h.harness')" @change="loadPicked($event.target as HTMLSelectElement)">
-        <option value="">— load —</option><option v-for="n in harnessNames" :key="n" :value="n">{{ n }}</option>
+        <option value="">{{ loaded || '— load —' }}</option><option v-for="n in harnessNames" :key="n" :value="n">{{ n }}</option>
       </select>
       <input type="text" aria-label="Harness name" v-model="saveName" placeholder="name" style="width:120px">
-      <button @click="emit('saveAs', saveName)" :disabled="!!mcpErr">Save as</button>
+      <button title="Save as (⌘S)" @click="emit('saveAs', saveName)" :disabled="!!mcpErr">Save as</button>
     </div>
+    <div class="form-state" aria-live="polite"><template v-if="dirty">{{ t('form.unsaved') }}</template><template v-else-if="saved">{{ t('form.saved', { name: saved }) }}</template></div>
     <div v-if="config.description" class="hint film-hide">{{ config.description }}</div>
 
     <label class="section film-hide" for="f-backend-kind" :title="t('h.backend')">Backend</label>
