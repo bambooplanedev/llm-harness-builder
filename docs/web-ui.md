@@ -16,7 +16,7 @@ Running the package with no command does the same. The page has two tabs:
   the trace with **Allow** and **Deny**. ⌘↵ or Ctrl+↵ in Task runs, as Run does. Names on the form carry hover hints, in English or
   Ukrainian: **Settings**, at the right of the tabs, picks the page's language (the browser's by
   default). Names of fields stay English, as in the harness file and the CLI.
-  **Request preview**, in the pane beside the form while no run is open, shows the first request a run would send and what the form
+  **Request preview**, in the pane beside the form while no run is open or while **Edit next run** composes the next one, right under the Run row, shows the first request a run would send and what the form
   changes in it against the harness as loaded or saved, before any run. The server builds it with
   the code a run uses and starts nothing for it. It only names what a run alone knows: the tools
   and instructions of MCP servers, the prompt hook's output, the folder's notes, and, until `↻`
@@ -24,13 +24,16 @@ Running the package with no command does the same. The page has two tabs:
   `~ tool bash` with no detail; the whole request below the diff has it. The preview reads no key,
   so a key's value typed into a prompt shows as typed. A run sends it the same way: the
   `[redacted]` in a trace is about the trace.
+  - **Composing.** The preview is headed, summarised in a line (tools, messages) and keeps its JSON
+    folded. When Run cannot start, the Run row says "Run needs: …" and what is missing; ⌘↵ is in Run's
+    title.
   - **Reading a run.** The reason `final` is neutral grey: green is for PASS only, and `final` says
     the model stopped, not that the work is right. The header says why a run ended (for example,
     aborted while waiting for the model at turn 3), and so does the heading of a run opened on the
     Bench tab; on a card in the Runs list the chip of `max_turns`, `repeat_loop`, `parse_failed` or
     `proxy_stopped` explains itself on hover. For an abort or an error, read the trace. While a run
     is open, Workdir and Task fold into one bar with **Edit next run**, and closing the run brings
-    them back. **Hide form** folds the form column to a narrow strip, so the trace gets the room;
+    them back. Opening a run folds the form this way, so the trace gets the room. **Hide form** folds the form column to a narrow strip, so the trace gets the room;
     the button then reads **Show form**. The Run row stays in view while no run is open or a run can
     be aborted; otherwise the run's header does. **Save as** asks before it overwrites a harness of
     the same name, ignoring case.
@@ -60,7 +63,8 @@ A bench says whether it is alive: running (the server's own bench, or a file wri
 timeout plus a minute), stopped, or no run in progress. **Stop bench** asks first, and the live row
 is a status line, not a question. Errors show at the top of the right pane. With no bench open,
 the page offers the example bench and your newest one. The bench list closes once you pick a
-bench, and each card in it shows the bench's task and each harness's result. Bench keeps your
+bench, **Hide runs** / **Show runs** folds the runs list of an open bench (in film mode, opening a
+bench folds it), and each card in it shows the bench's task and each harness's result. Bench keeps your
 place across tabs and stops polling while another tab of the page is shown; a hidden browser page
 still polls every 30 s.
 
@@ -102,7 +106,9 @@ results. Anthropic thinking blocks are counted in no layer, and the line says so
 `?film=1` (for example `http://127.0.0.1:7331/?film=1`) is for filming or showing the screen:
 larger, higher-contrast type, and model names, server addresses and paths under /tmp, /Users,
 /home, /var, /private replaced on display. The trace files are not changed. It is a convenience for showing a screen, **not a privacy guard**: text it does
-not recognise still shows, and an approval shows its command exactly as it will run.
+not recognise still shows, and an approval shows its command exactly as it will run. **Settings** has
+the same switch, **Film mode**: it writes `film=1` to the address and drops `bench=`. Film covers
+Workbench and Bench, and also hides Evolve's repo row and Proxy's upstream.
 
 On a first open, with no runs yet, **Start here**, above the request preview, walks through three steps: open a
 recorded PASS run and a FAIL one, open the example bench, then make a run of your own. **Example bench →** above

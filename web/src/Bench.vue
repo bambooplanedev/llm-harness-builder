@@ -328,12 +328,18 @@ const onVisible = () => { if (!document.hidden) restart() }
 
 /** The bench list: open until a bench is; @toggle keeps it in step when opened by hand, so the next pick closes it. */
 const pickerOpen = ref(true)
+/** The run list folded to its Show runs button; in film mode a pick folds it, so the table keeps the room. */
+const listFolded = ref(false)
+/** Film off again: the open bench's name goes back to the address bar (on, it was dropped). */
+let onScreen = true // outside a KeepAlive onActivated never fires
+const restoreUrl = () => { if (onScreen && !film.value && file.value && !props.example) patchUrl({ bench: file.value }) }
+watch(film, restoreUrl)
 /** Its summary takes the focus of whatever opened a bench: a card the pick folds away, a Start or an Open that goes. */
 const pickerRef = shallowRef<HTMLElement | null>(null)
 function openFile(f: string) {
   // in film mode no file name goes to the URL: it can name a model
   if (!props.example) patchUrl({ bench: film.value ? undefined : f })
-  closeDiff(); drop(); pickerOpen.value = false
+  closeDiff(); drop(); pickerOpen.value = false; if (film.value) listFolded.value = true
   file.value = f; sel.value = 'live'; result.value = null; analysis.value = {}; active.value = null; events.value = []
   unsub?.(); unsub = null
   restart()
@@ -374,15 +380,16 @@ watch([runs, total, () => result.value?.complete], () => {
 
 onMounted(() => { document.addEventListener('visibilitychange', onVisible); props.example ? openFile('bench-example.json') : void tick() })
 // The first mount activates too, unpaused: onMounted has already polled.
-onActivated(() => { if (paused) { paused = false; restart() } })
+onActivated(() => { onScreen = true; restoreUrl(); if (paused) { paused = false; restart() } })
 // The SSE streams stay open: the open run and the Diff are there on return. A consent question goes: it was asked about this view.
-onDeactivated(() => { paused = true; gen++; if (timer) clearTimeout(timer); timer = null; document.title = TITLE; drop(); accepted.value = false })
+onDeactivated(() => { onScreen = false; paused = true; gen++; if (timer) clearTimeout(timer); timer = null; document.title = TITLE; drop(); accepted.value = false })
 onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible); stopped = true; if (timer) clearTimeout(timer); unsub?.(); diffUnsub?.(); document.title = TITLE })
 </script>
 
 <template>
-  <div class="layout bench" @keydown.esc="esc">
+  <div class="layout bench" :class="{ folded: listFolded }" @keydown.esc="esc">
     <div class="col left">
+      <button class="fold" :aria-expanded="!listFolded" @click="listFolded = !listFolded">{{ listFolded ? 'Show runs' : 'Hide runs' }}</button>
       <div class="bench-title"><h2 class="head">Bench</h2> <button class="link" @click="emit('example', !example)">{{ example ? 'your benches' : 'Examples' }}</button></div>
       <div v-if="example" class="hint">{{ t('bench.exampleNote') }}</div>
       <div v-else class="actions">
@@ -482,7 +489,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           <div>
           <h2>{{ shown(file, names) }}</h2>
           <div class="muted task" :title="shown(showable(String(result.task)), names)">{{ shown(showable(taskLabel(result)), names) }}<template v-if="result.size"> · size {{ result.size }}</template> · {{ tn('count.harnesses', result.harnesses.length) }} × {{ tn('count.runs', perHarness) }}</div>
-          <div class="muted meta"><span class="models">{{ shown(modelsLine, names) }}</span> · <span>{{ kindLabel(backend?.kind) }} {{ shown(backend?.baseUrl ?? '', names) }}</span><template v-if="nCtx"> · <span>window {{ nCtx.toLocaleString(lang) }}</span></template> · <span>timeout {{ mmss(result.timeoutS * 1000) }}</span> · <span :title="new Date(result.date).toLocaleString(lang)">{{ new Date(result.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></div>
+          <div class="muted meta"><span class="models">{{ shown(modelsLine, names) }}</span><span>{{ kindLabel(backend?.kind) }} {{ shown(backend?.baseUrl ?? '', names) }}</span><span v-if="nCtx">window {{ nCtx.toLocaleString(lang) }}</span><span>timeout {{ mmss(result.timeoutS * 1000) }}</span><span :title="new Date(result.date).toLocaleString(lang)">{{ new Date(result.date).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span></div>
           <div class="muted">{{ runs.length }}/{{ tn('count.runs', total) }}<template v-if="state && state !== 'done'"> · {{ t(`bench.state.${state}`) }}</template> · {{ t('bench.took', { t: mmss(msDone) }) }}</div>
           </div>
           <span v-if="!example" class="again">
@@ -492,7 +499,6 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </div>
         <div v-if="state === 'idle' || state === 'stopped'" class="warn block">{{ tn('bench.endedAt', total, { done: runs.length }) }}</div>
         <div v-if="!example" class="hint" aria-live="polite">{{ nSaysLine(Number(againN)) }}</div>
-        <div v-if="runs.length" class="table-tools"><button :aria-pressed="more" @click="more = !more">More columns</button></div>
         <div v-if="runs.length" class="table-wrap">
           <table class="bench">
             <thead><tr><th v-for="c in heads" :key="c.head" :class="c.cls || undefined" :title="c.hint">{{ c.head }}</th></tr></thead>
@@ -520,17 +526,19 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
             </tbody>
           </table>
         </div>
+        <div v-if="runs.length" class="table-tools"><button :aria-pressed="more" @click="more = !more">More columns</button>
+          <details class="inspector"><summary class="hint">What the columns mean</summary>
+            <dl class="columns-mean"><template v-for="c in legend" :key="c.head"><dt>{{ c.head }}</dt><dd>{{ c.hint }}</dd></template></dl>
+            <p class="hint">{{ t('bench.wilsonNote') }}</p>
+          </details>
+          <details class="inspector"><summary class="hint">CLI output (copy as text)</summary><pre>{{ shown(plainTable.grid, names) }}</pre><div class="plain-notes">{{ plainTable.notes }}</div></details>
+        </div>
         <p v-if="runs.length && !sideA && !diff" class="hint">{{ [t('bench.readRuns'), ...tracedRuns > 1 ? [t('bench.readRunsCompare')] : []].join(' ') }}</p>
-        <details v-if="runs.length" class="inspector"><summary class="hint">What the columns mean</summary>
-          <dl class="columns-mean"><template v-for="c in legend" :key="c.head"><dt>{{ c.head }}</dt><dd>{{ c.hint }}</dd></template></dl>
-          <p class="hint">{{ t('bench.wilsonNote') }}</p>
-        </details>
-        <details v-if="runs.length" class="inspector"><summary class="hint">CLI output (copy as text)</summary><pre>{{ shown(plainTable.grid, names) }}</pre><div class="plain-notes">{{ plainTable.notes }}</div></details>
       </template>
       <!-- an open run is headed before its events come, and when they never do: its harness can still go to Workbench -->
-      <h3 v-if="sideA && !sideB" ref="headRef" class="run-head" tabindex="-1">
-        <b>{{ shown(sideA.name, names) }} #{{ sideA.run.round }}</b> <span :class="['chip', 'solid', sideA.run.verdict === 'PASS' ? 'ok' : 'err']">{{ sideA.run.verdict }}</span> <span v-if="endText" class="muted">{{ endText }}</span>
-        <button v-if="!example" @click="emit('toWorkbench', sideA.config, file)">To Workbench</button>
+      <h3 v-if="sideA && !sideB" ref="headRef" class="run-head stuck" tabindex="-1">
+        <span class="rh"><b>{{ shown(sideA.name, names) }} #{{ sideA.run.round }}</b> <span :class="['chip', 'solid', sideA.run.verdict === 'PASS' ? 'ok' : 'err']">{{ sideA.run.verdict }}</span> <span v-if="endText" class="muted">{{ endText }}</span>
+        <button v-if="!example" @click="emit('toWorkbench', sideA.config, file)">To Workbench</button></span>
         <button aria-label="Close run" @click="unpin">×</button>
       </h3>
       <div v-if="sideA && !sideB && events.length" class="outcome">

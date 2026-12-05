@@ -25,12 +25,14 @@ const lines = computed(() => {
     ...d.params.map(p => ({ kind: 'neutral', text: `${p.path}: ${p.a} → ${p.b}` })),
   ]
 })
+const title = computed(() => t('groups.title', { a: tn('count.runs', props.a.length), b: tn('count.runs', props.b.length) }))
 const more = computed(() => lines.value.length - MAX_DIFF_LINES)
 const sides = computed(() => [{ tag: 'A', runs: props.a }, { tag: 'B', runs: props.b }].map(s => ({ tag: s.tag, runs: s.runs.map(r => ({ id: r.id, v: runSummary(r.events) })) })))
 </script>
 
 <template>
   <div class="groups">
+    <h2>{{ title }}</h2>
     <div class="row">
       <span class="hint">{{ t('groups.hint') }}</span>
       <button @click="$emit('close')" :title="t('diff.closeTitle')">×</button>
@@ -43,7 +45,7 @@ const sides = computed(() => [{ tag: 'A', runs: props.a }, { tag: 'B', runs: pro
     </div>
     <div class="cols">
       <div v-for="s in sides" :key="s.tag">
-        <h2>{{ s.tag }}</h2>
+        <h3>{{ s.tag }}</h3>
         <div v-for="r in s.runs" :key="r.id" class="grun">
           {{ labels?.[r.id] ?? '' }} <code>{{ r.id }}</code>
           <div v-if="r.v.empty" class="muted">{{ t('groups.empty') }}</div>

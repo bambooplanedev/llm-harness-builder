@@ -7,13 +7,13 @@ import type { Preview } from '../../src/core/run'
 import { asksInfo } from '../../src/core/config'
 import { showable, showableText } from '../../src/core/events'
 import { requestDiff, isNoChange, stable } from '../../src/core/diff'
-import { t } from './i18n'
+import { t, tn } from './i18n'
 import { film, filmDeep, shown } from './film'
 import { MAX_SOURCE_CHARS } from './reqDiffs'
 import { outbound } from './advanced'
 import ReqDiff from './ReqDiff.vue'
 
-const props = defineProps<{ config: HarnessConfig; base: HarnessConfig; task: string; info?: ServerInfo; mcpError: string }>()
+const props = defineProps<{ config: HarnessConfig; base: HarnessConfig; task: string; info?: ServerInfo; mcpError: string; quiet?: boolean }>()
 type Answer = Preview | { error: string }
 const now = ref<Answer>(), was = ref<Answer>()
 /** Why nothing is asked: the form holds something a request cannot be made of. */
@@ -45,7 +45,7 @@ const safe = (payload: unknown) => strings(film.value ? filmDeep(payload, names.
 const unknown = computed(() => asksInfo(props.config.backend) && !props.info)
 /** The page's own lines. They stand above everything that holds text from the file, each in its own element. */
 const own = computed(() => {
-  if (idle.value) return [idle.value]
+  if (idle.value) return props.quiet && !props.mcpError ? [] : [idle.value]
   const c = props.config, n = now.value, out = [t('preview.firstOnly')]
   for (const name of Object.keys(c.mcpServers ?? {})) out.push(t(c.toolCalls.mode === 'prompted' ? 'preview.laterMcpPrompted' : 'preview.laterMcp', { name: showable(shown(name, names.value)) }))
   if (c.hooks?.userPrompt) out.push(t('preview.laterHook'))
@@ -56,6 +56,8 @@ const own = computed(() => {
   if ('refuse' in n && !unknown.value) out.push(t(`refuse.${n.refuse}`, { model: showable(shown(c.backend.model, names.value)), from: props.info?.takesFrom ? ` (${showable(props.info.takesFrom)})` : '' }))
   if ('tooLarge' in n) out.push(t('preview.tooLarge', { n: n.tooLarge }))
   if ('payload' in n) {
+    const p = n.payload as { tools?: unknown[]; messages?: unknown[]; system?: unknown }
+    out.unshift(`${tn('count.tools', p.tools?.length ?? 0)} · ${tn('count.messages', (p.messages?.length ?? 0) + (p.system ? 1 : 0))}`)
     if (!was.value || !('payload' in was.value)) out.push(t('preview.noBase'))
     else if (stable(n.payload) === stable(was.value.payload)) out.push(t('preview.noChange'))
     else if (!diff.value) out.push(t('preview.orderOnly'))
@@ -75,11 +77,12 @@ const failed = computed(() => { const e = [now.value, was.value].find(a => a && 
 </script>
 <template>
   <div class="preview">
+    <h2 class="head">Request preview</h2>
     <div class="preview-own"><div v-for="(l, i) in own" :key="i" class="hint">{{ l }}</div></div>
     <div v-if="!idle" class="preview-file">
       <div v-if="failed" class="err">{{ failed }}</div>
       <ReqDiff v-if="diff" :diff="diff" :title="t('preview.title')" :hint="t('preview.hint')" />
-      <pre v-if="whole">{{ whole.slice(0, MAX_SOURCE_CHARS) }}</pre>
+      <details v-if="whole"><summary>JSON</summary><pre>{{ whole.slice(0, MAX_SOURCE_CHARS) }}</pre></details>
     </div>
   </div>
 </template>

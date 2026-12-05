@@ -1,11 +1,11 @@
 import { test, expect, afterEach, vi } from 'vitest'
-import { createRenderer, createSSRApp, nextTick, reactive, type App as VueApp } from 'vue'
+import { createRenderer, createSSRApp, nextTick, reactive, h, ref, KeepAlive, type App as VueApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
 import Diff from '../web/src/Diff.vue'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
 import Bench from '../web/src/Bench.vue'
-import { setFilm } from '../web/src/film'
+import { setFilm, film } from '../web/src/film'
 import { harness } from './helpers.js'
 import type { HarnessEvent } from '../src/core/events'
 import { t, tn, lang, type Key } from '../web/src/i18n'
@@ -1100,6 +1100,36 @@ test('the head\'s date is short with the full stamp in its title', async () => {
   expect(readFileSync('web/src/style.css', 'utf8')).toMatch(/\.bench-head \.meta > span \{[^}]*white-space: nowrap/)
 })
 
+test('bench-head meta segments are spans with no " · " text', async () => {
+  const meta = all(benchHead(await mounted(result))).find(n => classes(n).includes('meta'))!
+  expect(meta.children.filter(n => n.tag !== '#comment').every(n => n.tag === 'span')).toBe(true)
+  expect(textOf(meta)).not.toContain('·')
+})
+
+test('⇄ sits in the card\'s second grid column, beside the run button, never inside it', async () => {
+  const two = { ...result, harnesses: [{ ...result.harnesses[0], runs: [...result.harnesses[0].runs, { ...result.harnesses[0].runs[0], round: 2, trace: 'eeff0011' }] }] }
+  const m = await mount({}, false, files, config.backend, { result: two }); await m.open()
+  const row = (text: string) => m.find(n => n.tag === 'button' && n.props.class === 'open' && textOf(n).includes(text))!
+  row('aabbccdd').props.onClick(); await settle()
+  const css = readFileSync('web/src/style.css', 'utf8')
+  expect(css).toMatch(/\.bench \.runs \.card \{[^}]*grid-template-columns: 1fr 28px/)
+  expect(css).toMatch(/\.bench \.runs \.actions \{[^}]*grid-column: 2/)
+  const card = row('eeff0011').parent!
+  const kids = card.children.filter(n => n.tag !== '#comment')
+  const actions = kids.find(n => n.props.class === 'actions')!
+  expect(kids.indexOf(actions)).toBe(1)
+  expect(all(kids[0]).includes(actions)).toBe(false)
+})
+
+test('More columns, What the columns mean and CLI output share one table-tools row, under the table', async () => {
+  const m = await mounted(result)
+  const row = m.find(n => n.props.class === 'table-tools')!
+  expect(row.children.map(n => n.tag === 'details' ? textOf(n.children[0]) : textOf(n))).toEqual(['More columns', 'What the columns mean', 'CLI output (copy as text)'])
+  const wrap = m.find(n => n.props.class === 'table-wrap')!
+  expect(wrap.parent!.children.indexOf(row)).toBeGreaterThan(wrap.parent!.children.indexOf(wrap))
+  expect(readFileSync('web/src/style.css', 'utf8')).toMatch(/\.table-tools details\[open\] \{ flex-basis: 100%/)
+})
+
 test('the backend kind reads as in the form', async () => {
   const m = await mounted(result)
   const meta = textOf(all(benchHead(m)).find(n => classes(n).includes('meta'))!)
@@ -1568,4 +1598,49 @@ test('pinning another run clears the command', async () => {
   globalThis.EventSource = class { static CLOSED = 2; readyState = 1; addEventListener() {} close() {} } as unknown as typeof EventSource
   runCard(m, 'eeff0011').props.onClick(); await settle()
   expect(mvCode(m)).toBeUndefined()
+})
+
+test('Hide runs folds the Bench list and says so; in film mode opening a bench folds it', async () => {
+  const m = await mount({})
+  const fold = () => m.find(n => n.tag === 'button' && n.props.class === 'fold')!
+  const layout = () => m.find(n => String(n.props.class ?? '').startsWith('layout'))!
+  expect(textOf(fold())).toBe('Hide runs'); expect(fold().props['aria-expanded']).toBe(true)
+  await m.open()
+  expect(String(layout().props.class)).not.toContain('folded')
+  fold().props.onClick(); await settle()
+  expect(textOf(fold())).toBe('Show runs'); expect(fold().props['aria-expanded']).toBe(false); expect(String(layout().props.class)).toContain('folded')
+  fold().props.onClick(); await settle()
+  expect(String(layout().props.class)).not.toContain('folded')
+  film.value = true
+  try {
+    const f = await mount({}, false, files, config.backend, { search: '?film=1' })
+    await f.open()
+    expect(String(f.find(n => String(n.props.class ?? '').startsWith('layout'))!.props.class)).toContain('folded')
+    expect(textOf(f.find(n => n.tag === 'button' && n.props.class === 'fold')!)).toBe('Show runs')
+  } finally { film.value = false }
+})
+
+const filmOff = async (m: { replaced: string[] }) => { film.value = true; await settle(); m.replaced.length = 0; film.value = false; await settle() }
+test('film off with a bench open writes bench= back; with none open or on an example, nothing', async () => {
+  const m = await mount({}); await m.open(); await filmOff(m)
+  expect(m.replaced).toEqual(['?bench=b1.json'])
+  apps.pop()!.unmount() // an earlier Bench would answer the same film switch
+  const none = await mount({}); await filmOff(none); expect(none.replaced).toEqual([]); apps.pop()!.unmount()
+  const ex = await mount({}, true); await ex.open(); await filmOff(ex); expect(ex.replaced).toEqual([])
+})
+
+test('a deactivated Bench writes nothing when film goes off; coming back catches the address up', async () => {
+  const m = await mount({}) // only for the page globals and its recording history
+  apps.pop()!.unmount()
+  const show = ref(true), root = node('root2')
+  const app = createApp({ setup: () => () => h(KeepAlive, null, [show.value ? h(Bench, { backend: config.backend, example: false }) : h('div')]) })
+  apps.push(app); app.mount(root); await settle()
+  all(root).find(n => n.props.onClick && textOf(n).includes('b1.json'))!.props.onClick(); await settle()
+  show.value = false; await settle()
+  await filmOff(m)
+  expect(m.replaced).toEqual([])
+  film.value = true; await settle()
+  show.value = true; await settle(); m.replaced.length = 0
+  film.value = false; await settle()
+  expect(m.replaced).toEqual(['?bench=b1.json'])
 })

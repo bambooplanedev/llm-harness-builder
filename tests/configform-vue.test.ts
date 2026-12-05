@@ -259,3 +259,7 @@ test('the refresh button is named', async () => {
   const html = await render(base)
   expect(html).toMatch(/<button[^>]*aria-label="Refresh model list"[^>]*title="Refresh model list"[^>]*>↻<\/button>/)
 })
+
+test('the Model label carries film-hide', async () => {
+  expect(await render(base)).toMatch(/<label class="section film-hide" for="model-pick"[^>]*>Model<\/label>/)
+})

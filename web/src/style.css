@@ -20,9 +20,10 @@ body { margin: 0; }
 .layout.wb { grid-template-columns: 440px minmax(0, 1fr) 280px; }
 /* The folded form is a strip as wide as its Show form button, so at 1280 the trace column keeps 900px and the strip never scrolls sideways. */
 .layout.wb.folded { grid-template-columns: max-content minmax(0, 1fr) 280px }
-.layout.wb.folded .col.left { padding: 16px 8px }
-.layout.wb.folded .col.left > :not(.fold) { display: none }
-.layout.wb.folded .fold { padding: 0 6px }
+.layout.bench.folded { grid-template-columns: max-content minmax(0, 1fr) }
+.layout.folded .col.left { padding: 16px 8px }
+.layout.folded .col.left > :not(.fold) { display: none }
+.layout.folded .fold { padding: 0 6px }
 .layout.bench { grid-template-columns: 440px 1fr; }
 .tabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .tabs button { min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; }
@@ -127,6 +128,10 @@ button.open:focus-visible, button.turnrow:focus-visible, button.dir:focus-visibl
 .runs .split.one { flex-wrap: nowrap; }
 .runs .split.one > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .runs span.line:not(.split) { display: block; }
+.runs .open > span.line.meta, .runs .open > span.line.segs { display: flex; }
+.runs .open > span.line.chips { text-align: right; }
+/* The whole task, two lines at most; its title holds the rest. */
+.runs .open > span.line.task { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .runs .actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
 .runs .actions button { min-width: 24px; min-height: 24px; padding: 0 6px; font-size: 11px; }
 .runs .actions button.on { background: var(--accent-bg); color: var(--accent); }
@@ -150,7 +155,8 @@ details.inspector pre { max-height: 300px; overflow: auto; background: var(--sun
 .bench-head .muted { font: 12px var(--mono); }
 .bench-head .muted.task { font: 14px var(--sans); }
 /* The line breaks between its · segments, never inside one: a date or an address stays whole. */
-.bench-head .meta > span { white-space: nowrap; }
+.rail .segs > *, .rail .meta > span, .bench-head .meta > span { white-space: nowrap; }
+.rail .meta, .bench-head .meta, .rail .segs { display: flex; flex-wrap: wrap; column-gap: 10px; }
 /* but the models: a long --models list wraps between its names, and the pane never scrolls sideways. */
 .bench-head .meta > span.models { white-space: normal; overflow-wrap: anywhere; }
 .bench-head .again { display: flex; align-items: center; gap: 8px; }
@@ -204,7 +210,8 @@ table.bench button.link { font: inherit; }
 .runs div.on { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
 /* A bench run card: where it ran, then its buttons in a strip of their own below a line. */
 .runs small.where { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
-.bench .runs .actions { gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.bench .runs .card { display: grid; grid-template-columns: 1fr 28px; column-gap: 6px; }
+.bench .runs .actions { grid-column: 2; margin: 0; justify-content: center; align-items: flex-start; }
 /* Side B of an open comparison: the same accent, dashed. */
 .runs div.b { border: 1px dashed var(--accent); }
 .runs .card.notrace { cursor: default; } .runs .card.notrace:hover { border-color: var(--line); }
@@ -217,6 +224,7 @@ table.bench button.link { font: inherit; }
 .diff .sides { display: grid; grid-template-columns: var(--cols) auto; column-gap: 16px; align-items: start; padding: 8px 14px; position: sticky; top: -16px; z-index: 1; background: var(--bg); }
 .diff .who { display: flex; gap: 8px; align-items: center; font-size: 16px; }
 .diff .who b { font-weight: 600; }
+.diff .hint, .diff .summary, .diff .cfg-fold > summary { max-width: 75ch; }
 .diff .summary, .diff .cfg-fold > summary { margin: 12px 14px; } .diff .cfg-fold > summary { cursor: pointer; }
 .diff table.cfg { border-collapse: collapse; width: 100%; font: 12px var(--mono); }
 .diff table.cfg td { border-top: 1px solid var(--line); padding: 6px 12px; vertical-align: top; overflow-wrap: anywhere; }
@@ -244,7 +252,7 @@ table.bench button.link { font: inherit; }
 .analysis { color: var(--muted); font: 12px var(--mono); margin: 0 0 8px; }
 .groups .row button { margin-left: auto; }
 .groups .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.groups .cols h2 { font-size: .83em; margin: 1.67em 0; } /* the h5 it was: the level follows the page's h1, the look stays */
+.groups .cols h3 { font-size: .83em; margin: 1.67em 0; } /* the h5 it was: the level follows the page's h1, the look stays */
 .groups .grun { border-top: 1px solid var(--line); padding: 6px 0; }
 .groups .chips { display: flex; flex-wrap: wrap; gap: 6px; } .groups .chip { white-space: normal; overflow-wrap: anywhere; }
 .groups .grun pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font: 12px var(--mono); }
@@ -296,8 +304,8 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .sources .src-row:disabled { cursor: default; }
 .preview { margin: 8px 0; }
 .preview pre { max-height: 320px; overflow: auto; margin: 6px 0; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.run-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; font: 12px var(--mono); }
-.run-head > :last-child { margin-left: auto; }
+.run-head { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 4px 12px; margin: 8px 0; font: 12px var(--mono); }
+.run-head .rh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
 /* What To Workbench loaded: the text in a column of its own, so × never stretches a line of it. */
 .from-bench { display: flex; align-items: flex-start; gap: 12px; margin-top: 0; }
 .from-bench > button { margin-left: auto; flex: none; }
@@ -314,7 +322,8 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .turn, details.inspector { scroll-margin-top: 120px }
 .compose-bar .task-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 12px var(--mono) }
 .turn-head { margin: 12px 0 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font: 12px var(--mono); }
-.table-tools { display: flex; justify-content: flex-end; margin-top: 14px; }
+.table-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; margin-top: 14px; }
+.table-tools details[open] { flex-basis: 100%; }
 .plain-notes { white-space: pre-wrap; font: 12px var(--mono); color: var(--muted); }
 dl.columns-mean { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 6px 0; font-size: 12px; }
 dl.columns-mean dt { font-family: var(--mono); }

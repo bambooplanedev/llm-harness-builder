@@ -2,10 +2,11 @@ import { test, expect, afterEach, vi } from 'vitest'
 import { createRenderer, nextTick, type App as VueApp } from 'vue'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
 import App from '../web/src/App.vue'
-import { lang, t } from '../web/src/i18n'
+import { lang, t, tn } from '../web/src/i18n'
 import { en } from '../web/src/i18n'
 import { setFilm } from '../web/src/film'
 import { uk } from '../web/src/uk'
+import { readFileSync } from 'node:fs'
 import { harness } from './helpers.js'
 import { DRAFT_KEY } from '../web/src/draft'
 import { NEW_HARNESS } from '../web/src/advanced'
@@ -244,6 +245,21 @@ test('a live run says it waits for your approval, and its turn once a tool resul
   } finally { globalThis.EventSource = savedES }
 })
 
+test('a 120-character task is whole in the rail card, with its title; the meta segments are spans with no " · "', async () => {
+  const task = 'w'.repeat(120)
+  const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [{ id: 'r1', harness: 'oc', task, workdir: '', started: 1, active: false, turns: 2, toolCallCount: 3 }] })
+  const card = all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes('www'))!
+  const line = all(card).find(n => n.props.title === task)!
+  expect(textOf(line)).toBe(task)
+  const meta = all(card).find(n => /\bmeta\b/.test(String(n.props.class)))!
+  const segs = meta.children.filter(n => n.tag !== '#comment')
+  expect(segs.every(n => n.tag === 'span' && !textOf(n).includes('·'))).toBe(true)
+  expect(segs.map(textOf)).toEqual([expect.any(String), '2 turns', '3 tool calls'])
+  const css = readFileSync('web/src/style.css', 'utf8')
+  expect(css).toMatch(/\.rail \.meta > span, \.bench-head \.meta > span \{[^}]*white-space: nowrap/)
+  expect(css).toMatch(/span\.line\.task \{[^}]*-webkit-line-clamp: 2/)
+})
+
 test('the family note says what the button changed, and follows a language switch', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
   all(app.root).find(n => n.tag === 'button' && textOf(n) === 'qwen3')!.props.onClick(); await settle()
@@ -270,7 +286,8 @@ test('a Claude Code session is one group: main first, subagents indented under i
   expect(order.every(i => i >= 0)).toBe(true)
   expect(order).toEqual([...order].sort((a, b) => a - b))
   expect(textOf(cards.find(c => textOf(c).includes('session aaaa…'))!)).toContain('2 subagents')
-  expect(textOf(cards.find(c => textOf(c).includes('session bbbb…'))!)).toContain('1 subagent · ')
+  expect(textOf(cards.find(c => textOf(c).includes('session bbbb…'))!)).toContain('1 subagent')
+  expect(all(cards.find(c => textOf(c).includes('session bbbb…'))!).some(n => n.tag === 'span' && textOf(n) === '1 subagent')).toBe(true)
   expect(textOf(cards.find(c => textOf(c).includes('session cccc…'))!)).not.toContain('subagent')
   const cls = (s: string) => String(cards.find(c => textOf(c).includes(s))!.props.class)
   expect(cls('sub ex')).toContain('sub'); expect(cls('main one')).toContain('session'); expect(cls('sub plan')).toMatch(/session/); expect(cls('plain task')).not.toContain('session')
@@ -294,6 +311,17 @@ async function openWindow(app: Awaited<ReturnType<typeof mount>>, workdir = '/tm
 const pickMode = async (root: N, m: string) => { const sel = all(root).find(n => n.tag === 'select' && n.props.id === 'evolve-mode')!; sel.props.onChange({ target: { value: m } }); await settle() }
 const planOf = (over: object = {}) => ({ mode: 'hours', sets: { train: 5, gate: 4, test: 3 }, declarable: true, needed: 6, runs: 9, priced: false, ...over })
 const base = { '/api/runs': [], '/api/models': [], '/api/notes': { notes: [] }, '/api/evolve/check': planOf() }
+
+test('evolve in film mode: the check error masks a machine path', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/evolve/check': () => new Response(JSON.stringify({ error: 'workdir does not exist: /private/tmp/x' }), { status: 400 }) })
+  setFilm(true)
+  await openWindow(app)
+  const sel = all(app.root).find(n => n.tag === 'select' && n.props.id === 'evolve-harness')!
+  sel.props.onChange({ target: { value: 'tuned' } }); await settle()
+  await pickMode(app.root, 'hours')
+  const err = textOf(all(app.root).find(n => n.props.role === 'alert' && textOf(n).includes('workdir does not exist'))!)
+  expect(err).toContain('…/'); expect(err).not.toContain('/private/tmp')
+})
 
 test('evolve running on another harness than the form: the button names its round', async () => {
   const app = await mount({ ...base, '/api/harnesses': [{ name: 'bare' }, { name: 'tuned' }], '/api/harnesses/bare': harness({ name: 'bare' }),
@@ -815,6 +843,19 @@ test('runs rail: cards are buttons with a date, mark the open run, filter, and t
   } finally { es.restore() }
 })
 
+test('a session card\'s first line is spans, with no " · " glyph between segments', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [
+    { id: 'm1', harness: 'oc', task: 't', workdir: '', started: 1, active: false, session: 'aaaa1111-0000', agent: 'main' },
+    { id: 's1', harness: 'oc', task: 't', workdir: '', started: 0, active: false, session: 'aaaa1111-0000', agent: 'a1', parent: 'main', agentType: 'Explore' }] })
+  const line = all(app.root).filter(n => hasClass(n, 'segs'))
+  expect(line.length).toBe(2)
+  for (const l of line) {
+    expect(l.children.filter(c => c.tag === 'span').length).toBeGreaterThanOrEqual(1)
+    expect(all(l).some(n => n.text.includes('·'))).toBe(false)
+  }
+  expect(textOf(line[0])).toContain('main'); expect(textOf(line[1])).toContain('↳ subagent Explore')
+})
+
 test('runs rail: in film mode the filter matches the masked task, not the hidden name', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/models': ['form-secret'], '/api/runs': [{ id: 'r1', harness: 'hh', task: 'ask form-secret', workdir: '', started: 1, active: false }], '/api/model-info': { takes: {} } })
   await app.type('form-secret', true)
@@ -870,7 +911,8 @@ test('preview: an answer to a form that has changed since is not shown', async (
 
 test('preview: with no model picked it says so and asks nothing', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/preview': fakePreview })
-  expect(textOf(block(app.root)!)).toBe(en['app.pickModel'])
+  expect(textOf(block(app.root)!)).toBe('Request preview')
+  expect(textOf(all(app.root).find(n => String(n.props.class).includes('run-row'))!)).toContain('Run needs: ' + en['app.pickModel'])
   expect(previews(app)).toHaveLength(0)
 })
 
@@ -1002,7 +1044,8 @@ test('an opened run has a header: harness, model, id, why it ended; × closes th
     es.streams[0].onmessage!(ev(0, { type: 'llm_request', payload: { model: 'zed-7b' } }))
     es.streams[0].onmessage!(ev(1, { type: 'done', reason: 'final' })); await settle()
     const h = textOf(headOf(app.root)!)
-    for (const s of ['bare', 'zed-7b', 'r1', 'final', 'Load bare into the form']) expect(h).toContain(s)
+    for (const s of ['bare', 'zed-7b', 'r1', 'final', 'Load into form']) expect(h).toContain(s)
+    expect(all(headOf(app.root)!).find(n => n.tag === 'button' && textOf(n) === 'Load into form')!.props.title).toContain('bare')
     expect(textOf(app.root).split('zed-7b').length).toBeGreaterThan(2) // the header and the trace
     all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
     expect(headOf(app.root)).toBeUndefined()
@@ -1123,12 +1166,15 @@ test('the stage shows the request before any run; an open run replaces it and ×
   const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': runs, '/api/models': [] })
   const es = streamsOf()
   try {
-    expect(textOf(block(app.root)!)).toContain(en['app.pickModel'])
+    expect(textOf(block(app.root)!)).toContain('Request preview')
     all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     expect(block(app.root)).toBeUndefined()
     expect(textOf(app.root)).toContain('first task')
     all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
-    expect(textOf(block(app.root)!)).toContain(en['app.pickModel'])
+    expect(textOf(block(app.root)!)).toContain('Request preview')
+    await openFirst(app); expect(block(app.root)).toBeUndefined()
+    await press(app.root, 'Edit next run')
+    expect(textOf(block(app.root)!)).toContain('Request preview')
   } finally { es.restore() }
 })
 
@@ -1294,6 +1340,35 @@ test('Hide form folds the form column and says so', async () => {
     fold().props.onClick(); await openFirst(app)
     await press(app.root, 'Edit next run')
     expect(folded()).toBe(false)
+  } finally { es.restore() }
+})
+
+test('opening a run folds the form; Show form brings it back', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
+  const es = streamsOf()
+  const fold = () => all(app.root).find(n => n.tag === 'button' && hasClass(n, 'fold'))!
+  const folded = () => hasClass(all(app.root).find(n => hasClass(n, 'layout'))!, 'folded')
+  try {
+    expect(folded()).toBe(false)
+    await openFirst(app)
+    expect(folded()).toBe(true); expect(textOf(fold())).toBe('Show form')
+    fold().props.onClick(); await settle()
+    expect(folded()).toBe(false)
+  } finally { es.restore() }
+})
+
+test('Compare groups folds the composer and is titled with both counts', async () => {
+  const runs = [{ id: 'r2', task: 'second task', active: false }, { id: 'r3', task: 'third task', active: false }]
+  const app = await mount({ '/api/harnesses': [], '/api/runs': runs, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    expect(byId(app.root, 'task')).toBeDefined()
+    const card = (task: string) => all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes(task))!
+    for (const [task, g] of [['second task', 'A'], ['third task', 'B']] as const) { all(card(task)).find(n => n.tag === 'button' && textOf(n) === g)!.props.onClick({ stopPropagation() {} }); await settle() }
+    button(app.root, 'Compare groups')!.props.onClick(); await settle()
+    expect(byId(app.root, 'task')).toBeUndefined()
+    const h = all(app.root).find(n => n.tag === 'h2' && textOf(n).startsWith('A (1 run) vs B (1 run)'))
+    expect(h).toBeDefined()
   } finally { es.restore() }
 })
 
@@ -2075,16 +2150,12 @@ test('Edit next run moves focus into Task: the button it sat on is gone', async 
   } finally { es.restore() }
 })
 
-test('the ⌘↵ hint shows only while Task is on screen', async () => {
+test('Run\'s title carries ⌘↵; no hint span', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
   const es = streamsOf()
-  const hint = () => textOf(app.root).includes(en['app.runKeys'])
   try {
-    expect(hint()).toBe(true)
-    await openFirst(app)
-    expect(hint()).toBe(false)
-    await press(app.root, 'Edit next run')
-    expect(hint()).toBe(true)
+    expect(all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Run')!.props.title).toBe(en['app.runKeys'])
+    expect(all(app.root).some(n => n.tag === 'span' && textOf(n) === en['app.runKeys'])).toBe(false)
   } finally { es.restore() }
 })
 
@@ -2390,4 +2461,67 @@ test('the bar is near at 90 %, over past 100 %', async () => {
     await send({ type: 'context_stats', estimatedTokens: 1001, droppedChars: 0 })
     expect(cls()).toMatch(/over/)
   } finally { es.restore() }
+})
+
+test('Settings\' Film mode turns film on and off and keeps it in the URL', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] }, { search: '?tab=workbench' })
+  const box = () => all(app.root).find(n => n.tag === 'input' && n.props.type === 'checkbox' && textOf(n.parent!).includes('Film mode'))!
+  try {
+    expect(textOf(box().parent!)).toContain('Film mode'); expect(textOf(app.root)).toContain(t('settings.filmNote'))
+    box().props.onChange({ target: { checked: true } }); await settle()
+    expect(globalThis.location.search).toBe('?tab=workbench&film=1'); expect(box().props.checked).toBe(true)
+    box().props.onChange({ target: { checked: false } }); await settle()
+    expect(globalThis.location.search).toBe('?tab=workbench'); expect(box().props.checked).toBe(false)
+  } finally { setFilm(false) }
+})
+
+test('turning film on with a bench open leaves no bench= in the URL', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] }, { search: '?bench=b1.json&trace=aabbccdd' })
+  try {
+    all(app.root).find(n => n.tag === 'input' && n.props.type === 'checkbox' && textOf(n.parent!).includes('Film mode'))!.props.onChange({ target: { checked: true } }); await settle()
+    expect(globalThis.location.search).toBe('?trace=aabbccdd&film=1')
+  } finally { setFilm(false) }
+})
+
+test('Edit next run shows the preview with the open run', async () => {
+  const app = await mount({ ...PV, '/api/runs': firstRun({ reason: 'final' }), '/api/preview': fakePreview })
+  const es = streamsOf()
+  try {
+    await openFirst(app)
+    expect(block(app.root)).toBeUndefined()
+    await press(app.root, 'Edit next run')
+    expect(block(app.root)).toBeDefined()
+    expect(headOf(app.root)).toBeDefined()
+    const order = all(app.root); expect(order.indexOf(block(app.root)!)).toBeLessThan(order.indexOf(headOf(app.root)!))
+  } finally { es.restore() }
+})
+
+test('Compare groups hides the preview with the composer', async () => {
+  const runs = [{ id: 'r2', task: 'second task', active: false }, { id: 'r3', task: 'third task', active: false }]
+  const app = await mount({ ...PV, '/api/runs': runs, '/api/preview': fakePreview })
+  const es = streamsOf()
+  try {
+    expect(block(app.root)).toBeDefined()
+    const card = (task: string) => all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes(task))!
+    for (const [task, g] of [['second task', 'A'], ['third task', 'B']] as const) { all(card(task)).find(n => n.tag === 'button' && textOf(n) === g)!.props.onClick({ stopPropagation() {} }); await settle() }
+    button(app.root, 'Compare groups')!.props.onClick(); await settle()
+    expect(byId(app.root, 'task')).toBeUndefined()
+    expect(block(app.root)).toBeUndefined()
+  } finally { es.restore() }
+})
+
+test('the preview is headed and summarised; its JSON is folded', async () => {
+  const app = await mount({ ...PV, '/api/preview': fakePreview })
+  const b = block(app.root)!
+  expect(textOf(b.children.find(n => n.tag === 'h2')!)).toBe('Request preview')
+  const own = b.children.find(n => n.props.class === 'preview-own')!
+  expect(textOf(all(own).find(n => n.tag === 'div' && n.props.class === 'hint')!)).toBe(`${tn('count.tools', 5)} · ${tn('count.messages', 2)}`)
+  const d = all(b).find(n => n.tag === 'details')!
+  expect(textOf(all(d).find(n => n.tag === 'summary')!)).toBe('JSON')
+  expect(all(d).some(n => n.tag === 'pre')).toBe(true)
+})
+
+test('pick a model is said once, in the Run row', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/preview': fakePreview })
+  expect(textOf(app.root).split(en['app.pickModel']).length - 1).toBe(1)
 })
