@@ -82,7 +82,7 @@ const models = ref<string[]>([]); const modelsError = ref<'' | { k: Key; message
 /** What the server says the picked model takes; undefined is unknown, and nothing is locked. */
 const modelInfo = ref<ServerInfo>()
 const workdir = ref(draft?.workdir ?? ''); const task = ref(draft?.task ?? DEMO_TASK)
-const runBlock = computed(() => !config.value.backend.model ? t('app.pickModel') : !workdir.value ? t('app.pickWorkdir') : '')
+const runBlock = computed(() => { const what = !config.value.backend.model ? t('app.pickModel') : !workdir.value ? t('app.pickWorkdir') : ''; return what && t('app.runNeeds', { what }) })
 const runs = ref<RunSummary[]>([]); const runId = ref(''); const events = ref<HarnessEvent[]>([]); const error = ref('')
 /** Non-empty while the form's mcpServers box holds unparseable JSON: the config then still carries
  *  the last valid value, so running would use something the user cannot see. */
@@ -124,6 +124,8 @@ const showGroups = (on: boolean) => { groupsOpen.value = on; syncGroups() }
 const runTask = ref('')
 /** The composer (Workdir and Task) in full; an open run folds it to one bar, so the run gets the room. */
 const composing = ref(true)
+/** Task, the preview and the run-keys hint stand while there is something to compose, and never over Groups. */
+const composerOn = computed(() => (!runId.value || composing.value) && !groupsOpen.value)
 /** Film mode from Settings: the address bar follows. On, a bench file name leaves it (it can name a model); Bench writes it back when off. */
 function filmMode(on: boolean) { setFilm(on); patchUrl({ film: on ? '1' : undefined, bench: undefined }) }
 /** The form column folded to its Show form button. */
@@ -414,7 +416,7 @@ watch(() => config.value.backend.model, () => {
       <div class="col stage" ref="stage">
         <div v-if="restored" class="hint" role="status">{{ t('app.restored') }}<template v-if="strippedDraft">. {{ t('app.restoredStripped') }}</template> <button @click="discardDraft">Discard</button></div>
         <div v-if="fromBench" class="hint from-bench" role="status">{{ fromBenchText }} <button aria-label="Dismiss" @click="fromBench = undefined">×</button></div>
-        <template v-if="(!runId || composing) && !groupsOpen">
+        <template v-if="composerOn">
         <label for="workdir" class="film-hide" :title="t('h.workdir')">Workdir</label>
         <div class="browse film-hide" @keydown.esc="browse = null">
         <div class="row">
@@ -435,13 +437,12 @@ watch(() => config.value.backend.model, () => {
         <label for="task" :title="t('h.task')">Task</label>
         <textarea id="task" ref="taskRef" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
         </template>
-        <div v-else-if="runId" class="row compose-bar" @keydown.esc="escClose"><button ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ showableText(shown(task.trim().split('\n')[0], names)) }}</span></div>
+        <div v-else-if="runId && !groupsOpen" class="row compose-bar" @keydown.esc="escClose"><button ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ showableText(shown(task.trim().split('\n')[0], names)) }}</span></div>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }} <button v-if="refusalFix" @click="refusalFix.go()">{{ refusalFix.text }}</button></div>
         <div class="row run-row" :class="{ stuck: !runId || canAbort() }">
-          <button class="primary" @click="start" :disabled="!canRun()">{{ runId ? 'Run next' : 'Run' }}</button>
+          <button class="primary" :title="composerOn ? t('app.runKeys') : undefined" @click="start" :disabled="!canRun()">{{ runId ? 'Run next' : 'Run' }}</button>
           <button v-if="canAbort()" @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
-          <span v-if="(!runId || composing) && !groupsOpen" class="muted">{{ t('app.runKeys') }}</span>
           <span v-if="runBlock" class="muted">{{ runBlock }}</span>
           <span class="err" role="alert">{{ shown(error, names) }}</span>
         </div>
@@ -483,8 +484,8 @@ watch(() => config.value.backend.model, () => {
             <li>{{ t('start.run') }}</li>
           </ol>
         </div>
-          <Preview :config="config" :base="baseConfig" :task="task" :info="modelInfo" :mcp-error="mcpError" />
         </template>
+        <Preview v-if="composerOn" :config="config" :base="baseConfig" :task="task" :info="modelInfo" :mcp-error="mcpError" :quiet="!config.backend.model" />
       </div>
       <div class="col rail">
         <h2 class="head">Runs <button class="link" @click="openExamples">Example bench →</button></h2>

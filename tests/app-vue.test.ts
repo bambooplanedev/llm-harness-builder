@@ -2,7 +2,7 @@ import { test, expect, afterEach, vi } from 'vitest'
 import { createRenderer, nextTick, type App as VueApp } from 'vue'
 // @ts-expect-error -- vue SFC, no .d.ts; typechecked separately by vue-tsc
 import App from '../web/src/App.vue'
-import { lang, t } from '../web/src/i18n'
+import { lang, t, tn } from '../web/src/i18n'
 import { en } from '../web/src/i18n'
 import { setFilm } from '../web/src/film'
 import { uk } from '../web/src/uk'
@@ -870,7 +870,8 @@ test('preview: an answer to a form that has changed since is not shown', async (
 
 test('preview: with no model picked it says so and asks nothing', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/preview': fakePreview })
-  expect(textOf(block(app.root)!)).toBe(en['app.pickModel'])
+  expect(textOf(block(app.root)!)).toBe('Request preview')
+  expect(textOf(all(app.root).find(n => String(n.props.class).includes('run-row'))!)).toContain('Run needs: ' + en['app.pickModel'])
   expect(previews(app)).toHaveLength(0)
 })
 
@@ -1124,12 +1125,15 @@ test('the stage shows the request before any run; an open run replaces it and ×
   const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': runs, '/api/models': [] })
   const es = streamsOf()
   try {
-    expect(textOf(block(app.root)!)).toContain(en['app.pickModel'])
+    expect(textOf(block(app.root)!)).toContain('Request preview')
     all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
     expect(block(app.root)).toBeUndefined()
     expect(textOf(app.root)).toContain('first task')
     all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
-    expect(textOf(block(app.root)!)).toContain(en['app.pickModel'])
+    expect(textOf(block(app.root)!)).toContain('Request preview')
+    await openFirst(app); expect(block(app.root)).toBeUndefined()
+    await press(app.root, 'Edit next run')
+    expect(textOf(block(app.root)!)).toContain('Request preview')
   } finally { es.restore() }
 })
 
@@ -2105,16 +2109,12 @@ test('Edit next run moves focus into Task: the button it sat on is gone', async 
   } finally { es.restore() }
 })
 
-test('the ⌘↵ hint shows only while Task is on screen', async () => {
+test('Run\'s title carries ⌘↵; no hint span', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] })
   const es = streamsOf()
-  const hint = () => textOf(app.root).includes(en['app.runKeys'])
   try {
-    expect(hint()).toBe(true)
-    await openFirst(app)
-    expect(hint()).toBe(false)
-    await press(app.root, 'Edit next run')
-    expect(hint()).toBe(true)
+    expect(all(app.root).find(n => n.tag === 'button' && textOf(n) === 'Run')!.props.title).toBe(en['app.runKeys'])
+    expect(all(app.root).some(n => n.tag === 'span' && textOf(n) === en['app.runKeys'])).toBe(false)
   } finally { es.restore() }
 })
 
@@ -2440,4 +2440,46 @@ test('turning film on with a bench open leaves no bench= in the URL', async () =
     all(app.root).find(n => n.tag === 'input' && n.props.type === 'checkbox' && textOf(n.parent!).includes('Film mode'))!.props.onChange({ target: { checked: true } }); await settle()
     expect(globalThis.location.search).toBe('?trace=aabbccdd&film=1')
   } finally { setFilm(false) }
+})
+
+test('Edit next run shows the preview with the open run', async () => {
+  const app = await mount({ ...PV, '/api/runs': firstRun({ reason: 'final' }), '/api/preview': fakePreview })
+  const es = streamsOf()
+  try {
+    await openFirst(app)
+    expect(block(app.root)).toBeUndefined()
+    await press(app.root, 'Edit next run')
+    expect(block(app.root)).toBeDefined()
+    expect(headOf(app.root)).toBeDefined()
+  } finally { es.restore() }
+})
+
+test('Compare groups hides the preview with the composer', async () => {
+  const runs = [{ id: 'r2', task: 'second task', active: false }, { id: 'r3', task: 'third task', active: false }]
+  const app = await mount({ ...PV, '/api/runs': runs, '/api/preview': fakePreview })
+  const es = streamsOf()
+  try {
+  expect(block(app.root)).toBeDefined()
+  const card = (task: string) => all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes(task))!
+  for (const [task, g] of [['second task', 'A'], ['third task', 'B']] as const) { all(card(task)).find(n => n.tag === 'button' && textOf(n) === g)!.props.onClick({ stopPropagation() {} }); await settle() }
+  button(app.root, 'Compare groups')!.props.onClick(); await settle()
+  expect(byId(app.root, 'task')).toBeUndefined()
+  expect(block(app.root)).toBeUndefined()
+  } finally { es.restore() }
+})
+
+test('the preview is headed and summarised; its JSON is folded', async () => {
+  const app = await mount({ ...PV, '/api/preview': fakePreview })
+  const b = block(app.root)!
+  expect(textOf(b.children.find(n => n.tag === 'h2')!)).toBe('Request preview')
+  const own = b.children.find(n => n.props.class === 'preview-own')!
+  expect(textOf(all(own).find(n => n.tag === 'div' && n.props.class === 'hint')!)).toBe(`${tn('count.tools', 5)} · ${tn('count.messages', 2)}`)
+  const d = all(b).find(n => n.tag === 'details')!
+  expect(textOf(all(d).find(n => n.tag === 'summary')!)).toBe('JSON')
+  expect(all(d).some(n => n.tag === 'pre')).toBe(true)
+})
+
+test('pick a model is said once, in the Run row', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [], '/api/preview': fakePreview })
+  expect(textOf(app.root).split(en['app.pickModel']).length - 1).toBe(1)
 })
