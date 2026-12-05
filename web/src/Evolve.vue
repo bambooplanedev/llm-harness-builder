@@ -8,7 +8,7 @@ import { FIELD_LABEL, flagLines, outcomeOf } from '../../src/core/evolve-labels'
 const props = defineProps<{ harnessNames: string[]; current: string; workdir: string; notesOn: boolean; status: EvolveStatus }>()
 /** `poll`: ask App for the status now (shown, started, stopped); App keeps polling while a job runs, tab open or not.
  *  `use`: `keepBackend` when the version's backend differs from the original's: the form keeps its own, as the diff says. */
-const emit = defineEmits<{ use: [name: string, keepBackend: boolean]; poll: [] }>()
+const emit = defineEmits<{ use: [name: string, keepBackend: boolean]; poll: []; workbench: [] }>()
 
 const harness = ref(''); const repo = ref(props.workdir)
 watch(() => props.workdir, w => { repo.value = w })
@@ -17,15 +17,15 @@ const mode = ref(''); const maxUsd = ref('')
 const MODES = ['hours', 'night', 'days'] as const
 /** What /api/evolve/check says of this harness, repo and mode: the run count and the orientation, before any Start. */
 const plan = ref<EvolveCheck>(); let checkAsk = 0
-const consent = ref<EvolveConsent>(); const accepted = ref(false); const error = ref('')
+const consent = ref<EvolveConsent>(); const accepted = ref(false); const error = ref(''); const checkError = ref('')
 /** A yes was sent and the server asked again: the commands changed since they were read. */
 const changed = ref(false)
 // A yes is to one harness and one repo: another pick asks again, and an error about the old pick is gone.
 watch([harness, repo, mode], () => {
-  consent.value = undefined; accepted.value = false; changed.value = false; error.value = ''; plan.value = undefined
+  consent.value = undefined; accepted.value = false; changed.value = false; error.value = ''; checkError.value = ''; plan.value = undefined
   const ask = ++checkAsk // a later pick overtakes an earlier answer
   if (!harness.value || !repo.value || !mode.value) return
-  api.evolveCheck({ harness: harness.value, repo: repo.value, mode: mode.value }).then(p => { if (ask === checkAsk) plan.value = p }, e => { if (ask === checkAsk) error.value = e.message })
+  api.evolveCheck({ harness: harness.value, repo: repo.value, mode: mode.value }).then(p => { if (ask === checkAsk) plan.value = p }, e => { if (ask === checkAsk) checkError.value = e.message })
 })
 /** A failed Start asks for the status; that answer is not news about the error, so it keeps it. */
 let keepError = false
@@ -122,12 +122,13 @@ const deleteNote = (id: string) => { if (confirm(t('evolve.deleteConfirm'))) voi
   <!-- Leaving the tab unmounts this page: the job lives in serve, not here. -->
   <div class="evolve page">
     <h2 class="head">Evolve <span class="chip">{{ state }}</span></h2>
-    <p class="muted">{{ t('evolve.lede') }}</p>
+    <p class="lede muted">{{ t('evolve.lede') }}</p>
     <div class="row"><label for="evolve-harness">Harness</label><select id="evolve-harness" :value="running?.harness ?? harness" :disabled="!!running" @change="harness = ($event.target as HTMLSelectElement).value"><option v-for="n in harnessNames" :key="n" :value="n">{{ n }}</option><option v-if="running && !harnessNames.includes(running.harness)" :value="running.harness">{{ running.harness }}</option></select></div>
     <div class="hint">{{ t('evolve.saved') }}</div>
     <div class="row"><label for="evolve-repo">Repo</label><input id="evolve-repo" type="text" v-model="repo" placeholder="/path/to/repo" :disabled="!!running" @change="loadNotes()"></div>
     <div class="hint">{{ t('evolve.repo') }}</div>
-    <div class="row"><label for="evolve-mode">Mode</label><select id="evolve-mode" :value="mode" :disabled="!!running" @change="mode = ($event.target as HTMLSelectElement).value"><option value="" disabled>choose a mode</option><option v-for="m in MODES" :key="m" :value="m">{{ m }}</option></select><span class="muted">{{ mode ? t(`evolve.mode.${mode}` as Key) : '' }}</span></div>
+    <div v-if="checkError" class="err" role="alert">{{ checkError }}<template v-if="checkError.includes('lhb-tasks.json')"><br>{{ t('evolve.tasksHow') }}</template></div>
+    <div class="row"><label for="evolve-mode">Mode</label><select id="evolve-mode" :value="mode" :disabled="!!running" @change="mode = ($event.target as HTMLSelectElement).value"><option value="" disabled>choose a mode</option><option v-for="m in MODES" :key="m" :value="m">{{ m }} · {{ t(`evolve.modeShort.${m}` as Key) }}</option></select><span class="muted">{{ mode ? t(`evolve.mode.${mode}` as Key) : '' }}</span></div>
     <div v-if="needsUsd" class="row"><label for="evolve-usd">Max $</label><input id="evolve-usd" type="number" min="0" step="any" v-model="maxUsd" :disabled="!!running" required><span class="muted">{{ t('evolve.usd') }}</span></div>
     <section v-if="plan && !running">
       <p><b>{{ plan.runs }}</b> {{ t('evolve.runs') }}</p>
@@ -194,7 +195,7 @@ const deleteNote = (id: string) => { if (confirm(t('evolve.deleteConfirm'))) voi
     <p v-else class="muted">{{ t('evolve.idle') }}</p>
 
     <h3 class="head">Notes</h3>
-    <p class="muted">{{ t(notesOn ? 'evolve.notesOn' : 'evolve.notesOff', { harness: current }) }}</p>
+    <p class="muted">{{ t(notesOn ? 'evolve.notesOn' : 'evolve.notesOff', { harness: current }) }} <button v-if="!notesOn" class="link" @click="emit('workbench')">Open Workbench</button></p>
     <div v-if="notesError" class="err" role="alert">{{ notesError }}</div>
     <div v-else-if="!notes.length" class="muted">{{ t('evolve.noNotes') }}</div>
     <ul class="notes">

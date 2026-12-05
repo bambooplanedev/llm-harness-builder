@@ -9,6 +9,7 @@ import { setFilm } from '../web/src/film'
 import { harness } from './helpers.js'
 import { WIDE_HEAD, P_HEAD } from '../src/core/bench'
 import { t } from '../web/src/i18n'
+import { FIELD_LABEL } from '../src/core/evolve-labels'
 
 // Runs in the `dom` project (vitest.config.ts). The renderer is the DOM-less one of app-vue.test.ts.
 type N = { tag: string; text: string; props: Record<string, any>; on: Record<string, ((e: object) => void)[]>; children: N[]; options: N[]; parent?: N; checked?: boolean; value?: unknown
@@ -233,6 +234,24 @@ test('a run without a trace is not a button', async () => {
     const row = m.find(n => n.props.class === 'open' && textOf(n).includes('PASS'))!
     expect(row.tag).toBe('div')
   } finally { (result as any).harnesses = saved2 }
+})
+
+test('Diff: a changed knob shows its Evolve label, with the path under it in a small', async () => {
+  const run = { round: 1, verdict: 'PASS', reason: 'final', turns: 1, toolCalls: 1, parseErrors: 0, ms: 1, workdir: 'w' }
+  const events = [{ seq: 0, turn: 1, ts: 0, type: 'tool_call', call: { callId: 'c', name: 'bash', args: { command: 'ls' } } }]
+  const a = { name: 'h', run, events, config }
+  const b = { name: 'h', run, events, config: { ...config, systemPrompt: 'be brief' } }
+  const html = await renderToString(createSSRApp(Diff, { a, b }))
+  expect(html).toContain(FIELD_LABEL.systemPrompt)
+  expect(html).toContain('<small class="muted"><code>systemPrompt</code></small>')
+})
+
+test('Diff: the same-path band is neutral (class same) when both sides ran the same path', async () => {
+  const run = { round: 1, verdict: 'PASS', reason: 'final', turns: 1, toolCalls: 1, parseErrors: 0, ms: 1, workdir: 'w' }
+  const events = [{ seq: 0, turn: 1, ts: 0, type: 'tool_call', call: { callId: 'c', name: 'bash', args: { command: 'ls' } } }]
+  const side = { name: 'h', run, events, config: config }
+  const html = await renderToString(createSSRApp(Diff, { a: side, b: side }))
+  expect(html).toMatch(/<div class="split-label same">/)
 })
 
 test('Diff: each turn row is a button that says whether it is open', async () => {

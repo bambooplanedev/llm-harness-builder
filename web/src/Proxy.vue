@@ -61,16 +61,17 @@ onUnmounted(() => clearInterval(timer))
     <p v-if="available === false" class="muted">{{ t('proxy.unavailable') }}</p>
     <template v-else>
       <h2 class="head">New proxy</h2>
+      <p class="muted lede">{{ t('proxy.lede') }}</p>
       <div class="proxy-form">
         <label for="p-upstream">Upstream</label><input id="p-upstream" type="text" v-model="upstream" placeholder="http://127.0.0.1:11434">
-        <label for="p-port">Port</label><input id="p-port" type="text" v-model="port" placeholder="0">
+        <label for="p-port">Port</label><div><input id="p-port" type="text" v-model="port" placeholder="0"><small class="muted">{{ t('proxy.port') }}</small></div>
         <label for="p-name">Name</label><input id="p-name" type="text" v-model="name" placeholder="name">
         <label for="p-dialect-0" :title="t('proxy.paths')">Own dialects</label>
-        <div><input v-for="(_, i) in dialects" :key="i" :id="`p-dialect-${i}`" :aria-label="`Own dialect ${i + 1}`" :title="t('proxy.paths')" type="text" v-model="dialects[i]" placeholder="/abs/path/dialect.mjs"><button @click="dialects.push('')">+ more</button></div>
+        <div><input v-for="(_, i) in dialects" :key="i" :id="`p-dialect-${i}`" :aria-label="`Own dialect ${i + 1}`" :title="t('proxy.paths')" type="text" v-model="dialects[i]" placeholder="/abs/path/dialect.mjs"><button @click="dialects.push('')">+ more</button><div class="warn block">{{ t('proxy.paths') }}</div></div>
         <label for="p-connection-0" :title="t('proxy.paths')">Own connections</label>
         <div><input v-for="(_, i) in connections" :key="i" :id="`p-connection-${i}`" :aria-label="`Own connection ${i + 1}`" :title="t('proxy.paths')" type="text" v-model="connections[i]" placeholder="/abs/path/connection.json"><button @click="connections.push('')">+ more</button></div>
       </div>
-      <div class="row" style="margin:8px 0"><button class="primary" @click="start" :disabled="starting">Start</button><span class="muted">{{ t('proxy.paths') }}</span></div>
+      <div class="row" style="margin:8px 0"><button class="primary" @click="start" :disabled="starting">Start</button></div>
       <div v-if="error" class="err form-err" role="alert">{{ error }}</div>
       <p v-if="!items.length" class="muted">{{ t('proxy.none') }}</p>
       <div v-for="p in items" :key="p.id" class="proxy-card">

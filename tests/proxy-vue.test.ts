@@ -154,3 +154,13 @@ test('every control of the new-proxy form has a name', async () => {
   expect(inputs.length).toBe(7)
   expect(nameless.map(n => n.props.placeholder)).toEqual([])
 })
+
+test('the form says what the proxy is, hints the port, and the trust warning sits at the dialect field, not the Start row', async () => {
+  const m = await mount({ 'GET /api/proxies': [], 'GET /api/runs': [] })
+  expect(m.text()).toContain('Point an agent (opencode, Claude Code, …) at this proxy instead of its model server: every request it sends is recorded as a run in Workbench.')
+  expect(m.text()).toContain('0 = any free port')
+  expect(textOf(m.button('Start').parent!)).not.toContain('full trust')
+  const warn = m.find(n => n.props.class === 'warn block')
+  expect(textOf(warn)).toContain('full trust')
+  expect(warn.parent!.children.some(n => n.props.id === 'p-dialect-0')).toBe(true)
+})

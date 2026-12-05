@@ -171,6 +171,7 @@ h5.group { margin: 16px 0 4px; font: 600 11px var(--sans); letter-spacing: .06em
 .diff table.cfg { border-collapse: collapse; width: 100%; font: 12px var(--mono); }
 .diff table.cfg td { border-top: 1px solid var(--line); padding: 6px 12px; vertical-align: top; overflow-wrap: anywhere; }
 .diff table.cfg tr:first-child td { border-top: 0; }
+.diff table.cfg td:first-child { white-space: nowrap; width: 1% }
 .diff .onlyA { color: var(--err); } .diff .onlyB { color: var(--ok); }
 .diff pre { white-space: pre-wrap; background: var(--sunk); padding: 8px 10px; border-radius: 6px; }
 .diff .turnrow { display: grid; grid-template-columns: var(--cols); column-gap: 16px; align-items: center; width: 100%; min-height: 0; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; font: inherit; color: inherit; text-align: left; white-space: normal; cursor: pointer; }
@@ -184,6 +185,7 @@ h5.group { margin: 16px 0 4px; font: 600 11px var(--sans); letter-spacing: .06em
 .diff .cell { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 .diff .cell .chip { white-space: normal; overflow-wrap: anywhere; }
 .diff .split-label { padding: 8px 14px; border-top: 1px solid var(--line); background: var(--warn-bg); color: var(--warn); font: 12px var(--mono); }
+.diff .split-label.same { background: none; color: var(--muted) }
 .diff .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 8px 14px 8px 74px; border-top: 1px solid var(--line); background: var(--bg); }
 .analysis { color: var(--muted); font: 12px var(--mono); margin: 0 0 8px; }
 .groups .row button { margin-left: auto; }
@@ -214,10 +216,11 @@ button.link:hover:not(:disabled) { background: none; }
 :root[data-film] body { zoom: 1.25; }
 :root[data-film] .app { height: 80vh; } /* 100vh / zoom */
 :root[data-film] .film-hide { display: none; }
+.page p.lede { max-width: 70ch; }
 .page { overflow: auto; min-height: 0; padding: 16px max(20px, calc((100% - 760px) / 2)); } /* the page scrolls, its column stays readable */ .page h2.head { display: flex; gap: 8px; align-items: center; }
 .tabs .chip { margin-left: 6px; }
 .evolve pre { max-height: 260px; overflow: auto; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.evolve .block { padding: 8px 10px; border-radius: 6px; margin: 8px 0; } .evolve .warn.block { background: var(--warn-bg); } .evolve .err.block { background: var(--err-bg); }
+.page .block { padding: 8px 10px; border-radius: 6px; margin: 8px 0; } .page .warn.block { background: var(--warn-bg); } .page .err.block { background: var(--err-bg); }
 .evolve .row > label { margin: 0; min-width: 5em; }
 label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 500; color: var(--text); }
 .evolve ul { padding-left: 18px; } .evolve ul.notes { list-style: none; padding: 0; }

@@ -272,7 +272,7 @@ test('evolve running on another harness than the form: the button names its roun
   expect(textOf(tabButton(app.root))).toContain('running') // the chip on the tab, before the tab is open
   await openWindow(app)
   const d = textOf(dialogOf(app.root))
-  expect(d).toContain('Notes are off in bare')
+  expect(d).toContain('Notes are off in the harness "bare"')
   expect(d).toContain('round 2 of 3'); expect(d).toContain('tuned'); expect(d).toContain('proposing')
   expect(d).not.toContain('STALE REPORT') // the previous job's result, while a new one runs
   expect(button(app.root, 'Start')!.props.disabled).toBe(true)
@@ -439,7 +439,7 @@ test('the notes line names the harness in the form', async () => {
   const app = await mount({ ...base, '/api/harnesses': [{ name: 'bare' }], '/api/harnesses/bare': harness({ name: 'bare' }) })
   await app.load('bare')
   await openWindow(app)
-  expect(textOf(dialogOf(app.root))).toContain('Notes are off in bare, the harness in the form (the switch is there).')
+  expect(textOf(dialogOf(app.root))).toContain('Notes are off in the harness "bare"; the switch is in Workbench › Advanced.')
 })
 
 test('a Start error goes once a status arrives or the pick changes', async () => {
@@ -1148,4 +1148,26 @@ test('a value a knob cannot take is said, the box goes back to the kept value, a
   expect(alert()).toBeDefined()
   await put('max_tokens', { value: '' })
   expect(alert()).toBeUndefined()
+})
+
+test('F1: mode options say what each mode is; a missing lhb-tasks.json says how; Open Workbench opens Advanced', async () => {
+  const store: Record<string, string> = {}
+  const savedLs = (globalThis as any).localStorage
+  ;(globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v } }
+  try {
+    const app = await mount({ ...base, '/api/harnesses': [{ name: 'bare' }], '/api/harnesses/bare': harness({ name: 'bare' }),
+      '/api/evolve/check': () => new Response(JSON.stringify({ error: 'no lhb-tasks.json in /tmp/repo' }), { status: 400 }) })
+    await app.load('bare')
+    await openWindow(app)
+    const opts = all(dialogOf(app.root)).filter(n => n.tag === 'option').map(textOf)
+    expect(opts).toContain('hours · orientation'); expect(opts).toContain('night · a large gain only'); expect(opts).toContain('days · from +5 tasks')
+    await pickMode(app.root, 'hours')
+    const alert = all(dialogOf(app.root)).find(n => n.props.role === 'alert' && textOf(n).includes('no lhb-tasks.json'))!
+    const kids = alert.children; const at = kids.findIndex(k => k.tag === 'br')
+    expect(at).toBeGreaterThan(0); expect(textOf(kids[at + 1])).toContain('Commit an lhb-tasks.json') // its own line, not glued to the error
+    expect(textOf(alert)).toContain('Commit an lhb-tasks.json to the repo first: README → Evolve shows its shape.')
+    button(app.root, 'Open Workbench')!.props.onClick(); await settle()
+    expect(all(app.root).some(n => n.props.placeholder === '/path/to/project')).toBe(true)
+    expect(store['lhb.advanced']).toBe('1')
+  } finally { (globalThis as any).localStorage = savedLs }
 })
