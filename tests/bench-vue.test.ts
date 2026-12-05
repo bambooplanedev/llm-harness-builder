@@ -366,6 +366,10 @@ test('a 1-run bench gives no ⇄ clause', async () => {
   const m = await mounted(one)
   expect(textOf(m.root)).toContain(t('bench.readRuns'))
   expect(textOf(m.root)).not.toContain(t('bench.readRunsCompare'))
+  // exactly one traced run of several: still no clause
+  const some = duo(); for (const h of some.harnesses) for (const r of h.runs) delete (r as { trace?: string }).trace
+  ;(some.harnesses[0].runs[0] as { trace?: string }).trace = 'only'
+  expect(textOf((await mounted(some)).root)).not.toContain(t('bench.readRunsCompare'))
 })
 
 test('each non-base row has base ticks at the base\'s interval, as left %', async () => {
@@ -374,6 +378,9 @@ test('each non-base row has base ticks at the base\'s interval, as left %', asyn
   const ticks = (tr: typeof rows[0]) => all(tr).filter(n => n.tag === 'i' && ['base-lo', 'base-hi'].includes(String(n.props.class))).map(n => [n.props.class, n.props.style])
   expect(ticks(rows[0])).toEqual([])
   const [lo, hi] = wilson(5, 5)!
+  // painted after the band, or the band's opaque fill hides a bound inside it
+  const kids = all(rows[1]).find(n => n.props.class === 'ci')!.children.map(n => String(n.props.class))
+  expect(Math.min(kids.indexOf('base-lo'), kids.indexOf('base-hi'))).toBeGreaterThan(kids.indexOf('range'))
   for (const r of [rows[1], rows[2]]) expect(ticks(r)).toEqual([['base-lo', { left: `${(lo * 100).toFixed(1)}%` }], ['base-hi', { left: `${(hi * 100).toFixed(1)}%` }]])
 })
 

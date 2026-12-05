@@ -502,8 +502,8 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                 <td class="n"><span :class="['chip', h.runs.length && h.pass === 0 ? 'err' : h.runs.length && h.pass === h.runs.length ? 'ok' : '']">{{ h.pass }} / {{ h.runs.length }}</span></td>
                 <td :title="h.runs.length ? undefined : 'no runs yet'">
                   <template v-if="h.runs.length"><div class="ci"><div class="axis"></div>
-                    <template v-if="baseIv[hi]"><i class="base-lo" :style="{ left: pct(baseIv[hi]![0]) }"></i><i class="base-hi" :style="{ left: pct(baseIv[hi]![1]) }"></i></template>
                     <div class="range" :style="{ left: pct(ci(h.pass, h.runs.length)[0]), width: pct(ci(h.pass, h.runs.length)[1] - ci(h.pass, h.runs.length)[0]) }"></div>
+                    <template v-if="baseIv[hi]"><i class="base-lo" :style="{ left: pct(baseIv[hi]![0]) }"></i><i class="base-hi" :style="{ left: pct(baseIv[hi]![1]) }"></i></template>
                     <i class="tick"></i><i class="tick mid"></i><i class="tick end"></i>
                     <div class="pt" :style="{ left: pct(h.pass / h.runs.length) }"></div></div>
                     <small class="muted ci-num">{{ ci(h.pass, h.runs.length).map(x => x.toFixed(2)).join('–') }}</small></template>
