@@ -320,12 +320,31 @@ test('a finished evolve shows its report; one that failed shows why', async () =
   expect(textOf(dialogOf(bad.root))).toContain('code 2')
 })
 
+test('notes: × asks first, no sends no delete, yes deletes one', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [], '/api/notes': { notes: [{ id: 'n1', ts: 0, author: 'model', text: 'hello note' }] } })
+  await openWindow(app)
+  const x = () => all(dialogOf(app.root)).find(n => n.tag === 'button' && n.props['aria-label'] === 'Delete note')!
+  const savedConfirm = globalThis.confirm
+  try {
+    const before = app.calls.length
+    let asked = ''
+    globalThis.confirm = (m?: string) => { asked = String(m); return false }
+    x().props.onClick(); await settle()
+    expect(asked).toBe(en['evolve.deleteConfirm'])
+    expect(app.calls.length).toBe(before)
+    globalThis.confirm = () => true
+    x().props.onClick(); await settle()
+    expect(app.calls.at(-1)!.body).toEqual({ repo: '/tmp/repo', delete: 'n1' })
+  } finally { globalThis.confirm = savedConfirm }
+})
+
 test('notes: × deletes one, Clear notes asks first and posts nothing on no', async () => {
   const app = await mount({ ...base, '/api/harnesses': [], '/api/notes': { notes: [{ id: 'n1', ts: 0, run: 'r9', author: 'model', text: 'hello note' }] } })
   await openWindow(app)
   expect(app.calls.filter(c => c.url === '/api/notes').map(c => c.body)).toEqual([{ repo: '/tmp/repo' }])
   const d = textOf(dialogOf(app.root))
   expect(d).toContain('hello note'); expect(d).toContain('model'); expect(d).toContain('r9')
+  globalThis.confirm = () => true
   all(dialogOf(app.root)).find(n => n.tag === 'button' && n.props['aria-label'] === 'Delete note')!.props.onClick(); await settle()
   expect(app.calls.filter(c => c.url === '/api/notes').at(-1)!.body).toEqual({ repo: '/tmp/repo', delete: 'n1' })
   const before = app.calls.length
@@ -828,6 +847,7 @@ test('preview: the base moves on a load, not on a family button or a toggle', as
   await press(app.root, 'qwen3')
   expect(form().toolCalls.mode).toBe('prompted')
   expect(base()).toMatchObject({ systemPrompt: first, toolCalls: { mode: 'native' } })
+  globalThis.confirm = () => true // the family button left the form edited, so a load asks
   await app.load('tuned')
   expect(base()).toMatchObject({ systemPrompt: 'TUNED', backend: { model: 'form-secret' } })
   expect(textOf(block(app.root)!)).toContain(en['preview.noChange'])
@@ -1047,4 +1067,85 @@ test('⌘↵ / Ctrl+↵ in Task runs only when Run is enabled; Esc closes a fini
     expect(open()).toBe(false)
     expect(app.calls.some(c => c.url.endsWith('/abort'))).toBe(false)
   } finally { globalThis.EventSource = savedES }
+})
+
+test('a preset or a family button can be undone: the prompt, the template and the hint come back', async () => {
+  const mk = harness({ systemPrompt: 'my own prompt', toolCalls: { mode: 'native' } })
+  const app = await mount({ '/api/harnesses': [{ name: 'u' }], '/api/harnesses/u': mk, '/api/runs': [], '/api/models': [] })
+  await app.load('u')
+  const press = async (label: string) => { all(app.root).find(n => n.tag === 'button' && textOf(n) === label)!.props.onClick(); await settle() }
+  const prompt = () => all(app.root).find(n => n.props['aria-label'] === 'System prompt')!
+  const box = prompt(); box.value = 'my own prompt, edited'; box.on.input?.forEach(f => f({ target: box })); await settle()
+  await press('strict-json')
+  expect(prompt().value).not.toBe('my own prompt, edited')
+  expect(textOf(app.root)).toContain('strict-json: system prompt replaced')
+  await press('Undo'); expect(prompt().value).toBe('my own prompt, edited')
+  expect(textOf(app.root)).not.toContain('system prompt replaced')
+  await press('qwen3')
+  expect(textOf(app.root)).toContain('qwen3: ')
+  await press('Undo'); expect(prompt().value).toBe('my own prompt, edited')
+  expect(textOf(app.root)).not.toContain('qwen3: ')
+  expect(all(app.root).some(n => n.tag === 'button' && textOf(n) === 'Undo')).toBe(false)
+  await press('Save as')
+  expect(app.calls.filter(c => c.url.startsWith('/api/harnesses/') && c.body).at(-1)!.body.toolCalls).toEqual(mk.toolCalls)
+})
+
+test('Undo leaves once the form is edited after the button, and the edit stays', async () => {
+  const app = await mount({ '/api/harnesses': [{ name: 'u' }], '/api/harnesses/u': harness({ systemPrompt: 'mine', toolCalls: { mode: 'native' } }), '/api/runs': [], '/api/models': [] })
+  await app.load('u')
+  const press = async (label: string) => { all(app.root).find(n => n.tag === 'button' && textOf(n) === label)!.props.onClick(); await settle() }
+  const undo = () => all(app.root).some(n => n.tag === 'button' && textOf(n) === 'Undo')
+  const prompt = () => all(app.root).find(n => n.props['aria-label'] === 'System prompt')!
+  await press('strict-json'); expect(undo()).toBe(true)
+  const box = prompt(); box.value = 'typed after'; box.on.input?.forEach(f => f({ target: box })); await settle()
+  expect(undo()).toBe(false); expect(prompt().value).toBe('typed after')
+  await press('qwen3'); expect(undo()).toBe(true)
+  const sel = all(app.root).find(n => n.tag === 'input' && n.props.type === 'checkbox')!
+  sel.props.onChange?.({ target: { checked: true } }); sel.on.change?.forEach(f => f({ target: { checked: true } })); await settle()
+  expect(undo()).toBe(false)
+})
+
+test('loading over unsaved edits asks first; a clean form, or only a picked model, never asks', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': harness({ name: 'k', systemPrompt: 'LOADED' }) })
+  const prompt = () => all(app.root).find(n => n.props['aria-label'] === 'System prompt')!
+  const edit = async (v: string) => { const b = prompt(); b.value = v; b.on.input?.forEach(f => f({ target: b })); await settle() }
+  let asked = 0, answer = false
+  globalThis.confirm = (m?: string) => { asked++; expect(m).toBe(en['app.discard']); return answer }
+  await app.type('picked', true)           // only a model: loading throws nothing away
+  await app.load('k')
+  expect(asked).toBe(0)
+  await edit('MINE')
+  await app.load('k')                      // refused
+  expect(asked).toBe(1)
+  expect(prompt().value).toBe('MINE')
+  answer = true
+  await app.load('k')
+  expect(asked).toBe(2)
+  expect(prompt().value).toBe('LOADED')
+  await app.load('k')                      // clean again
+  expect(asked).toBe(2)
+})
+
+test('the load select goes back to "— load —" after every pick', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'k' }], '/api/harnesses/k': harness({ name: 'k' }) })
+  const sel = all(app.root).find(n => n.tag === 'select')!
+  const target = { value: 'k' }
+  sel.props.onChange({ target }); await settle()
+  expect(target.value).toBe('')
+})
+
+test('a value a knob cannot take is said, the box goes back to the kept value, and an accepted change clears the message', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'c' }], '/api/harnesses/c': harness({ backend: { kind: 'ollama', baseUrl: 'http://localhost:11434', model: 'm', temperature: 0.2 } }) })
+  await app.load('c')
+  const box = (label: string) => { const span = all(app.root).find(n => n.tag === 'label' && textOf(n) === label)!; return span.parent!.children[span.parent!.children.indexOf(span) + 1] }
+  const put = async (label: string, target: Record<string, unknown>) => { box(label).props.onChange({ target }); await settle(); return target }
+  const alert = () => all(app.root).find(n => n.props.role === 'alert' && textOf(n) !== '')
+  let t = await put('temp', { value: 'hot' })
+  expect(textOf(alert()!)).toBe('temp: "hot" is not a valid value; kept 0.2'); expect(t.value).toBe('0.2')
+  t = await put('max_tokens', { value: '-5' })
+  expect(textOf(alert()!)).toBe('max_tokens: "-5" is not a valid value; kept empty'); expect(t.value).toBe('')
+  t = await put('max_tokens', { value: '', validity: { badInput: true } })   // unparseable text in a number box reads ''
+  expect(alert()).toBeDefined()
+  await put('max_tokens', { value: '' })
+  expect(alert()).toBeUndefined()
 })

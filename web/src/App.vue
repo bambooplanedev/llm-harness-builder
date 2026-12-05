@@ -4,6 +4,7 @@ import { api, type Delta, type EvolveStatus, type HarnessConfig, type HarnessEve
 import { DEMO_TASK } from '../../src/core/prompts'
 import { isLoopbackUrl, listsModelsByItself } from '../../src/core/config'
 import { knobsOff } from '../../src/core/knobs'
+import { stable } from '../../src/core/diff'
 import { NEW_HARNESS, outbound } from './advanced'
 import ConfigForm from './ConfigForm.vue'
 import ContextBar from './ContextBar.vue'
@@ -27,6 +28,9 @@ const config = ref<HarnessConfig>(structuredClone(NEW_HARNESS))
  *  A JSON copy: structuredClone throws on a reactive proxy, and `load` leaves one inside. */
 const baseConfig = ref<HarnessConfig>(structuredClone(NEW_HARNESS))
 const rebase = () => { baseConfig.value = JSON.parse(JSON.stringify(config.value)) }
+/** Edits not yet loaded or saved. `sameBackend` leaves the backend out: a load that keeps it does not throw it away. */
+const dirty = (sameBackend = false) => stable(sameBackend ? { ...config.value, backend: 0 } : config.value) !== stable(sameBackend ? { ...baseConfig.value, backend: 0 } : baseConfig.value)
+const discard = (sameBackend = false) => !dirty(sameBackend) || confirm(t('app.discard'))
 /** Film mode hides the picked model and server. */
 const names = computed(() => ({ models: [config.value.backend.model], urls: [config.value.backend.baseUrl] }))
 const harnessNames = ref<string[]>([])
@@ -146,8 +150,10 @@ async function refreshLists() { harnessNames.value = (await api.harnesses()).map
  *  harness's own backend is the only usable one. */
 async function load(name: string, keepBackend = false) {
   if (!name) return
+  const keeps = keepBackend || !!config.value.backend.model
+  if (!discard(keeps)) return
   const c = await api.harness(name)
-  config.value = { ...c, backend: keepBackend || config.value.backend.model ? config.value.backend : c.backend }
+  config.value = { ...c, backend: keeps ? config.value.backend : c.backend }
   rebase()
 }
 async function saveAs(name: string) { error.value = ''; try { config.value.name = name; const saved = JSON.stringify(config.value); await api.saveHarness(name, outbound(config.value)); baseConfig.value = JSON.parse(saved); await refreshLists() } catch (e) { error.value = (e as Error).message } }
@@ -197,7 +203,7 @@ const check = () => { verdict.value = ''; api.demoCheck(workdir.value, outbound(
 
 
 /** Loads a bench run's harness and workdir into the form; the user presses Run themselves. */
-function toWorkbench(c: HarnessConfig, wd: string) { config.value = c; rebase(); workdir.value = wd; tab.value = 'workbench' }
+function toWorkbench(c: HarnessConfig, wd: string) { if (!discard()) return; config.value = c; rebase(); workdir.value = wd; tab.value = 'workbench' }
 
 const evolve = ref<EvolveStatus>({})
 let evolveAsk = 0, evolveTimer: ReturnType<typeof setTimeout> | undefined, gone = false
