@@ -538,3 +538,14 @@ test('a turn head carries the latency and prompt tokens', async () => {
   expect(await render({ events: evs })).toContain('<div class="turn-head">turn 1 · 1900ms · 500 tok ')
   expect(await render({ events: [{ seq: 0, turn: 0, ts: 0, type: 'llm_request', payload: {} }] })).not.toContain('turn-head')
 })
+
+test('the Diff close is Close comparison; an errored call reads ✗ (hidden) and failed', async () => {
+  const run = { round: 1, verdict: 'FAIL', reason: 'error', turns: 1, toolCalls: 0, parseErrors: 0, ms: 1, workdir: 'w' }
+  const evs: HarnessEvent[] = [{ seq: 0, turn: 1, ts: 0, type: 'error', message: 'boom' }]
+  const side = (events: HarnessEvent[]) => ({ name: 'h', run, events, config: harness() })
+  const html = await renderToString(createSSRApp(Diff, { a: side(evs), b: side([{ seq: 0, turn: 1, ts: 0, type: 'llm_response', raw: {}, content: 'ok', latencyMs: 1 }]), task: 'x' }))
+  expect(html).toMatch(/<button[^>]*aria-label="Close comparison"[^>]*>×/)
+  const text = html.replace(/<!--.*?-->/g, '')
+  expect(text).toContain('<span aria-hidden="true">✗ </span><span class="sr-only">failed </span>error')
+  expect(text.split('failed </span>')).toHaveLength(2)
+})

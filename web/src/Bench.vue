@@ -440,7 +440,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                 </span>
               </component>
               <div v-if="canCompare(r)" class="actions">
-                <button :title="t('bench.compareTitle')" aria-label="Compare with the open run" @click="compare(labels[hi], r, h.config)">⇄</button>
+                <button :title="t('bench.compareTitle')" :aria-label="shown(`Compare ${labels[hi]} #${r.round} with the open run`, names)" @click="compare(labels[hi], r, h.config)">⇄</button>
               </div>
             </div>
           </details></template>

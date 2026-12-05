@@ -141,6 +141,7 @@ button.open:focus-visible, button.turnrow:focus-visible, button.dir:focus-visibl
 .runs .open > span.line.task { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .runs .actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
 .runs .actions button { min-width: 24px; min-height: 24px; padding: 0 6px; font-size: 11px; }
+.runs .card:not(:hover):not(:focus-within) .actions button.mark:not(.on) { visibility: hidden; }
 .runs .actions button.on { background: var(--accent-bg); color: var(--accent); }
 .col.rail > input[type=search] { width: 100%; margin-bottom: 8px; }
 .abbar { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 -20px 8px; padding: 8px 20px; background: var(--bg); border-bottom: 1px solid var(--line); font: 12px var(--mono); }

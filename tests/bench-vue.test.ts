@@ -442,6 +442,14 @@ test('film mode: a bench card masks a model its task or a row name carries', asy
   expect(line).not.toContain('secret-model')
 })
 
+test('in film mode a ⇄ name masks a model', async () => {
+  setFilm(true)
+  const d = duo(), m = await mounted({ ...d, harnesses: d.harnesses.map(h => ({ ...h, name: `${h.name} · secret-model` })) }, { events: { tr12: [], tr14: [] } })
+  m.find(n => n.props.class === 'open' && textOf(n).includes('tr12'))!.props.onClick(); await settle()
+  const swap = all(m.find(n => n.props.class === 'open' && textOf(n).includes('tr14'))!.parent!).find(n => n.tag === 'button' && textOf(n) === '⇄')!
+  expect(swap.props['aria-label']).toBe('Compare b · model #1 with the open run')
+})
+
 test('the head and the files count are plural only when they should be', async () => {
   const m = await mount({})
   expect(textOf(m.root)).toContain('1 bench')
@@ -911,7 +919,7 @@ test('⇄ is named, opens the Diff in view and focuses it, and the table marks s
   const m = await mounted(duo(), { events: { tr12: [], tr14: [] } })
   m.find(n => n.props.class === 'open' && textOf(n).includes('tr12'))!.props.onClick(); await settle()
   const swap = all(m.find(n => n.props.class === 'open' && textOf(n).includes('tr14'))!.parent!).find(n => n.tag === 'button' && textOf(n) === '⇄')!
-  expect(swap.props['aria-label']).toBe('Compare with the open run')
+  expect(swap.props['aria-label']).toBe('Compare b #1 with the open run')
   const rows = () => all(m.root).filter(n => n.tag === 'tr' && n.parent?.tag === 'tbody')
   expect(rows().some(r => String(r.props.class).split(' ').includes('b'))).toBe(false)
   swap.props.onClick(); await settle()

@@ -189,6 +189,9 @@ const refusalFix = computed(() => {
 })
 /** A Claude Code session is one group at the place of its newest run: mains first, then subagents, each oldest first. A group without a main still gets its head, on its first member. */
 const runFilter = ref('')
+const when = (ms: number) => new Date(ms).toLocaleString(lang.value, { dateStyle: 'short', timeStyle: 'short' })
+/** What names a run to a screen reader: its harness and start, or its task when it has no harness (recorded before harness names existed). */
+const runName = (r: RunSummary) => shown(r.harness ? `${r.harness} ${when(r.started)}` : showableText(r.task), names.value)
 const listed = computed(() => {
   const groups = new Map<string, RunSummary[]>(), seen = new Set<string>()
   const q = runFilter.value.toLowerCase(), kept = runs.value.filter(r => !q || `${r.harness}${shown(r.task, names.value)}${r.reason ?? ''}${r.id}`.toLowerCase().includes(q))
@@ -498,12 +501,12 @@ watch(() => config.value.backend.model, () => {
             <button class="open" @click="open(r.id, r.task, r.active)">
               <span class="line segs"><b>{{ r.harness }}</b><span v-if="head">session {{ head.session.slice(0, 4) }}…</span><span v-if="sub">↳ subagent {{ r.agentType ?? r.agent }}</span><span v-else-if="head">main</span></span>
               <span class="line chips"><span :class="['chip', reasonTone(r.reason ?? 'running')]" :title="summaryCause(r.reason, r.turns) && t(summaryCause(r.reason, r.turns)!.k, summaryCause(r.reason, r.turns)!.p)">{{ r.reason ?? 'running' }}</span></span>
-              <span class="line muted meta"><span v-if="head?.subagents">{{ head.subagents }} subagent{{ head.subagents === 1 ? '' : 's' }}</span><span>{{ new Date(r.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span><span>{{ r.turns ?? '-' }} turns</span><span>{{ r.toolCallCount ?? '-' }} tool calls</span></span>
+              <span class="line muted meta"><span v-if="head?.subagents">{{ head.subagents }} subagent{{ head.subagents === 1 ? '' : 's' }}</span><span>{{ when(r.started) }}</span><span>{{ r.turns ?? '-' }} turns</span><span>{{ r.toolCallCount ?? '-' }} tool calls</span></span>
               <span class="line muted task" :title="shown(showableText(r.task), names)">{{ shown(showableText(r.task), names) }}</span>
             </button>
             <div v-if="(runId && !exampleOpen && r.id !== runId && !groupsOpen) || !r.agent || r.agent === 'main'" class="actions">
-              <button v-if="runId && !exampleOpen && r.id !== runId && !groupsOpen" :title="t('trace.compare')" :aria-pressed="compareId === r.id" aria-label="Compare with the open run" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
-              <template v-if="!r.agent || r.agent === 'main'"><button v-for="g in (['A', 'B'] as const)" :key="g" :class="{ on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :title="t(`runs.mark${g}`)" @click="mark(r.id, g)">{{ g }}</button></template>
+              <button v-if="runId && !exampleOpen && r.id !== runId && !groupsOpen" :title="t('trace.compare')" :aria-pressed="compareId === r.id" :aria-label="`Compare ${runName(r)} with the open run`" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
+              <template v-if="!r.agent || r.agent === 'main'"><button v-for="g in (['A', 'B'] as const)" :key="g" :class="{ mark: 1, on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :aria-label="`Mark ${runName(r)} run as ${g} (${g === 'A' ? 'before' : 'after'})`" :title="t(`runs.mark${g}`)" @click="mark(r.id, g)">{{ g }}</button></template>
             </div>
           </div>
         </div>

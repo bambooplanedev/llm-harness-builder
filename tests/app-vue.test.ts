@@ -2111,11 +2111,36 @@ test('the rail\'s ⇄ is named the same', async () => {
   } finally { globalThis.EventSource = savedES }
 })
 async function railName() {
-  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', task: 'first task', active: false }, { id: 'r2', task: 'second task', active: false }], '/api/models': [] })
+  const started = Date.UTC(2026, 0, 5, 12)
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', harness: 'bare', started, task: 'first task', active: false }, { id: 'r2', harness: 'bare', started, task: 'second task', active: false }], '/api/models': [] })
   all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
   const card = all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes('second task'))!
-  expect(all(card).find(n => n.tag === 'button' && textOf(n) === '⇄')!.props['aria-label']).toBe('Compare with the open run')
+  expect(all(card).find(n => n.tag === 'button' && textOf(n) === '⇄')!.props['aria-label']).toBe(`Compare bare ${new Date(started).toLocaleString('en', { dateStyle: 'short', timeStyle: 'short' })} with the open run`)
 }
+
+const cardOf = (app: { root: N }, text: string) => all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes(text))!
+async function twoRuns(over: object[], extra: Record<string, unknown> = {}) {
+  return mount({ ...extra, '/api/harnesses': [], '/api/runs': over.map((o, i) => ({ id: `r${i + 1}`, harness: 'bare', started: Date.UTC(2026, 0, 5, 12), task: `task ${i + 1}`, active: false, ...o })), '/api/models': ['form-secret'] })
+}
+test('A and B are named by harness and role', async () => {
+  const app = await twoRuns([{}])
+  const names = all(cardOf(app, 'task 1')).filter(n => n.tag === 'button' && ['A', 'B'].includes(textOf(n))).map(n => n.props['aria-label'])
+  const d = new Date(Date.UTC(2026, 0, 5, 12)).toLocaleString('en', { dateStyle: 'short', timeStyle: 'short' })
+  expect(names).toEqual([`Mark bare ${d} run as A (before)`, `Mark bare ${d} run as B (after)`])
+})
+test('a run with no harness names its ⇄ by its task; in film mode that name masks a model', async () => {
+  const savedES = globalThis.EventSource
+  globalThis.EventSource = class { static CLOSED = 2; set onmessage(_: unknown) {} set onerror(_: unknown) {} addEventListener() {} close() {} } as unknown as typeof EventSource
+  try {
+    const app = await twoRuns([{ task: 'first task' }, { harness: '', task: 'ask form-secret' }], { '/api/model-info': { takes: {} } })
+    await app.type('form-secret', true)
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('first task'))!.props.onClick(); await settle()
+    const swap = () => all(all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && /ask (form-secret|model)/.test(textOf(n)))!).find(n => n.tag === 'button' && textOf(n) === '⇄')!
+    expect(swap().props['aria-label']).toBe('Compare ask form-secret with the open run')
+    setFilm(true); await settle()
+    expect(swap().props['aria-label']).toBe('Compare ask model with the open run')
+  } finally { globalThis.EventSource = savedES }
+})
 
 // Final fix wave: focus that sat on a control the page removes goes where the next step is, never to the page.
 test('⌘↵ lands focus on Edit next run, and Esc from there closes the finished run into Task', async () => {
@@ -2552,7 +2577,7 @@ test('every skip link\'s target id is in the tree, with a run open and with none
     await openFirst(app)
     es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle()
     expect(skips().map(a => a.props.href)).toEqual(['#edit-next', '#runs']); expect(resolves()).toBe(true)
-    all(app.root).find(n => n.props.class === 'fold')?.props.onClick?.(); await settle()
+    all(app.root).find(n => n.props.class === 'fold')!.props.onClick(); await settle()
     expect(resolves()).toBe(true)
   } finally { es.restore() }
 })
