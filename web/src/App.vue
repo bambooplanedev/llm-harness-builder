@@ -462,7 +462,7 @@ watch(() => config.value.backend.model, () => {
           <span class="rh">
           <b>{{ runHarness }}</b>
           <span>{{ shown(runModelName, { ...names, models: [...names.models, runModelName] }) }}</span>
-          <code>{{ runId }}</code>
+          <span class="muted">run</span> <code>{{ runId }}</code>
           <span v-if="head" class="muted">{{ new Date(head.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span>
           <span :class="['chip', reasonTone(doneReason ?? 'running')]" :title="doneReason === 'final' ? t('run.finalTitle') : undefined">{{ doneReason ?? 'running' }}</span>
           <span v-if="endText" class="muted">{{ endText }}</span>
@@ -482,7 +482,7 @@ watch(() => config.value.backend.model, () => {
         </div>
         <template v-else>
         <div v-if="!runs.length" class="start">
-          <h2 class="group">Start here</h2>
+          <h2 class="group head">Start here</h2>
           <p class="muted">{{ t('start.lede') }}</p>
           <ol>
             <li><T k="start.example"><template #pass><button class="link" @click="openExample('059867d3', 'PASS')">PASS</button></template><template #fail><button class="link" @click="openExample('d63e9548', 'FAIL')">FAIL</button></template></T></li>
@@ -493,15 +493,16 @@ watch(() => config.value.backend.model, () => {
         </template>
       </main>
       <aside id="runs" class="col rail" aria-label="Runs">
-        <h2 class="head">Runs <button class="link" @click="openExamples">Example bench →</button></h2>
+        <h2 class="head">Runs <button class="link" @click="openExample('059867d3', 'PASS')">Example runs</button> <button class="link" @click="openExamples">Example bench →</button></h2>
         <input type="search" v-model="runFilter" aria-label="Filter runs" placeholder="harness, task, reason, id">
         <div v-if="groupA.length || groupB.length" class="abbar"><span>A: {{ groupA.length }} · B: {{ groupB.length }}</span><button v-if="!groupsOpen && groupA.length && groupB.length" :title="t('runs.compareGroups')" @click="showGroups(true)">Compare groups</button></div>
         <div class="runs">
+          <div v-if="runFilter && !listed.length" class="muted">{{ shown(t('app.noMatch', { q: runFilter }), names) }} <button @click="runFilter = ''">Clear</button></div>
           <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId, b: r.id === compareId && !groupsOpen }">
             <button class="open" @click="open(r.id, r.task, r.active)">
               <span class="line segs"><b>{{ r.harness }}</b><span v-if="head">session {{ head.session.slice(0, 4) }}…</span><span v-if="sub">↳ subagent {{ r.agentType ?? r.agent }}</span><span v-else-if="head">main</span></span>
               <span class="line chips"><span :class="['chip', reasonTone(r.reason ?? 'running')]" :title="summaryCause(r.reason, r.turns) && t(summaryCause(r.reason, r.turns)!.k, summaryCause(r.reason, r.turns)!.p)">{{ r.reason ?? 'running' }}</span></span>
-              <span class="line muted meta"><span v-if="head?.subagents">{{ tn('count.subagents', head.subagents) }}</span><span>{{ when(r.started) }}</span><span>{{ r.turns == null ? '-' : tn('count.turns', r.turns) }}</span><span>{{ r.toolCallCount == null ? '-' : tn('count.calls', r.toolCallCount) }}</span></span>
+              <span class="line muted meta"><span v-if="head?.subagents">{{ tn('count.subagents', head.subagents) }}</span><span>{{ when(r.started) }}</span><span v-if="r.turns != null">{{ tn('count.turns', r.turns) }}</span><span v-if="r.toolCallCount != null">{{ tn('count.calls', r.toolCallCount) }}</span></span>
               <span class="line muted task" :title="shown(showableText(r.task), names)">{{ shown(showableText(r.task), names) }}</span>
             </button>
             <div v-if="(runId && !exampleOpen && r.id !== runId && !groupsOpen) || !r.agent || r.agent === 'main'" class="actions">

@@ -1202,10 +1202,54 @@ test('Start here is an h2 under the page h1, not an h5; the Workdir label names 
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
   const all_ = all(app.root)
   expect(all_.some(n => n.tag === 'h5')).toBe(false)
-  expect(all_.find(n => textOf(n) === 'Start here' && /^h\d$/.test(n.tag))!.tag).toBe('h2')
+  const sh = all_.find(n => textOf(n) === 'Start here' && /^h\d$/.test(n.tag))!
+  expect(sh.tag).toBe('h2'); expect(String(sh.props.class).split(' ')).toContain('head')
   const label = all_.find(n => n.tag === 'label' && textOf(n) === 'Workdir')!
   expect(label.props.for).toBeTruthy()
   expect(all_.find(n => n.tag === 'input' && n.props.id === label.props.for)!.props.placeholder).toBe('/path/to/project')
+})
+
+test('the run head labels its id', async () => {
+  const ex = [{ id: '059867d3', harness: 'bare', task: 'demo task', started: 1, active: false, reason: 'final' }]
+  const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': [], '/api/runs?example=1': ex, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    await press(app.root, 'PASS')
+    const h = all(headOf(app.root)!)
+    const code = h.find(n => n.tag === 'code' && textOf(n) === '059867d3')!
+    expect(code).toBeTruthy()
+    expect(h.some(n => hasClass(n, 'muted') && textOf(n) === 'run')).toBe(true)
+  } finally { es.restore() }
+})
+
+test('Example runs stays reachable after the first run', async () => {
+  const ex = [{ id: '059867d3', harness: 'bare', task: 'demo task', started: 1, active: false, reason: 'final' }]
+  const mine = [{ id: 'r1', harness: 'bare', task: 'mine', started: 2, active: false, reason: 'final' }]
+  const app = await mount({ '/api/harnesses': [{ name: 'bare' }], '/api/runs': mine, '/api/runs?example=1': ex, '/api/models': [] })
+  const es = streamsOf()
+  try {
+    all(app.root).find(n => n.tag === 'button' && /\bopen\b/.test(String(n.props.class)) && textOf(n).includes('mine'))!.props.onClick(); await settle()
+    await press(app.root, 'Example runs')
+    expect(textOf(headOf(app.root)!)).toContain('059867d3')
+  } finally { es.restore() }
+})
+
+test('a filter with no match says so; Clear brings the list back', async () => {
+  const mine = [{ id: 'r1', harness: 'bare', task: 'first task', started: 2, active: false, reason: 'final' }]
+  const app = await mount({ '/api/harnesses': [], '/api/runs': mine, '/api/models': [] })
+  const box = all(app.root).find(n => n.tag === 'input' && n.props['aria-label'] === 'Filter runs')!
+  box.value = 'zzz'; box.on.input?.forEach(f => f({ target: box })); await settle()
+  expect(textOf(app.root)).toContain(t('app.noMatch', { q: 'zzz' }))
+  expect(textOf(app.root)).not.toContain('first task')
+  await press(app.root, 'Clear')
+  expect(textOf(app.root)).not.toContain(t('app.noMatch', { q: 'zzz' }))
+  expect(textOf(app.root)).toContain('first task')
+})
+
+test('a run with no turn or call count shows no bare dash', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [{ id: 'r1', harness: 'bare', task: 'x', started: 2, active: false }], '/api/models': [] })
+  const meta = all(app.root).find(n => hasClass(n, 'meta'))!
+  expect(textOf(meta)).not.toContain('-')
 })
 
 test('folder picker rows are buttons; the empty line is not', async () => {

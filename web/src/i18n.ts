@@ -20,6 +20,7 @@ export const en = {
   'app.overwriteChanged': 'harnesses/{name}.json changed on disk since you loaded it. Overwrite it?',
   'app.modelsError': 'cannot list models: {message}',
   'app.infoError': 'cannot read what the model takes: {message}',
+  'app.noMatch': "no runs match '{q}'",
   'app.fromBench': 'Loaded {harness} from {bench}.',
   'app.fromBenchBackend': 'Its backend replaced yours: {backend} at {host}.',
   'app.fromBenchKey': 'It sends the key in {env}.',

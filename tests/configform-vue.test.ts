@@ -241,12 +241,28 @@ test('the label + field grid is the harness form\'s alone: every such rule sits 
   expect(readFileSync('web/src/Evolve.vue', 'utf8')).not.toContain('cfg')
 })
 
-test('section headings carry .section; Advanced is a .adv group with its own Loop heading before max repeats, after budget tokens', async () => {
+test('an empty model list shows no select, and the Model label names the id box', async () => {
+  const none = await render(base)
+  expect(none).not.toContain('<select id="model-pick"')
+  expect(none).toMatch(/<input type="text" id="model-pick"/)
+  const some = await render(base, ['a'])
+  expect(some).toContain('<select id="model-pick"')
+  expect(some).not.toMatch(/<input[^>]*id="model-pick"/)
+})
+
+test('Advanced has Tools and Loop · repeats sub-heads', async () => {
+  const html = await render(base)
+  const adv = html.indexOf('class="adv"')
+  expect(html.indexOf('>Tools</div>', adv)).toBeGreaterThan(adv)
+  expect(html.indexOf('>Loop · repeats</div>', adv)).toBeGreaterThan(html.indexOf('>Tools</div>', adv))
+})
+
+test('section headings carry .section; Advanced is a .adv group with its own Loop · repeats heading before max repeats, after budget tokens', async () => {
   const html = await render(base)
   for (const name of ['Harness', 'Backend', 'Model', 'System prompt', 'Model family', 'Tools', 'Tool calls', 'Loop'])
     expect(html, name).toMatch(new RegExp(`<(label|div)[^>]*class="[^"]*\\bsection\\b[^"]*"[^>]*>(<span[^>]*>)?${name}<`)) // `<`, not a space: "Model" must not pass on "Model family"
   const adv = html.indexOf('class="adv"')
-  const loop = html.indexOf('>Loop</div>', adv)
+  const loop = html.indexOf('>Loop · repeats</div>', adv)
   const budget = html.indexOf('budget tokens')
   expect(adv).toBeGreaterThan(-1)
   expect(budget).toBeGreaterThan(adv)

@@ -403,7 +403,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <T k="bench.emptyRuns"><template #runs><code>runs/*.json</code></template><template #out><code>--out</code></template></T>
       </div>
       <details v-if="files.length" class="bench-picker" :open="pickerOpen" @toggle="pickerOpen = ($event.target as HTMLDetailsElement).open"><summary ref="pickerRef">{{ file ? `Change bench · ${shown(file, names)}` : `Benches (${files.length})` }}</summary>
-      <input type="search" v-model="fileFilter" aria-label="Filter benches" placeholder="file, model">
+      <input type="search" v-model="fileFilter" aria-label="Filter benches" placeholder="file, task, harness, model">
       <div class="runs">
         <div v-for="f in shownFiles" :key="f.file" :class="{ card: 1, on: f.file === file }">
           <button class="open" @click="openFile(f.file)">

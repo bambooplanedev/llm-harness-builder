@@ -191,8 +191,8 @@ onUnmounted(() => globalThis.removeEventListener?.('keydown', onKey))
     <div v-if="keyLine() && !models.length" class="hint film-hide">{{ t('form.refreshKey') }}</div>
     <label class="section film-hide" for="model-pick" :title="t('h.model')">Model</label>
     <div class="row film-hide">
-      <select id="model-pick" ref="modelPick" :title="t('h.model')" v-model="config.backend.model"><option v-for="m in models" :key="m" :value="m">{{ m }}</option></select>
-      <input type="text" ref="modelBox" aria-label="Model id" v-model.lazy="config.backend.model" placeholder="or type a model id">
+      <select v-if="models.length" id="model-pick" ref="modelPick" :title="t('h.model')" v-model="config.backend.model"><option v-for="m in models" :key="m" :value="m">{{ m }}</option></select>
+      <input type="text" ref="modelBox" :id="models.length ? undefined : 'model-pick'" aria-label="Model id" v-model.lazy="config.backend.model" placeholder="or type a model id">
       <button aria-label="Refresh model list" title="Refresh model list" @click="emit('refreshModels')">↻</button>
     </div>
     <div v-if="modelsError" class="warn film-hide"><T :k="modelsError.k"><template #message><code>{{ modelsError.message }}</code></template></T></div>
@@ -228,6 +228,7 @@ onUnmounted(() => globalThis.removeEventListener?.('keydown', onKey))
     <div class="row"><label for="f-maxTurns" :title="t('h.maxTurns')">max turns</label><input id="f-maxTurns" :title="t('h.maxTurns')" type="number" v-model.number="config.loop.maxTurns"></div>
     <details :open="advOpen" @toggle="saveAdv(($event.target as HTMLDetailsElement).open)"><summary :title="t('h.advanced')">Advanced{{ advN ? ` · ${advN} set` : '' }}</summary>
     <div class="adv">
+    <div class="label">Tools</div>
     <label class="check" :title="t('h.guard')"><input type="checkbox" :title="t('h.guard')" :checked="!!config.tools.requireReadBeforeEdit" @change="toggleGuard(($event.target as HTMLInputElement).checked)"> refuse to edit a file that has not been read</label>
     <div class="row"><label for="f-editMissEscalation" :title="t('h.escalation')">edit misses before a re-read note</label><input id="f-editMissEscalation" :title="t('h.escalation')" type="number" min="1" :value="config.tools.editMissEscalation ?? ''" @change="setEscalation($event.target as HTMLInputElement)"></div>
     <div class="row"><label for="f-readMaxBytes" :title="t('h.readMax')">read_file max bytes</label><input id="f-readMaxBytes" :title="t('h.readMax')" type="number" min="1" placeholder="4194304 (default)" :value="config.tools.readMaxBytes ?? ''" @change="setToolLimit('readMaxBytes', $event.target as HTMLInputElement)"></div>
@@ -251,7 +252,7 @@ onUnmounted(() => globalThis.removeEventListener?.('keydown', onKey))
       <label for="f-maxToolOutputChars" :title="t('h.maxToolOutput')">max tool output chars</label><input id="f-maxToolOutputChars" :title="t('h.maxToolOutput')" type="number" min="1" :value="config.context?.maxToolOutputChars ?? ''" @change="setContext('maxToolOutputChars', $event.target as HTMLInputElement)">
       <label for="f-budgetTokens" :title="t('h.budget')">budget tokens</label><input id="f-budgetTokens" :title="t('h.budget')" type="number" min="0" :value="config.context?.budgetTokens ?? ''" @change="setContext('budgetTokens', $event.target as HTMLInputElement)">
     </div>
-    <div class="label">Loop</div>
+    <div class="label">Loop · repeats</div>
     <div class="row">
       <label for="f-maxRepeats" :title="t('h.maxRepeats')">max repeats</label><input id="f-maxRepeats" :title="t('h.maxRepeats')" type="number" min="0" :value="config.loop.maxRepeats ?? ''" @change="setLoop('maxRepeats', $event.target as HTMLInputElement)">
       <label for="f-freshContext" :title="t('h.freshContext')">fresh context</label><input id="f-freshContext" :title="t('h.freshContext')" type="number" min="1" :value="config.loop.freshContext ?? ''" @change="setLoop('freshContext', $event.target as HTMLInputElement)">

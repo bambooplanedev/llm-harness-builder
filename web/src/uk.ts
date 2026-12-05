@@ -15,6 +15,7 @@ export const uk: Record<Key, string> = {
   'app.overwriteChanged': 'harnesses/{name}.json змінився на диску після того, як ви його завантажили. Перезаписати його?',
   'app.modelsError': 'не вдалося отримати список моделей: {message}',
   'app.infoError': 'не вдалося дізнатися, що приймає модель: {message}',
+  'app.noMatch': 'жодний запуск не збігається з \'{q}\'',
   'app.fromBench': 'Харнес {harness} завантажено з {bench}.',
   'app.fromBenchBackend': 'Його бекенд замінив ваш: {backend} на {host}.',
   'app.fromBenchKey': 'Ключ він бере з {env}.',
