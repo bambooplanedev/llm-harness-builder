@@ -123,12 +123,6 @@ export const benchFileName = (d: Date): string => `bench-${stamp(d)}.json`
 /** Lower-middle element of the numerically sorted copy; [] → 0. Never mutates xs. */
 export const median = (xs: number[]): number => xs.length ? [...xs].sort((a, b) => a - b)[(xs.length - 1) >> 1] : 0
 
-/** Four of five `bare` runs are over 900 s: 1800s reads worse than 30:00. */
-export const mmss = (ms: number): string => {
-  const s = Math.round(ms / 1000)
-  return s < 120 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
-
 /** 95% Wilson score interval of a PASS rate, as [low, high] in 0..1; no runs → undefined. At n = 3 it is wide on purpose: 1/3 is 0.06–0.79. */
 export function wilson(pass: number, n: number, z = 1.96): [number, number] | undefined {
   if (n <= 0) return undefined

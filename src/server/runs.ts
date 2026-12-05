@@ -10,7 +10,8 @@ import type { Backend, Delta } from '../core/backends/types.js'
 import { benchModels, taskLabel, cut, type BenchResult, type BenchFile, type ActiveTrace } from '../core/bench.js'
 import { analyzeTrace, analysisCells, type AnalysisCells } from '../core/analyze.js'
 
-export type RunSummary = { id: string; harness: string; task: string; workdir: string; started: number; reason?: string; turns?: number; toolCallCount?: number; active: boolean; session?: string; agent?: string; parent?: string; agentType?: string }
+/** `check`: what checked the run, true for PASS: its bench's verdict, else a final check right before its end; absent when nothing did. */
+export type RunSummary = { id: string; harness: string; task: string; workdir: string; started: number; reason?: string; turns?: number; toolCallCount?: number; check?: boolean; active: boolean; session?: string; agent?: string; parent?: string; agentType?: string }
 /** Live-only: fanned out to listeners, never written to the run file, no seq. */
 export type DeltaMsg = Delta & { type: 'delta' }
 type Listener = (e: HarnessEvent | DeltaMsg) => void
@@ -22,8 +23,8 @@ const CHUNK = 64 * 1024
 /** Safe single path segment: no separators, so path.join can never leave the directory. */
 export const safeName = (n: string) => /^[\w.-]{1,64}$/.test(n)
 
-/** First and last line of a run file without reading it whole: run files grow to hundreds of KB and are listed on every page load. */
-async function firstAndLastLine(file: string): Promise<[string, string]> {
+/** First and last line of a run file, and the one before the last when it is whole, without reading it whole: run files grow to hundreds of KB and are listed on every page load. */
+async function firstAndLastLine(file: string): Promise<[string, string, string?]> {
   const fh = await open(file, 'r')
   try {
     const { size } = await fh.stat()
@@ -31,12 +32,12 @@ async function firstAndLastLine(file: string): Promise<[string, string]> {
       const head = Buffer.alloc(CHUNK), tail = Buffer.alloc(CHUNK)
       await fh.read(head, 0, CHUNK, 0); await fh.read(tail, 0, CHUNK, size - CHUNK)
       const h = head.toString('utf8'), t = tail.toString('utf8').trimEnd()
-      const hn = h.indexOf('\n'), tn = t.lastIndexOf('\n')
-      if (hn !== -1 && tn !== -1) return [h.slice(0, hn), t.slice(tn + 1)]
+      const hn = h.indexOf('\n'), tn = t.lastIndexOf('\n'), pn = t.lastIndexOf('\n', tn - 1)
+      if (hn !== -1 && tn !== -1) return [h.slice(0, hn), t.slice(tn + 1), pn === -1 ? undefined : t.slice(pn + 1, tn)]
     }
   } finally { await fh.close() }
   const lines = (await readFile(file, 'utf8')).trim().split('\n')
-  return [lines[0], lines[lines.length - 1]]
+  return [lines[0], lines[lines.length - 1], lines.length > 2 ? lines[lines.length - 2] : undefined]
 }
 
 /** Thrown by start() when another run is already active in the same realpath'd workdir. */
@@ -170,15 +171,23 @@ export class RunStore {
   async list(): Promise<RunSummary[]> {
     await mkdir(this.dir, { recursive: true })
     const out: RunSummary[] = []
+    // A bench checks its runs itself and keeps the verdict in its JSON, untrusted: the trace has no final_check for it.
+    const benched = new Map<unknown, boolean>()
+    for (const { result } of await this.benchFiles()) for (const h of result.harnesses) for (const r of Array.isArray(h.runs) ? h.runs : [])
+      if (r?.verdict === 'PASS' || r?.verdict === 'FAIL') benched.set(r.trace, r.verdict === 'PASS')
     for (const f of await readdir(this.dir)) {
       if (!f.endsWith('.jsonl')) continue
       try {
-        const [first, last] = await firstAndLastLine(path.join(this.dir, f))
+        const [first, last, prev] = await firstAndLastLine(path.join(this.dir, f))
         if (!first) continue
         const meta = (JSON.parse(first) as Meta).meta
         const lastEv = last !== first ? JSON.parse(last) : null
         const done = lastEv?.type === 'done' ? lastEv : undefined
-        const r: RunSummary = { id: meta.id, harness: meta.harness, task: meta.task, workdir: meta.workdir, started: meta.started, reason: done?.reason, turns: done?.turns, toolCallCount: done?.toolCallCount, active: this.isActive(meta.id) }
+        // untilBash: a run that ends on its check ends right after it, PASS as final, FAIL as whatever stopped it then
+        let before: { type?: unknown; passed?: unknown } | undefined
+        try { before = done && prev ? JSON.parse(prev) : undefined } catch { /* a torn line: no check read, the run is still listed */ }
+        const check = benched.get(meta.id) ?? (before?.type === 'final_check' ? before.passed === true : undefined)
+        const r: RunSummary = { id: meta.id, harness: meta.harness, task: meta.task, workdir: meta.workdir, started: meta.started, reason: done?.reason, turns: done?.turns, toolCallCount: done?.toolCallCount, ...check !== undefined && { check }, active: this.isActive(meta.id) }
         for (const k of ['session', 'agent', 'parent', 'agentType'] as const) if (typeof meta[k] === 'string') r[k] = meta[k]
         out.push(r)
       } catch {

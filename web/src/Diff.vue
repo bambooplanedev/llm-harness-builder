@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { configDiff, lineDiff, skeleton, text, turnsOf, type DiffSide } from '../../src/core/diff'
-import { mmss } from '../../src/core/bench'
+import { dur } from './benchInfo'
 import { FIELD_LABEL } from '../../src/core/evolve-labels'
 import Trace from './Trace.vue'
 import { t, tn, T } from './i18n'
@@ -57,7 +57,7 @@ const hasEvents = computed(() => props.a.events.length > 0 && props.b.events.len
       <span></span>
       <div v-for="x in sides" :key="x.tag">
         <div class="who"><span :class="['chip', 'solid', x.s.run.verdict === 'PASS' ? 'ok' : 'err']">{{ x.s.run.verdict }}</span><b>{{ x.tag }} · {{ shown(x.s.name, names) }} #{{ x.s.run.round }}</b></div>
-        <div class="muted mono">{{ x.s.run.reason }} · {{ tn('count.turns', x.s.run.turns) }} · {{ tn('count.calls', x.s.run.toolCalls) }} · {{ mmss(x.s.run.ms) }}</div>
+        <div class="muted mono">{{ x.s.run.reason }} · {{ tn('count.turns', x.s.run.turns) }} · {{ tn('count.calls', x.s.run.toolCalls) }} · {{ dur(x.s.run.ms) }}</div>
       </div>
       <button @click="$emit('close')" :title="t('diff.closeTitle')" aria-label="Close comparison">×</button>
     </div>
@@ -74,7 +74,7 @@ const hasEvents = computed(() => props.a.events.length > 0 && props.b.events.len
               <span v-for="(side, k) in [sa[i], sb[i]]" :key="k" class="cell">
                 <template v-if="side">
                   <span v-for="(c, j) in side.chips" :key="j" :class="['chip', { err: c.bad }]" :title="c.truncated ? t('diff.truncated') : undefined"><template v-if="c.bad"><span aria-hidden="true">✗ </span><span class="sr-only">failed </span></template>{{ c.label }}{{ c.detail ? ` ${shown(c.detail, names)}` : '' }}{{ c.truncated ? ' ↯' : '' }}</span>
-                  <small class="muted">{{ mmss(side.ms) }} · {{ side.tokens }} tok ctx</small>
+                  <small class="muted">{{ dur(side.ms) }} · {{ side.tokens }} tok ctx</small>
                 </template>
                 <span v-else class="muted">{{ t('diff.ended') }}</span>
               </span>

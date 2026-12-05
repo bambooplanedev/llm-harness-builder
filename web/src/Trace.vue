@@ -13,7 +13,7 @@ import { isNoChange, type ReqDiff as ReqDiffT } from '../../src/core/diff'
 import { anatomies, anatomyLine } from '../../src/core/anatomy'
 import { film, filmDeep, filmText, namesIn, shown, type FilmNames } from './film'
 import { endCause } from './runInfo'
-import { analysisWords } from './benchInfo'
+import { analysisWords, dur } from './benchInfo'
 // approvable is a Boolean-typed prop, so Vue casts an ABSENT value to `false` (not `undefined`).
 // App.vue's live Workbench never passes this prop and needs the opposite default -- only a
 // finished/replayed trace (Bench.vue, Diff.vue) opts out by passing `false` explicitly.
@@ -70,10 +70,17 @@ const fold = (seq: number, text: string, never = false) => {
   return lines.length > FOLD && !never && !unfolded.has(seq) ? { text: lines.slice(0, FOLD).join('\n'), total: lines.length } : { text, total: 0 }
 }
 const toggle = (seq: number) => { if (unfolded.has(seq)) unfolded.delete(seq); else unfolded.add(seq) }
-/** "turn 2 · 1900ms · 500 tok"; the setup (turn 0) has no head. */
+/** "turn 2 · 1.9 s · 500 tok"; the setup (turn 0) has no head. */
 const turnHead = (turn: number, evs: HarnessEvent[]) => {
   const r = evs.find((e): e is Extract<HarnessEvent, { type: 'llm_response' }> => e.type === 'llm_response')
-  return `turn ${turn}` + (r ? ` · ${r.latencyMs}ms` : '') + (r?.usage?.promptTokens !== undefined ? ` · ${r.usage.promptTokens} tok` : '')
+  return `turn ${turn}` + (r ? ` · ${dur(r.latencyMs, true)}` : '') + (r?.usage?.promptTokens !== undefined ? ` · ${r.usage.promptTokens} tok` : '')
+}
+/** The notes run.ts appends to a tool's output (loop.maxRepeats, tools.editMissEscalation), apart from what the tool said: the harness at work is what is being tuned. */
+const NOTE = /\n(note: (?:identical call #\d+ (?:in this run|since the last file change)|miss #\d+ on .+ — read the file again with read_file before editing it, or rewrite it with write_file))$/
+const toolNotes = (output: string) => {
+  const notes: string[] = []
+  for (let m; (m = NOTE.exec(output)); output = output.slice(0, m.index)) notes.unshift(m[1])
+  return { body: output, notes }
 }
 const pretty = (v: unknown) => JSON.stringify(v, null, 2)
 /** The raw request/response dump, once per event object: a live delta re-renders every turn, and an event never changes after it arrives (a film copy is a new object). */
@@ -196,7 +203,10 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
       <div v-else-if="e.type === 'mcp_server_start'" class="ev tool_call">
         mcp <code>{{ e.server }}</code>: {{ mcpCounts(e) }}
       </div>
-      <div v-else-if="e.type === 'tool_result'" class="ev tool_result" :class="{ err: e.error }">{{ fold(e.seq, e.output, e.error).text }} <button v-if="fold(e.seq, e.output, e.error).total" class="link" @click="toggle(e.seq)">show all ({{ fold(e.seq, e.output, e.error).total }} lines)</button><small v-if="e.truncated" class="warn"> [truncated]</small><small v-if="stubbedAt.has(e.callId)" class="stubbed"> [stubbed at t{{ stubbedAt.get(e.callId) }}]</small></div>
+      <template v-else-if="e.type === 'tool_result'">
+        <div class="ev tool_result" :class="{ err: e.error }">{{ fold(e.seq, toolNotes(e.output).body, e.error).text }} <button v-if="fold(e.seq, toolNotes(e.output).body, e.error).total" class="link" @click="toggle(e.seq)">show all ({{ fold(e.seq, toolNotes(e.output).body, e.error).total }} lines)</button><small v-if="e.truncated" class="warn"> [truncated]</small><small v-if="stubbedAt.has(e.callId)" class="stubbed"> [stubbed at t{{ stubbedAt.get(e.callId) }}]</small></div>
+        <div v-for="(n, i) in toolNotes(e.output).notes" :key="i" class="ev harness">{{ n }}</div>
+      </template>
       <div v-else-if="e.type === 'error'" class="ev error">{{ e.message }}<br>{{ e.body }}</div>
       <div v-else-if="e.type === 'done'" class="ev" :class="{ parse_error: e.reason === 'final' && e.toolCallCount === 0 }"><b>done: {{ e.reason }}</b> · {{ e.turns }} turns · {{ e.toolCallCount }} tool calls<span v-if="endText"> · {{ endText }}</span><span v-if="e.reason === 'final' && e.toolCallCount === 0"> · {{ t('trace.quit') }}</span></div>
     </template>

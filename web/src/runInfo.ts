@@ -67,15 +67,25 @@ export function endCause(events: HarnessEvent[]): { k: Key; p?: Record<string, s
 /** Green is for PASS alone: a final answer is neutral, a run that ran into a wall red, the rest (turns, loop, abort) amber. */
 export const reasonTone = (r: string) => r === 'final' ? '' : r.endsWith('error') ? 'err' : 'warn'
 
-/** What a finished run came to: the first line of its answer (`done.text`, else the last reply) and the last check, both printable. */
-export function outcome(events: HarnessEvent[]): { answer?: string; check?: { passed: boolean; command: string } } {
+/** PASS/FAIL of a run summary's `check`, '' when nothing checked the run. */
+export const checkVerdict = (check?: boolean): '' | 'PASS' | 'FAIL' => check === undefined ? '' : check ? 'PASS' : 'FAIL'
+/** The end chip's text: `final` alone reads as success, so a final answer nothing checked says so. */
+export const reasonLabel = (reason: string | undefined, verdict: string) => reason === 'final' && !verdict ? 'final · unchecked' : reason ?? 'running'
+
+/**
+ * What a finished run came to: the first line of its answer (`done.text`, else the last reply), cut at 160 characters with
+ * an ellipsis; `final` says whether it is an answer at all or only the last reply of a run that stopped; and the last check. All printable.
+ */
+export function outcome(events: HarnessEvent[]): { answer?: string; final: boolean; check?: { passed: boolean; command: string } } {
   const done = events[lastIndex(events, 'done')]
   const reply = events[lastIndex(events, 'llm_response')]
   const text = (done?.type === 'done' && done.text) || (reply?.type === 'llm_response' && reply.content) || ''
   const line = String(text).split('\n').find(l => l.trim())
+  const chars = [...line?.trim() ?? '']
   const fc = events[lastIndex(events, 'final_check')]
   return {
-    answer: line === undefined ? undefined : showableText([...line.trim()].slice(0, 160).join('')),
+    answer: line === undefined ? undefined : showableText(chars.length > 160 ? `${chars.slice(0, 160).join('')}…` : chars.join('')),
+    final: done?.type === 'done' && done.reason === 'final',
     check: fc?.type === 'final_check' ? { passed: fc.passed, command: showableText(String(fc.command ?? '')) } : undefined,
   }
 }

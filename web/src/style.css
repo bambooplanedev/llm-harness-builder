@@ -103,6 +103,8 @@ label[title], .label[title], .label > span[title], th[title], summary[title] { t
 .ev.tool_call::before { content: 'call'; color: var(--text); }
 .ev.tool_result::before { content: 'result'; }
 .ev.tool_result { color: var(--muted); }
+/* What run.ts appended to a tool's output: the harness speaking, not the tool. */
+.ev.harness::before { content: 'harness'; color: var(--text); }
 .ev.parse_error::before { content: 'warn'; color: var(--warn); }
 .ev.error::before, .ev.err::before { content: 'error'; color: var(--err); }
 .ev.approval::before { content: 'ask'; color: var(--warn); }
@@ -172,7 +174,8 @@ details.inspector pre { max-height: 300px; overflow: auto; background: var(--sun
 .rail .meta, .bench-head .meta, .rail .segs { display: flex; flex-wrap: wrap; column-gap: 10px; }
 /* but the models: a long --models list wraps between its names, and the pane never scrolls sideways. */
 .bench-head .meta > span.models { white-space: normal; overflow-wrap: anywhere; }
-.bench-head .again { display: flex; align-items: center; gap: 8px; }
+.bench-head .again { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 40ch; flex-shrink: 0; }
+.bench-head .again .hint { flex-basis: 100%; margin: 0; }
 .bench-head .again input { width: 5em; }
 .bench-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .new-bench { padding: 4px 14px 12px; }

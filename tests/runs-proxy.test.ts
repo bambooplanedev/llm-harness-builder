@@ -62,3 +62,22 @@ test('list() carries the Claude Code session fields from meta', async () => {
   const plain = list.find(r => r.id === 'plain001')!
   for (const k of ['session', 'agent', 'parent', 'agentType']) expect(plain).not.toHaveProperty(k)
 })
+
+test('list() carries what checked a run: a final check right before its end, else nothing; a bench\'s verdict wins', async () => {
+  const dir = await tmp('lhb-runs-')
+  const run = (id: string, ...evs: object[]) => writeFile(join(dir, `${id}.jsonl`), [{ meta: { id, harness: 'h', task: 't', workdir: '', started: 1 } }, ...evs].map(e => JSON.stringify(e)).join('\n') + '\n')
+  const check = (passed: boolean) => ({ seq: 1, turn: 2, ts: 1, type: 'final_check', command: 'npm test', passed, output: '' })
+  const done = (reason: string) => ({ seq: 2, turn: 2, ts: 1, type: 'done', reason, turns: 2, toolCallCount: 1 })
+  const reply = { seq: 1, turn: 2, ts: 1, type: 'llm_response', raw: {}, content: 'x', latencyMs: 1 }
+  await run('pass0001', check(true), done('final'))
+  await run('fail0001', check(false), done('repeat_loop'))
+  await run('unch0001', reply, done('final'))
+  await run('earl0001', check(false), reply, done('max_turns')) // the check is not what it ended on
+  await run('torn0001', '{"seq":1,"ty' as never, done('final'))
+  await run('bnch0001', reply, done('final'))
+  await writeFile(join(dir, 'b.json'), JSON.stringify({ version: 1, date: '2026-01-01', harnesses: [{ name: 'h', config: { backend: {} },
+    runs: [{ trace: 'bnch0001', verdict: 'FAIL' }, { trace: 'pass0001', verdict: 'nonsense' }, null] }] }))
+  const list = await new RunStore(dir).list(), of = (id: string) => list.find(r => r.id === id)!
+  expect(['pass0001', 'fail0001', 'bnch0001'].map(id => of(id).check)).toEqual([true, false, false])
+  for (const id of ['unch0001', 'earl0001', 'torn0001']) expect(of(id), id).not.toHaveProperty('check')
+})

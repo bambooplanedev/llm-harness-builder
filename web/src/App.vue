@@ -19,7 +19,7 @@ import Groups from './Groups.vue'
 import Preview from './Preview.vue'
 import { t, tn, T, lang, LANGS, langName, setLang, type Key } from './i18n'
 import { shown, namesIn, film, setFilm } from './film'
-import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel, outcome } from './runInfo'
+import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel, outcome, checkVerdict, reasonLabel } from './runInfo'
 
 /** Read before any ref and any watch: the restored form is the first value, so restoring asks the server nothing more. */
 const draft = readDraft()
@@ -195,7 +195,7 @@ const when = (ms: number) => fmt.value.format(ms)
 const runName = (r: RunSummary) => shown(r.harness ? `${r.harness} ${when(r.started)}` : showableText(r.task), names.value)
 const listed = computed(() => {
   const groups = new Map<string, RunSummary[]>(), seen = new Set<string>()
-  const q = runFilter.value.toLowerCase(), kept = runs.value.filter(r => !q || `${r.harness}${shown(r.task, names.value)}${r.reason ?? ''}${r.id}`.toLowerCase().includes(q))
+  const q = runFilter.value.toLowerCase(), kept = runs.value.filter(r => !q || `${r.harness}${shown(r.task, names.value)}${reasonLabel(r.reason, checkVerdict(r.check))}${checkVerdict(r.check)}${r.id}`.toLowerCase().includes(q))
   for (const r of kept) if (r.session) groups.set(r.session, [...(groups.get(r.session) ?? []), r])
   const out: { r: RunSummary; head?: { session: string; subagents: number }; sub?: boolean }[] = []
   for (const r of kept) {
@@ -263,6 +263,8 @@ const head = computed(() => runs.value.find(r => r.id === runId.value) ?? exampl
 const runHarness = computed(() => head.value?.harness ?? config.value.name)
 const doneReason = computed(() => { const d = events.value.filter(e => e.type === 'done').pop(); return d?.type === 'done' ? d.reason : undefined })
 const runModelName = computed(() => runModel(events.value) ?? '')
+/** PASS/FAIL of the open run: a recorded example's, Check's on the demo, else what checked the run (its summary, as in the rail). */
+const headVerdict = computed(() => exampleVerdict.value || verdict.value || checkVerdict(head.value?.check))
 /** Why the run ended, masked in film mode: its message may quote any model the trace names. */
 const endText = computed(() => {
   const c = endCause(events.value)
@@ -466,9 +468,9 @@ watch(() => config.value.backend.model, () => {
           <span>{{ shown(runModelName, { ...names, models: [...names.models, runModelName] }) }}</span>
           <span class="muted">run</span> <code>{{ runId }}</code>
           <span v-if="head" class="muted">{{ new Date(head.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span>
-          <span :class="['chip', reasonTone(doneReason ?? 'running')]" :title="doneReason === 'final' ? t('run.finalTitle') : undefined">{{ doneReason ?? 'running' }}</span>
+          <span :class="['chip', reasonTone(doneReason ?? 'running')]" :title="doneReason === 'final' ? t('run.finalTitle') : undefined">{{ reasonLabel(doneReason, headVerdict) }}</span>
           <span v-if="endText" class="muted">{{ endText }}</span>
-          <span v-if="exampleVerdict || verdict" :class="['chip', 'solid', (exampleVerdict || verdict) === 'PASS' ? 'ok' : 'err']">{{ exampleVerdict || verdict }}</span>
+          <span v-if="headVerdict" :class="['chip', 'solid', headVerdict === 'PASS' ? 'ok' : 'err']">{{ headVerdict }}</span>
           <button v-if="!exampleOpen && harnessNames.includes(runHarness)" :title="shown(`${runHarness}: ${t('run.loadHint')}`, names)" @click="load(runHarness, true)">Load into form</button>
           <template v-if="compareId"><span>· vs <b>{{ runs.find(r => r.id === compareId)?.harness }}</b> <code>{{ compareId }}</code></span><button class="link" @click="compareWith('')">Stop comparing</button></template>
           <span v-if="compareError" class="muted">{{ compareError }}</span>
@@ -476,7 +478,7 @@ watch(() => config.value.backend.model, () => {
           <button aria-label="Close run" @click="close">×</button>
         </div>
         <div v-if="doneReason" class="outcome">
-          <span>{{ ended.answer === undefined ? t('run.noAnswer') : shown(t('run.answer', { text: ended.answer }), outcomeNames) }}</span>
+          <span>{{ ended.answer === undefined ? t('run.noAnswer') : shown(t(ended.final ? 'run.answer' : 'run.lastReply', { text: ended.answer }), outcomeNames) }}</span>
           <span v-if="ended.check" :class="ended.check.passed ? 'ok' : 'err'">{{ shown(t(ended.check.passed ? 'run.checkPassed' : 'run.checkFailed', { cmd: ended.check.command }), outcomeNames) }}</span>
         </div>
         <ContextBar :events="events" :num-ctx="runWindow(events)" />
@@ -503,7 +505,7 @@ watch(() => config.value.backend.model, () => {
           <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId, b: r.id === compareId && !groupsOpen }">
             <button class="open" @click="open(r.id, r.task, r.active)">
               <span class="line segs"><b>{{ r.harness }}</b><span v-if="head">session {{ head.session.slice(0, 4) }}…</span><span v-if="sub">↳ subagent {{ r.agentType ?? r.agent }}</span><span v-else-if="head">main</span></span>
-              <span class="line chips"><span :class="['chip', reasonTone(r.reason ?? 'running')]" :title="summaryCause(r.reason, r.turns) && t(summaryCause(r.reason, r.turns)!.k, summaryCause(r.reason, r.turns)!.p)">{{ r.reason ?? 'running' }}</span></span>
+              <span class="line chips"><span :class="['chip', reasonTone(r.reason ?? 'running')]" :title="summaryCause(r.reason, r.turns) && t(summaryCause(r.reason, r.turns)!.k, summaryCause(r.reason, r.turns)!.p)">{{ reasonLabel(r.reason, checkVerdict(r.check)) }}</span> <span v-if="r.check !== undefined" :class="['chip', 'solid', r.check ? 'ok' : 'err']">{{ checkVerdict(r.check) }}</span></span>
               <span class="line muted meta"><span v-if="head?.subagents">{{ tn('count.subagents', head.subagents) }}</span><span>{{ when(r.started) }}</span><span v-if="r.turns != null">{{ tn('count.turns', r.turns) }}</span><span v-if="r.toolCallCount != null">{{ tn('count.calls', r.toolCallCount) }}</span></span>
               <span class="line muted task" :title="shown(showableText(r.task), names)">{{ shown(showableText(r.task), names) }}</span>
             </button>
