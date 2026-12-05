@@ -58,6 +58,24 @@ test('readDraft strips each of these when another build stored them', () => {
   expect(d.base.hooks).toEqual({ userPrompt: { command: '/bin/hook', args: ['a'] } })
 })
 
+test('writeDraft drops an MCP entry or hook that is not an object', () => {
+  const s = store()
+  const c = harness({ mcpServers: { GITHUB_PERSONAL_ACCESS_TOKEN: 'ghp_pasted', gh: ['--token', 'ghp_arr'], ok: { command: 'npx' } } as never, hooks: { userPrompt: 'hook-pasted' } as never })
+  writeDraft(draft({ config: c, base: c }), s)
+  const raw = s.m.get(DRAFT_KEY)!
+  for (const secret of ['ghp_pasted', 'ghp_arr', 'hook-pasted']) expect(raw).not.toContain(secret)
+  expect(JSON.parse(raw).config.mcpServers).toEqual({ ok: { command: 'npx' } })
+  expect(readDraft(store(JSON.stringify(draft({ config: c, base: c }))))!.config.mcpServers).toEqual({ ok: { command: 'npx' } })
+})
+
+test('writeDraft drops credentials from a baseUrl that is not an http(s) URL', () => {
+  for (const baseUrl of ['someone:pw-secret@api.example.com/v1', 'https://someone:pw-secret@', 'http://someone:pw-secret@api.example.com:80x/v1']) {
+    const s = store(), c = backend({ baseUrl })
+    writeDraft(draft({ config: c, base: c }), s)
+    expect(s.m.get(DRAFT_KEY), baseUrl).not.toContain('pw-secret')
+  }
+})
+
 test('readDraft returns null and removes the item for: bad JSON, v 2, string config, tools.enabled not an array, bashEnv "HOME", name 5, systemPrompt 5, loaded "../x", loaded "a\\u202eb"', () => {
   const ok = draft({ loaded: 'tuned.v1' })
   expect(readDraft(store(JSON.stringify(ok)))).not.toBeNull() // each case below differs from this one in one place

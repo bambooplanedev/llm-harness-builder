@@ -22,13 +22,14 @@ function clean(c: HarnessConfig): HarnessConfig {
   const b = o.backend
   if (isObj(b)) {
     if (!(typeof b.apiKeyEnv === 'string' && KEY_ENV.test(b.apiKeyEnv))) delete b.apiKeyEnv
-    try {
-      const u = new URL(String(b.baseUrl))
+    let u: URL | undefined
+    try { u = new URL(String(b.baseUrl)) } catch { /* not a URL */ }
+    if (u && /^https?:$/.test(u.protocol)) {
       if (u.username || u.password) { u.username = ''; u.password = ''; b.baseUrl = u.href }
-    } catch { /* not a URL: no credentials to find in it */ }
+    } else if (typeof b.baseUrl === 'string') b.baseUrl = b.baseUrl.replace(/^([a-z][\w+.-]*:\/\/)?[^/?#@]*@/i, '$1') // `userinfo@` before any path
   }
-  if (isObj(o.mcpServers)) for (const s of Object.values(o.mcpServers)) only(s, MCP_SERVER_KEYS)
-  if (isObj(o.hooks)) only(o.hooks.userPrompt, HOOK_KEYS)
+  if (isObj(o.mcpServers)) for (const [k, s] of Object.entries(o.mcpServers)) { if (isObj(s)) only(s, MCP_SERVER_KEYS); else delete o.mcpServers[k] }
+  if (isObj(o.hooks)) { if (isObj(o.hooks.userPrompt)) only(o.hooks.userPrompt, HOOK_KEYS); else delete o.hooks.userPrompt }
   return o
 }
 
