@@ -146,6 +146,10 @@ function onKey(e: KeyboardEvent) {
   if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || !(e.code === 'KeyS' || e.key.toLowerCase() === 's')) return
   e.preventDefault()
   if (e.repeat || props.saving || mcpErr.value) return
+  // The box being typed in commits first, as the blur of a click on Save as would; focus stays. A text box only: a checkbox
+  // or a select has had its change already, and another would flip a tool.
+  const el = globalThis.document?.activeElement as HTMLInputElement | null | undefined
+  if (el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio'].includes(el.type)))) el.dispatchEvent(new Event('change', { bubbles: true }))
   emit('saveAs', saveName.value)
 }
 onMounted(() => globalThis.addEventListener?.('keydown', onKey))

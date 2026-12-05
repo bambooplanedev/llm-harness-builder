@@ -20,6 +20,7 @@ export const uk: Record<Key, string> = {
   'app.fromBenchBackend': 'Його бекенд замінив ваш: {backend} на {host}.',
   'app.fromBenchKey': 'Ключ він бере з {env}.',
   'app.restored': 'Відновлено незбережену чернетку',
+  'app.restoredStripped': 'Ключі, токени, env і headers MCP ніколи не зберігаються в чернетці: введіть їх знову перед збереженням.',
   'start.title': 'Почніть звідси',
   'start.lede': 'Дізнайтеся, що ваш харнес насправді надсилає моделі і чому прогін падає.',
   'start.example': 'Відкрийте приклад прогону: {pass} і {fail} — модель не потрібна.',

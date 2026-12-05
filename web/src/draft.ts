@@ -3,8 +3,9 @@ import { KEY_ENV, MCP_SERVER_KEYS, HOOK_KEYS } from '../../src/core/config'
 import { NEW_HARNESS } from './advanced'
 
 /** What a reload gives back: the form, the harness it is compared with, the harness it came from, and the composer.
- *  Kept in sessionStorage, so it lasts as long as the tab. */
-export type Draft = { v: 1; config: HarnessConfig; base: HarnessConfig; loaded: string; loadedFile: string; workdir: string; task: string }
+ *  Kept in sessionStorage, so it lasts as long as the tab. `stripped`: the form lost a secret on its way into the draft, so
+ *  a restored form is not the file it came from; `loadedFile` is then '', and Save as asks. Absent in a stored draft: false. */
+export type Draft = { v: 1; config: HarnessConfig; base: HarnessConfig; loaded: string; loadedFile: string; workdir: string; task: string; stripped: boolean }
 export const DRAFT_KEY = 'lhb.draft'
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 type Obj = Record<string, unknown>
@@ -32,6 +33,8 @@ function clean(c: HarnessConfig): HarnessConfig {
   if (isObj(o.hooks)) { if (isObj(o.hooks.userPrompt)) only(o.hooks.userPrompt, HOOK_KEYS); else delete o.hooks.userPrompt }
   return o
 }
+/** Whether `clean` took anything out of `c`: what a reload of the form would lose. */
+const lost = (c: HarnessConfig, cleaned: HarnessConfig) => JSON.stringify(cleaned) !== JSON.stringify(c)
 
 /** Each leaf of `def` that holds a string, number or boolean is of that type in `o`, or absent. A number box the
  *  user emptied holds ''. */
@@ -56,11 +59,14 @@ function shaped(c: unknown): HarnessConfig | undefined {
 function parse(raw: string): Draft | null {
   let d: unknown
   try { d = JSON.parse(raw) } catch { return null }
-  if (!isObj(d) || d.v !== 1 || typeof d.workdir !== 'string' || typeof d.task !== 'string' || typeof d.loadedFile !== 'string') return null
+  if (!isObj(d) || d.v !== 1 || typeof d.workdir !== 'string' || typeof d.task !== 'string' || typeof d.loadedFile !== 'string'
+    || !(d.stripped === undefined || typeof d.stripped === 'boolean')) return null
   // RegExp.test would take the number 5 as "5": the type is checked first.
   if (!(d.loaded === '' || (typeof d.loaded === 'string' && /^[\w.-]{1,64}$/.test(d.loaded) && !d.loaded.includes('..')))) return null
   const config = shaped(d.config), base = shaped(d.base)
-  return config && base ? { v: 1, config: clean(config), base: clean(base), loaded: d.loaded, loadedFile: d.loadedFile, workdir: d.workdir, task: d.task } : null
+  if (!config || !base) return null
+  const kept = clean(config), stripped = d.stripped === true || lost(config, kept)
+  return { v: 1, config: kept, base: clean(base), loaded: d.loaded, loadedFile: stripped ? '' : d.loadedFile, workdir: d.workdir, task: d.task, stripped }
 }
 
 /** The tab's draft. One that is not of this page's shape is removed, so the next reload does not meet it again; one
@@ -76,7 +82,10 @@ export function readDraft(s?: Store): Draft | null {
 }
 
 export function writeDraft(d: Draft, s?: Store): void {
-  try { (s ?? globalThis.sessionStorage).setItem(DRAFT_KEY, JSON.stringify({ ...d, config: clean(d.config), base: clean(d.base) })) }
+  try {
+    const config = clean(d.config), stripped = !!d.stripped || lost(d.config, config) // once lost, lost until App says otherwise
+    ;(s ?? globalThis.sessionStorage).setItem(DRAFT_KEY, JSON.stringify({ ...d, config, base: clean(d.base), ...stripped ? { loadedFile: '' } : {}, stripped }))
+  }
   catch { clearDraft(s) } // full or refused: an older draft must not come back in place of this one
 }
 

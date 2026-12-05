@@ -197,3 +197,18 @@ test('readDraft writes back what it stripped: the stored string no longer holds 
   readDraft(full)
   expect(full.m.has(DRAFT_KEY)).toBe(false)
 })
+
+test('a form that loses a secret on its way into the draft is stored stripped, with no loadedFile; a clean one keeps its loadedFile', () => {
+  const s = store(), file = 'ab'.repeat(32), kept = () => JSON.parse(s.m.get(DRAFT_KEY)!)
+  const env = harness({ mcpServers: { gh: { command: 'npx', env: { GITHUB_TOKEN: 'ghp_secret' } } } as never })
+  writeDraft(draft({ config: env, loadedFile: file }), s)
+  expect(kept()).toMatchObject({ stripped: true, loadedFile: '' })
+  writeDraft(draft({ loadedFile: file }), s)
+  expect(kept()).toMatchObject({ stripped: false, loadedFile: file })
+  writeDraft(draft({ loadedFile: file, stripped: true }), s) // a form restored from a stripped draft stays so
+  expect(kept()).toMatchObject({ stripped: true, loadedFile: '' })
+  // read: absent is false; one that still holds a secret is read stripped; any other value is not this page's
+  expect(readDraft(store(JSON.stringify(draft({ loadedFile: file }))))).toMatchObject({ stripped: false, loadedFile: file })
+  expect(readDraft(store(JSON.stringify(draft({ config: env, loadedFile: file }))))).toMatchObject({ stripped: true, loadedFile: '' })
+  expect(readDraft(store(JSON.stringify({ ...draft(), stripped: 'yes' })))).toBeNull()
+})

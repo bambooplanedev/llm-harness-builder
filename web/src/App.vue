@@ -43,8 +43,10 @@ async function digest(v: unknown) {
 /** The name the last Save as wrote, said under the Harness row until an edit; '' since a load, Discard or To Workbench.
  *  `saving`: from the check of the disk to the end of the write, so a second ⌘S or click does not start another. */
 const saved = ref(''); const saving = ref(false)
-/** The form came back from the tab's draft: said at the top of the stage, with Discard, until a load, a Save as or To Workbench. */
-const restored = ref(!!draft)
+/** The form came back from the tab's draft: said at the top of the stage, with Discard, until a load, a Save as or To Workbench.
+ *  `strippedDraft`: the draft lost a key, token or MCP env on the way, so the notice says to enter them again, and every later
+ *  draft keeps saying so (with no loadedFile) until the form is loaded, saved or replaced. */
+const restored = ref(!!draft); const strippedDraft = ref(draft?.stripped ?? false)
 const rebase = () => { baseConfig.value = JSON.parse(JSON.stringify(config.value)) }
 /** Edits not yet loaded or saved. `sameBackend` leaves the backend out: a load that keeps it does not throw it away. */
 const dirty = (sameBackend = false) => stable(sameBackend ? { ...config.value, backend: 0 } : config.value) !== stable(sameBackend ? { ...baseConfig.value, backend: 0 } : baseConfig.value)
@@ -195,7 +197,7 @@ async function load(name: string, keepBackend = false) {
   let c: HarnessConfig, file: string
   try { c = await api.harness(name); file = await digest(c) } catch (e) { error.value = (e as Error).message; return false } // the form and what it came from stay
   config.value = { ...c, backend: keeps ? config.value.backend : c.backend }
-  rebase(); loaded.value = name; loadedFile.value = file; saved.value = ''; restored.value = false; fromBench.value = undefined; formFolded.value = false
+  rebase(); loaded.value = name; loadedFile.value = file; saved.value = ''; restored.value = false; strippedDraft.value = false; fromBench.value = undefined; formFolded.value = false
   return true
 }
 /** Evolve's Load vN: the tab changes only once the form holds the version, so a refused discard keeps the review. */
@@ -208,8 +210,12 @@ async function saveAs(name: string) {
   try {
     let ask = ''
     if (loaded.value && name === loaded.value) {
-      try { const now = await digest(await api.harness(name)); if (!now || now !== loadedFile.value) ask = t('app.overwriteChanged', { name }) }
-      catch (e) { if ((e as { status?: number }).status !== 404) throw e } // by status: every unknown route says 'not found' too
+      try {
+        const now = await digest(await api.harness(name))
+        // nothing to compare (a draft that lost a secret, no crypto.subtle): not known to have changed, nor to be the file loaded
+        if (!now || !loadedFile.value) ask = t('app.overwrite', { name })
+        else if (now !== loadedFile.value) ask = t('app.overwriteChanged', { name })
+      } catch (e) { if ((e as { status?: number }).status !== 404) throw e } // by status: every unknown route says 'not found' too
     } else {
       // the exact name first: with both listed, Tuned writes Tuned.json
       const hit = harnessNames.value.includes(name) ? name : harnessNames.value.find(n => n.toLowerCase() === name.toLowerCase())
@@ -220,7 +226,7 @@ async function saveAs(name: string) {
     // what PUT writes, as JSON gives it back: the digest of a later GET of the file matches it
     const out = JSON.parse(JSON.stringify(outbound(config.value))), kept = JSON.parse(JSON.stringify(config.value)), file = await digest(out)
     await api.saveHarness(name, out)
-    baseConfig.value = kept; loaded.value = name; loadedFile.value = file; saved.value = name; restored.value = false; fromBench.value = undefined
+    baseConfig.value = kept; loaded.value = name; loadedFile.value = file; saved.value = name; restored.value = false; strippedDraft.value = false; fromBench.value = undefined
     await refreshLists()
   } catch (e) { error.value = (e as Error).message } finally { saving.value = false }
 }
@@ -286,7 +292,7 @@ const check = () => { verdict.value = ''; api.demoCheck(workdir.value, outbound(
 function toWorkbench(c: HarnessConfig, from: string) {
   if (!discard()) return
   const was = config.value.backend
-  config.value = JSON.parse(JSON.stringify(c)); rebase(); loaded.value = ''; saved.value = ''; restored.value = false
+  config.value = JSON.parse(JSON.stringify(c)); rebase(); loaded.value = ''; saved.value = ''; restored.value = false; strippedDraft.value = false
   const { kind, baseUrl, model, apiKeyEnv } = config.value.backend
   const changed = kind !== was.kind || baseUrl !== was.baseUrl || model !== was.model || apiKeyEnv !== was.apiKeyEnv
   fromBench.value = { harness: c.name, bench: from, ...changed ? { backend: { kind, baseUrl, model, apiKeyEnv } } : {} }
@@ -297,13 +303,13 @@ function toWorkbench(c: HarnessConfig, from: string) {
 function discardDraft() {
   if (!discard()) return
   config.value = structuredClone(NEW_HARNESS); rebase()
-  workdir.value = ''; task.value = DEMO_TASK; loaded.value = ''; loadedFile.value = ''; saved.value = ''; restored.value = false
+  workdir.value = ''; task.value = DEMO_TASK; loaded.value = ''; loadedFile.value = ''; saved.value = ''; restored.value = false; strippedDraft.value = false
   clearDraft()
 }
 /** Kept while there is anything to lose: an edit, a task of one's own, a workdir. A fresh page keeps nothing. */
-watch([config, baseConfig, workdir, task, loaded, loadedFile], () => {
+watch([config, baseConfig, workdir, task, loaded, loadedFile, strippedDraft], () => {
   if (dirty() || task.value !== DEMO_TASK || workdir.value !== '')
-    writeDraft({ v: 1, config: config.value, base: baseConfig.value, loaded: loaded.value, loadedFile: loadedFile.value, workdir: workdir.value, task: task.value })
+    writeDraft({ v: 1, config: config.value, base: baseConfig.value, loaded: loaded.value, loadedFile: loadedFile.value, workdir: workdir.value, task: task.value, stripped: strippedDraft.value })
   else clearDraft()
 }, { deep: true })
 /** The browser asks before a reload or a close only while the form holds edits that are not saved. */
@@ -377,7 +383,7 @@ watch(() => config.value.backend.model, () => {
         <ConfigForm v-model="config" v-model:mcp-error="mcpError" :models="models" :models-error="modelsError || infoError" :model-info="modelInfo" :harness-names="harnessNames" :loaded="loaded" :dirty="dirty()" :saved="saved" :saving="saving" @refresh-models="refreshModels" @load="load" @save-as="saveAs" />
       </div>
       <div class="col stage" ref="stage">
-        <div v-if="restored" class="hint" role="status">{{ t('app.restored') }} <button @click="discardDraft">Discard</button></div>
+        <div v-if="restored" class="hint" role="status">{{ t('app.restored') }}<template v-if="strippedDraft">. {{ t('app.restoredStripped') }}</template> <button @click="discardDraft">Discard</button></div>
         <div v-if="fromBench" class="hint from-bench" role="status">{{ fromBenchText }} <button aria-label="Dismiss" @click="fromBench = undefined">×</button></div>
         <template v-if="!runId || composing">
         <label for="workdir" class="film-hide" :title="t('h.workdir')">Workdir</label>

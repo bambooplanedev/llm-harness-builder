@@ -1417,14 +1417,11 @@ const stateOf = (root: N) => textOf(all(root).find(n => n.tag === 'div' && n.pro
 const counting = () => { const c = { asked: [] as string[], answer: false }; globalThis.confirm = (m?: string) => { c.asked.push(String(m)); return c.answer }; return c }
 
 test('Save as the loaded name, unchanged on disk, saves without asking', async () => {
-  // a file may hold an MCP server's env: the draft keeps only a digest of the file, never its text
-  const file = harness({ name: 'tuned', mcpServers: { fs: { command: 'npx', env: { TOKEN: 'fixture-token-7' } } } as never })
-  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': file })
+  // the draft keeps a digest of the file, never its text; a file with an MCP env: the stripped-draft tests below
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
   await app.load('tuned')
   await editPrompt(app.root, 'MINE')
-  const draft = app.storage.get(DRAFT_KEY)!
-  expect(JSON.parse(draft).loadedFile).toMatch(/^[0-9a-f]{64}$/)
-  expect(draft).not.toContain('fixture-token-7')
+  expect(JSON.parse(app.storage.get(DRAFT_KEY)!).loadedFile).toMatch(/^[0-9a-f]{64}$/)
   const c = counting()
   await press(app.root, 'Save as')
   expect(c.asked).toEqual([])
@@ -1569,6 +1566,56 @@ test('leaving Workbench removes the same keydown function; a keydown after that 
   expect(off[0][1]).toBe(on[0][1])
   keydown(app, { metaKey: true }); await settle()
   expect(puts(app)).toBe(0)
+})
+
+test('⌘S commits the box being typed in first: a model id typed without Enter is in the PUT; a focused checkbox is left alone', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  await app.type('typed-model', false) // input events only: the .lazy box takes its value on change
+  const box = all(app.root).find(n => n.props.placeholder === 'or type a model id')!
+  const fired: Event[] = []
+  const focusOn = (activeElement: object) => { (globalThis as { document?: unknown }).document = { activeElement } }
+  focusOn({ tagName: 'INPUT', type: 'text', dispatchEvent: (e: Event) => { fired.push(e); box.on.change?.forEach(f => f({ target: box })) } })
+  const q = counting()
+  keydown(app, { metaKey: true }); await settle()
+  expect(fired.map(e => [e.type, e.bubbles])).toEqual([['change', true]])
+  expect(app.calls.filter(c => c.url === '/api/harnesses/tuned' && c.body).at(-1)!.body.backend.model).toBe('typed-model')
+  focusOn({ tagName: 'INPUT', type: 'checkbox', dispatchEvent: (e: Event) => { fired.push(e) } }) // its change has happened: another would flip a tool
+  keydown(app, { metaKey: true }); await settle()
+  expect(fired).toHaveLength(1)
+  expect(puts(app)).toBe(2)
+  expect(q.asked).toEqual([])
+})
+
+// A draft that lost a key, token or MCP env says so, and its Save as never overwrites the file quietly.
+const withEnv = () => harness({ name: 'tuned', mcpServers: { fs: { command: 'npx', env: { TOKEN: 'fixture-token-7' } } } as never })
+async function reloaded(file: ReturnType<typeof harness>) {
+  const answers = { ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': file }
+  const first = await mount(answers)
+  await first.load('tuned')
+  await typeInto(first.root, 'workdir', '/tmp/w') // the form is as loaded; the workdir is what makes a draft
+  first.unmount()
+  return mount(answers, { storage: first.storage })
+}
+
+test('a reload of a loaded harness whose MCP env the draft could not keep says so; Save as asks, and no sends no PUT', async () => {
+  const app = await reloaded(withEnv())
+  expect(textOf(restoredOf(app.root)!)).toContain(en['app.restoredStripped'])
+  expect(app.storage.get(DRAFT_KEY)).not.toContain('fixture-token-7')
+  const c = counting()
+  await press(app.root, 'Save as')
+  expect(c.asked).toEqual([en['app.overwrite'].replace('{name}', 'tuned')])
+  expect(puts(app)).toBe(0)
+})
+
+test('a reload of a clean loaded harness says nothing of secrets, and Save as saves it without asking', async () => {
+  const app = await reloaded(harness({ name: 'tuned' }))
+  expect(restoredOf(app.root)).toBeDefined()
+  expect(textOf(restoredOf(app.root)!)).not.toContain(en['app.restoredStripped'])
+  const c = counting()
+  await press(app.root, 'Save as')
+  expect(c.asked).toEqual([])
+  expect(puts(app)).toBe(1)
 })
 
 // To Workbench from the open bench run's heading. Bench reads `document` (visibility, title), which this renderer has none of:
