@@ -60,6 +60,9 @@ describe('vsBase', () => {
     expect(vsBase([never, hb('b', 2, 3)], ['-', '-'])).toEqual([{ k: 'bench.vs.base' }, { k: 'bench.vs.baseNever' }])
     never.runs[0].reason = 'max_turns' // one run that ran to its end is a measurement, a poor one
     expect(vsBase([never, hb('b', 2, 3)], ['-', '-'])[1]).toMatchObject({ k: 'bench.vs.same' })
+    // a run that timed out and still passed the check measured something
+    const late = hb('a', 1, 3); late.runs.forEach(r => (r.reason = 'aborted'))
+    expect(vsBase([late, hb('b', 2, 3)], ['-', '-'])[1]).toMatchObject({ k: 'bench.vs.same' })
   })
   it('overlapping intervals read not told apart though p < 0.05, as the hint says: 8/8 against 3/8', () => {
     // Wilson 0.68–1.00 and 0.14–0.69 overlap; the permutation test, exact at 12870 labellings, says 0.026
@@ -72,7 +75,7 @@ describe('vsBase', () => {
 describe('dur', () => {
   it('seconds under two minutes, then minutes and seconds; tenths on ask, in the page language', () => {
     expect([0, 95_400, 119_400, 120_000, 252_000, 600_000].map(ms => dur(ms))).toEqual(['0 s', '95 s', '119 s', '2 min', '4 min 12 s', '10 min'])
-    expect(dur(13_931, true)).toBe('13.9 s')
+    expect([dur(13_931, true), dur(40, true), dur(500, true)]).toEqual(['13.9 s', '0.04 s', '0.5 s'])
     lang.value = 'uk'
     try { expect([dur(13_931, true), dur(252_000)]).toEqual([uk['dur.s']!.replace('{s}', '13,9'), uk['dur.ms']!.replace('{m}', '4').replace('{s}', '12')]) } finally { lang.value = 'en' }
   })

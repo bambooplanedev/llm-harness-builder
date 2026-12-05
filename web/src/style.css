@@ -174,7 +174,7 @@ details.inspector pre { max-height: 300px; overflow: auto; background: var(--sun
 .rail .meta, .bench-head .meta, .rail .segs { display: flex; flex-wrap: wrap; column-gap: 10px; }
 /* but the models: a long --models list wraps between its names, and the pane never scrolls sideways. */
 .bench-head .meta > span.models { white-space: normal; overflow-wrap: anywhere; }
-.bench-head .again { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 40ch; flex-shrink: 0; }
+.bench-head .again { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; max-width: 40ch; flex-shrink: 0; }
 .bench-head .again .hint { flex-basis: 100%; margin: 0; }
 .bench-head .again input { width: 5em; }
 .bench-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }

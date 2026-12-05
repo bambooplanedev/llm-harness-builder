@@ -33,7 +33,9 @@ Running the package with no command does the same. The page has two tabs:
     Bench tab; on a card in the Runs list the chip of `max_turns`, `repeat_loop`, `parse_failed` or
     `proxy_stopped` explains itself on hover. A run that ended on its `loop.untilBash` check, or that a
     bench checked, carries PASS or FAIL beside its reason in the Runs list and the header; a final
-    answer nothing checked reads `final · unchecked`, and the Runs filter finds all three. The
+    answer nothing checked reads `final · unchecked`, and the Runs filter finds all three. A run
+    checked where the page cannot read the verdict (an evolve run, a bench whose JSON is elsewhere)
+    keeps a plain `final`. The
     harness's own notes in a tool result (`note: identical call #N`, `note: miss #N`) get a row
     tagged `harness` under it. For an abort or an error, read the trace. While a run
     is open, Workdir and Task fold into one bar with **Edit next run**, and closing the run brings

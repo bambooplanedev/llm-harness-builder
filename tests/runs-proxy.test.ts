@@ -63,9 +63,10 @@ test('list() carries the Claude Code session fields from meta', async () => {
   for (const k of ['session', 'agent', 'parent', 'agentType']) expect(plain).not.toHaveProperty(k)
 })
 
-test('list() carries what checked a run: a final check right before its end, else nothing; a bench\'s verdict wins', async () => {
+test('list() carries what checked a run: the final check it ended on, else nothing; a bench\'s verdict wins; not known is null', async () => {
   const dir = await tmp('lhb-runs-')
-  const run = (id: string, ...evs: object[]) => writeFile(join(dir, `${id}.jsonl`), [{ meta: { id, harness: 'h', task: 't', workdir: '', started: 1 } }, ...evs].map(e => JSON.stringify(e)).join('\n') + '\n')
+  const run = (id: string, ...evs: (object | string)[]) => writeFile(join(dir, `${id}.jsonl`), [{ meta: { id, harness: 'h', task: 't', workdir: '', started: 1 } }, ...evs].map(e => typeof e === 'string' ? e : JSON.stringify(e)).join('\n') + '\n')
+  const note = { seq: 2, turn: 2, ts: 1, type: 'note_written', notes: [] }
   const check = (passed: boolean) => ({ seq: 1, turn: 2, ts: 1, type: 'final_check', command: 'npm test', passed, output: '' })
   const done = (reason: string) => ({ seq: 2, turn: 2, ts: 1, type: 'done', reason, turns: 2, toolCallCount: 1 })
   const reply = { seq: 1, turn: 2, ts: 1, type: 'llm_response', raw: {}, content: 'x', latencyMs: 1 }
@@ -73,11 +74,19 @@ test('list() carries what checked a run: a final check right before its end, els
   await run('fail0001', check(false), done('repeat_loop'))
   await run('unch0001', reply, done('final'))
   await run('earl0001', check(false), reply, done('max_turns')) // the check is not what it ended on
-  await run('torn0001', '{"seq":1,"ty' as never, done('final'))
+  await run('torn0001', '{"seq":1,"ty', done('final'))
   await run('bnch0001', reply, done('final'))
+  await run('note0001', reply, check(true), note, done('final')) // notes.enabled writes its note between the check and done
+  await writeFile(join(dir, 'evol0001.jsonl'), [{ meta: { id: 'evol0001', harness: 'h', task: 't', workdir: '', started: 1, bench: { file: 'evolve-x.json', round: 1 } } }, reply, done('final')].map(e => JSON.stringify(e)).join('\n') + '\n')
+  // past 128 KB only the tail is read: a check line longer than the tail is not known, one inside it is read
+  const pad = { seq: 0, turn: 1, ts: 1, type: 'tool_result', callId: 'c1', name: 'bash', output: 'x'.repeat(150_000) }
+  await run('bigl0001', pad, { ...check(true), output: 'y'.repeat(70_000) }, done('final'))
+  await run('bigs0001', pad, reply, check(false), done('max_turns'))
   await writeFile(join(dir, 'b.json'), JSON.stringify({ version: 1, date: '2026-01-01', harnesses: [{ name: 'h', config: { backend: {} },
     runs: [{ trace: 'bnch0001', verdict: 'FAIL' }, { trace: 'pass0001', verdict: 'nonsense' }, null] }] }))
   const list = await new RunStore(dir).list(), of = (id: string) => list.find(r => r.id === id)!
-  expect(['pass0001', 'fail0001', 'bnch0001'].map(id => of(id).check)).toEqual([true, false, false])
-  for (const id of ['unch0001', 'earl0001', 'torn0001']) expect(of(id), id).not.toHaveProperty('check')
+  expect(['pass0001', 'fail0001', 'bnch0001', 'note0001', 'bigs0001'].map(id => of(id).check)).toEqual([true, false, false, true, false])
+  // a bench or evolve run whose JSON is not here, an unreadable line before done, a check line past the tail: not known
+  expect(['evol0001', 'torn0001', 'bigl0001'].map(id => of(id).check)).toEqual([null, null, null])
+  for (const id of ['unch0001', 'earl0001']) expect(of(id), id).not.toHaveProperty('check')
 })

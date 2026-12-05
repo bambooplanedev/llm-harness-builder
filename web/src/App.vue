@@ -19,7 +19,7 @@ import Groups from './Groups.vue'
 import Preview from './Preview.vue'
 import { t, tn, T, lang, LANGS, langName, setLang, type Key } from './i18n'
 import { shown, namesIn, film, setFilm } from './film'
-import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel, outcome, checkVerdict, reasonLabel } from './runInfo'
+import { runModel, runWindow, reasonTone, nearBottom, endCause, summaryCause, kindLabel, outcome, checkVerdict, reasonLabel, endCheck } from './runInfo'
 
 /** Read before any ref and any watch: the restored form is the first value, so restoring asks the server nothing more. */
 const draft = readDraft()
@@ -102,7 +102,7 @@ const marks = ref<Record<string, 'A' | 'B'>>({})
 const groupsOpen = ref(false); const groupEvents = ref<Record<string, HarnessEvent[]>>({})
 const groupUnsubs = new Map<string, () => void>()
 const marked = (g: 'A' | 'B') => Object.keys(marks.value).filter(id => marks.value[id] === g).map(id => ({ id, events: groupEvents.value[id] ?? [] }))
-const runLabels = computed(() => Object.fromEntries(runs.value.map(r => [r.id, `${r.harness} · ${r.reason ?? 'running'}`])))
+const runLabels = computed(() => Object.fromEntries(runs.value.map(r => [r.id, [r.harness, reasonLabel(r.reason, r.check), checkVerdict(r.check)].filter(Boolean).join(' · ')])))
 /** Computed, so the comparison is worked out again only when a mark or a marked run's events change, not on every render of the page. */
 const groupA = computed(() => marked('A')), groupB = computed(() => marked('B'))
 /** One stream per marked run while the comparison is open; none otherwise. */
@@ -195,7 +195,7 @@ const when = (ms: number) => fmt.value.format(ms)
 const runName = (r: RunSummary) => shown(r.harness ? `${r.harness} ${when(r.started)}` : showableText(r.task), names.value)
 const listed = computed(() => {
   const groups = new Map<string, RunSummary[]>(), seen = new Set<string>()
-  const q = runFilter.value.toLowerCase(), kept = runs.value.filter(r => !q || `${r.harness}${shown(r.task, names.value)}${reasonLabel(r.reason, checkVerdict(r.check))}${checkVerdict(r.check)}${r.id}`.toLowerCase().includes(q))
+  const q = runFilter.value.toLowerCase(), kept = runs.value.filter(r => !q || `${r.harness}${shown(r.task, names.value)}${reasonLabel(r.reason, r.check)}${checkVerdict(r.check)}${r.id}`.toLowerCase().includes(q))
   for (const r of kept) if (r.session) groups.set(r.session, [...(groups.get(r.session) ?? []), r])
   const out: { r: RunSummary; head?: { session: string; subagents: number }; sub?: boolean }[] = []
   for (const r of kept) {
@@ -263,8 +263,12 @@ const head = computed(() => runs.value.find(r => r.id === runId.value) ?? exampl
 const runHarness = computed(() => head.value?.harness ?? config.value.name)
 const doneReason = computed(() => { const d = events.value.filter(e => e.type === 'done').pop(); return d?.type === 'done' ? d.reason : undefined })
 const runModelName = computed(() => runModel(events.value) ?? '')
-/** PASS/FAIL of the open run: a recorded example's, Check's on the demo, else what checked the run (its summary, as in the rail). */
-const headVerdict = computed(() => exampleVerdict.value || verdict.value || checkVerdict(head.value?.check))
+/** What checked the open run: a recorded example's verdict or Check's on the demo, else its summary's, as in the rail; a run that just ended has none yet, so the check its events end on. */
+const headCheck = computed(() => {
+  const v = exampleVerdict.value || verdict.value, s = head.value?.check
+  return v ? v === 'PASS' : s !== undefined ? s : endCheck(events.value)
+})
+const headVerdict = computed(() => checkVerdict(headCheck.value))
 /** Why the run ended, masked in film mode: its message may quote any model the trace names. */
 const endText = computed(() => {
   const c = endCause(events.value)
@@ -468,7 +472,7 @@ watch(() => config.value.backend.model, () => {
           <span>{{ shown(runModelName, { ...names, models: [...names.models, runModelName] }) }}</span>
           <span class="muted">run</span> <code>{{ runId }}</code>
           <span v-if="head" class="muted">{{ new Date(head.started).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) }}</span>
-          <span :class="['chip', reasonTone(doneReason ?? 'running')]" :title="doneReason === 'final' ? t('run.finalTitle') : undefined">{{ reasonLabel(doneReason, headVerdict) }}</span>
+          <span :class="['chip', reasonTone(doneReason ?? 'running')]" :title="doneReason === 'final' ? t('run.finalTitle') : undefined">{{ reasonLabel(doneReason, headCheck) }}</span>
           <span v-if="endText" class="muted">{{ endText }}</span>
           <span v-if="headVerdict" :class="['chip', 'solid', headVerdict === 'PASS' ? 'ok' : 'err']">{{ headVerdict }}</span>
           <button v-if="!exampleOpen && harnessNames.includes(runHarness)" :title="shown(`${runHarness}: ${t('run.loadHint')}`, names)" @click="load(runHarness, true)">Load into form</button>
@@ -505,7 +509,7 @@ watch(() => config.value.backend.model, () => {
           <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId, b: r.id === compareId && !groupsOpen }">
             <button class="open" @click="open(r.id, r.task, r.active)">
               <span class="line segs"><b>{{ r.harness }}</b><span v-if="head">session {{ head.session.slice(0, 4) }}…</span><span v-if="sub">↳ subagent {{ r.agentType ?? r.agent }}</span><span v-else-if="head">main</span></span>
-              <span class="line chips"><span :class="['chip', reasonTone(r.reason ?? 'running')]" :title="summaryCause(r.reason, r.turns) && t(summaryCause(r.reason, r.turns)!.k, summaryCause(r.reason, r.turns)!.p)">{{ reasonLabel(r.reason, checkVerdict(r.check)) }}</span> <span v-if="r.check !== undefined" :class="['chip', 'solid', r.check ? 'ok' : 'err']">{{ checkVerdict(r.check) }}</span></span>
+              <span class="line chips"><span :class="['chip', reasonTone(r.reason ?? 'running')]" :title="summaryCause(r.reason, r.turns) && t(summaryCause(r.reason, r.turns)!.k, summaryCause(r.reason, r.turns)!.p)">{{ reasonLabel(r.reason, r.check) }}</span> <span v-if="checkVerdict(r.check)" :class="['chip', 'solid', r.check ? 'ok' : 'err']">{{ checkVerdict(r.check) }}</span></span>
               <span class="line muted meta"><span v-if="head?.subagents">{{ tn('count.subagents', head.subagents) }}</span><span>{{ when(r.started) }}</span><span v-if="r.turns != null">{{ tn('count.turns', r.turns) }}</span><span v-if="r.toolCallCount != null">{{ tn('count.calls', r.toolCallCount) }}</span></span>
               <span class="line muted task" :title="shown(showableText(r.task), names)">{{ shown(showableText(r.task), names) }}</span>
             </button>

@@ -74,7 +74,7 @@ const hasEvents = computed(() => props.a.events.length > 0 && props.b.events.len
               <span v-for="(side, k) in [sa[i], sb[i]]" :key="k" class="cell">
                 <template v-if="side">
                   <span v-for="(c, j) in side.chips" :key="j" :class="['chip', { err: c.bad }]" :title="c.truncated ? t('diff.truncated') : undefined"><template v-if="c.bad"><span aria-hidden="true">✗ </span><span class="sr-only">failed </span></template>{{ c.label }}{{ c.detail ? ` ${shown(c.detail, names)}` : '' }}{{ c.truncated ? ' ↯' : '' }}</span>
-                  <small class="muted">{{ dur(side.ms) }} · {{ side.tokens }} tok ctx</small>
+                  <small class="muted">{{ dur(side.ms, true) }} · {{ side.tokens }} tok ctx</small>
                 </template>
                 <span v-else class="muted">{{ t('diff.ended') }}</span>
               </span>

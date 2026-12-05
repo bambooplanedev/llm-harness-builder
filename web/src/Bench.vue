@@ -501,7 +501,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           </span>
         </div>
         <div v-if="state === 'idle' || state === 'stopped'" class="warn block">{{ tn('bench.endedAt', total, { done: runs.length }) }}</div>
-        <div class="hint">{{ nSaysLine(result.n) }}</div>
+        <div v-if="nSaysLine(result.n)" class="hint">{{ nSaysLine(result.n) }}</div>
         <div v-if="runs.length" id="results" class="table-wrap">
           <table class="bench">
             <thead><tr><th v-for="c in heads" :key="c.head" :class="c.cls || undefined" :title="c.hint" :aria-describedby="`colmean-${legendIx.get(c.hint)}`">{{ c.head }}</th></tr></thead>

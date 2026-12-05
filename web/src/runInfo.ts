@@ -1,7 +1,7 @@
 import type { HarnessEvent } from './api'
 import type { Key } from './i18n'
 import type { BackendKind } from '../../src/core/config'
-import { showable, showableText } from '../../src/core/events'
+import { showable, showableText, endedOnCheck } from '../../src/core/events'
 
 /** A backend kind as the form's picker names it. */
 export const KIND_LABEL: Record<BackendKind, string> = { openai: 'openai-compatible', ollama: 'ollama (native)', anthropic: 'anthropic (native)' }
@@ -67,10 +67,12 @@ export function endCause(events: HarnessEvent[]): { k: Key; p?: Record<string, s
 /** Green is for PASS alone: a final answer is neutral, a run that ran into a wall red, the rest (turns, loop, abort) amber. */
 export const reasonTone = (r: string) => r === 'final' ? '' : r.endsWith('error') ? 'err' : 'warn'
 
-/** PASS/FAIL of a run summary's `check`, '' when nothing checked the run. */
-export const checkVerdict = (check?: boolean): '' | 'PASS' | 'FAIL' => check === undefined ? '' : check ? 'PASS' : 'FAIL'
-/** The end chip's text: `final` alone reads as success, so a final answer nothing checked says so. */
-export const reasonLabel = (reason: string | undefined, verdict: string) => reason === 'final' && !verdict ? 'final · unchecked' : reason ?? 'running'
+/** PASS/FAIL of what checked a run (a summary's `check`), '' when nothing did or it is not known. */
+export const checkVerdict = (check?: boolean | null): '' | 'PASS' | 'FAIL' => typeof check === 'boolean' ? (check ? 'PASS' : 'FAIL') : ''
+/** The end chip's text: `final` alone reads as success, so a final answer nothing checked says so; not known (null) stays `final`. */
+export const reasonLabel = (reason: string | undefined, check?: boolean | null) => reason === 'final' && check === undefined ? 'final · unchecked' : reason ?? 'running'
+/** The final check a run's events end on, by the run list's rule; undefined before `done`. */
+export const endCheck = (events: HarnessEvent[]) => { const i = lastIndex(events, 'done'); return i < 0 ? undefined : endedOnCheck(events.slice(0, i)) }
 
 /**
  * What a finished run came to: the first line of its answer (`done.text`, else the last reply), cut at 160 characters with

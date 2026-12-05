@@ -221,7 +221,7 @@ test('proxy notes render: auxiliary with model, tokens and time; compaction with
     { seq: 0, turn: 0, ts: 0, type: 'proxy_note', kind: 'auxiliary', model: 'claude-haiku-fixture', usage: { promptTokens: 12, completionTokens: 3 }, latencyMs: 40 },
     { seq: 1, turn: 1, ts: 1, type: 'proxy_note', kind: 'compaction' },
   ] as HarnessEvent[] }))
-  for (const s of ['auxiliary', 'claude-haiku-fixture', '12+3 tok', '40ms', 'compaction', en['trace.compaction']]) expect(html).toContain(s)
+  for (const s of ['auxiliary', 'claude-haiku-fixture', '12+3 tok', '0.04 s', 'compaction', en['trace.compaction']]) expect(html).toContain(s)
 })
 
 afterEach(() => setFilm(false))
@@ -565,6 +565,10 @@ test('the notes run.ts appends to a tool result get their own harness row; a not
   expect(/<div class="ev tool_result err">([^<]*)/.exec(html)![1].trim()).toBe('file text\nnote: identical call #2 since the last file change\nmore')
   expect([...html.matchAll(/<div class="ev harness">([^<]*)<\/div>/g)].map(m => m[1])).toEqual(['note: identical call #5 since the last file change',
     'note: miss #3 on a.js — read the file again with read_file before editing it, or rewrite it with write_file'])
+  // a long result is folded to its first lines: the note at its end still shows
+  const long = await render({ events: [{ seq: 0, turn: 1, ts: 0, type: 'tool_result', callId: 'c1', name: 'bash', output: `${'line\n'.repeat(40)}note: identical call #2 since the last file change` }] })
+  expect(long).toContain('show all (40 lines)')
+  expect(long).toContain('<div class="ev harness">note: identical call #2 since the last file change</div>')
 })
 
 test('latency once per turn', async () => {

@@ -4,10 +4,10 @@ import { EDIT_KINDS, type EditKind } from '../../src/core/analyze'
 import { showable } from '../../src/core/events'
 import { t, tn, lang, type Key, type PluralKey } from './i18n'
 
-/** The page's one duration format: "88 s" under two minutes (to a tenth with `tenths`), else "4 min 12 s" or "10 min". */
+/** The page's one duration format: "88 s" under two minutes (with `tenths`, "1.9 s", and "0.04 s" under a second), else "4 min 12 s" or "10 min". */
 export function dur(ms: number, tenths = false): string {
   const s = Math.round(ms / 1000)
-  if (s < 120) return t('dur.s', { s: tenths ? (ms / 1000).toLocaleString(lang.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : s })
+  if (s < 120) return t('dur.s', { s: tenths ? (ms / 1000).toLocaleString(lang.value, { minimumFractionDigits: 1, maximumFractionDigits: ms < 1000 ? 2 : 1 }) : s })
   return s % 60 ? t('dur.ms', { m: Math.floor(s / 60), s: s % 60 }) : t('dur.m', { m: s / 60 })
 }
 
@@ -87,8 +87,8 @@ export function vsBase(hs: BenchHarness[], pPass: string[]): ({ k: Key; p?: Reco
     const a = wilson(base.pass, base.runs.length), b = wilson(h.pass, h.runs.length)
     if (!hs.some(o => o !== h && o.config.backend?.model === h.config.backend?.model) || !a || !b) return null
     if (base === h) return { k: 'bench.vs.base' }
-    // every base run aborted or errored: 0/n is no rate, nothing stands against it
-    if (base.runs.every(r => r.reason === 'aborted' || String(r.reason).endsWith('error'))) return { k: 'bench.vs.baseNever' }
+    // every base run aborted or errored, none passed: 0/n is no rate, nothing stands against it
+    if (base.pass === 0 && base.runs.every(r => r.reason === 'aborted' || String(r.reason).endsWith('error'))) return { k: 'bench.vs.baseNever' }
     if (!apart(a, b)) {
       const [na, nb] = [base.runs.length, h.runs.length], need = runsToTell(base.pass / na, h.pass / nb, Math.max(na, nb))
       return { k: 'bench.vs.same', need: need ?? 'past', ...need !== 'same' && { overlap: (Math.min(a[1], b[1]) - Math.max(a[0], b[0])).toFixed(2) } }

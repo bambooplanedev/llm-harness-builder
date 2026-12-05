@@ -195,7 +195,7 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
       <div v-else-if="e.type === 'context_reset'" class="ev parse_error">{{ tn('trace.reset', e.chars) }}</div>
       <div v-else-if="e.type === 'proxy_note'" class="ev muted">
         <template v-if="e.kind === 'compaction'">compaction · {{ t('trace.compaction') }}</template>
-        <template v-else>auxiliary · {{ e.model }}<template v-if="e.error !== undefined"> · failed: {{ e.error }}</template><template v-else><template v-if="e.usage"> · {{ e.usage.promptTokens }}+{{ e.usage.completionTokens }} tok</template> · {{ e.latencyMs }}ms</template></template>
+        <template v-else>auxiliary · {{ e.model }}<template v-if="e.error !== undefined"> · failed: {{ e.error }}</template><template v-else><template v-if="e.usage"> · {{ e.usage.promptTokens }}+{{ e.usage.completionTokens }} tok</template><template v-if="e.latencyMs !== undefined"> · {{ dur(e.latencyMs, true) }}</template></template></template>
       </div>
       <div v-else-if="e.type === 'prompt_hook'" class="ev muted">{{ t('trace.promptHook', { what: hookWhat(e) }) }}</div>
       <div v-else-if="e.type === 'notes_loaded'" class="ev muted">notes: {{ e.ids.length }} loaded · {{ e.chars }} chars</div>
@@ -203,10 +203,10 @@ const liveTok = computed(() => Math.ceil(liveText.value.length / 4))
       <div v-else-if="e.type === 'mcp_server_start'" class="ev tool_call">
         mcp <code>{{ e.server }}</code>: {{ mcpCounts(e) }}
       </div>
-      <template v-else-if="e.type === 'tool_result'">
-        <div class="ev tool_result" :class="{ err: e.error }">{{ fold(e.seq, toolNotes(e.output).body, e.error).text }} <button v-if="fold(e.seq, toolNotes(e.output).body, e.error).total" class="link" @click="toggle(e.seq)">show all ({{ fold(e.seq, toolNotes(e.output).body, e.error).total }} lines)</button><small v-if="e.truncated" class="warn"> [truncated]</small><small v-if="stubbedAt.has(e.callId)" class="stubbed"> [stubbed at t{{ stubbedAt.get(e.callId) }}]</small></div>
-        <div v-for="(n, i) in toolNotes(e.output).notes" :key="i" class="ev harness">{{ n }}</div>
-      </template>
+      <template v-else-if="e.type === 'tool_result'"><template v-for="p in [toolNotes(e.output)]" :key="e.seq">
+        <div class="ev tool_result" :class="{ err: e.error }">{{ fold(e.seq, p.body, e.error).text }} <button v-if="fold(e.seq, p.body, e.error).total" class="link" @click="toggle(e.seq)">show all ({{ fold(e.seq, p.body, e.error).total }} lines)</button><small v-if="e.truncated" class="warn"> [truncated]</small><small v-if="stubbedAt.has(e.callId)" class="stubbed"> [stubbed at t{{ stubbedAt.get(e.callId) }}]</small></div>
+        <div v-for="(n, i) in p.notes" :key="i" class="ev harness">{{ n }}</div>
+      </template></template>
       <div v-else-if="e.type === 'error'" class="ev error">{{ e.message }}<br>{{ e.body }}</div>
       <div v-else-if="e.type === 'done'" class="ev" :class="{ parse_error: e.reason === 'final' && e.toolCallCount === 0 }"><b>done: {{ e.reason }}</b> · {{ e.turns }} turns · {{ e.toolCallCount }} tool calls<span v-if="endText"> · {{ endText }}</span><span v-if="e.reason === 'final' && e.toolCallCount === 0"> · {{ t('trace.quit') }}</span></div>
     </template>
