@@ -2,7 +2,7 @@
   color-scheme: light dark;
   --bg: #F5F5F2; --surface: #FFFFFF; --sunk: #EEEEEA; --line: #DADBD5; --text: #1B1D21; --muted: #575D66;
   --accent: #1F4FB8; --accent-bg: #E7EEFB; --warn: #7A4E00; --warn-bg: #FCF0D2; --err: #A3221A; --err-bg: #FBE7E4;
-  --l-system: #292D32; --l-tools: #7A8189; --l-history: #6A368B; --l-results: #179AAC;
+  --l-system: #292D32; --l-tools: #5D646C; --l-history: #772A88; --l-results: #03999F;
   --ok: #17663A; --ok-bg: #E2F2E7; --stub: #666A71; --faint: #6B6F76; --ci: #767C85;
   --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   font: 14px/1.45 var(--sans); color: var(--text); background: var(--bg);
@@ -12,7 +12,7 @@
     --bg: #0F1114; --surface: #161A1F; --sunk: #1D2229; --line: #2B3139; --text: #E5E8EC; --muted: #9EA6B0;
     --accent: #8AB0FF; --accent-bg: #17243D; --warn: #F0BC5A; --warn-bg: #2A2010; --err: #FF9A90; --err-bg: #2F1614;
     --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099; --faint: #8A9099; --ci: #7A818C;
-    --l-system: #DDE0E3; --l-tools: #9EA6AE; --l-history: #815C9C; --l-results: #36ADBF;
+    --l-system: #DDE0E3; --l-tools: #A4ACB4; --l-history: #9346A4; --l-results: #15959B;
   }
 }
 body { margin: 0; }
@@ -303,7 +303,10 @@ button.link:hover:not(:disabled) { background: none; }
 .acol { flex: 1 0 6px; max-width: 28px; min-height: 2px; padding: 0; border: 0; border-radius: 0; background: none; display: flex; flex-direction: column-reverse; gap: 1px; cursor: pointer; }
 .acol.est { outline: 1px dashed var(--muted); }
 .acol:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.acol:hover:not(:disabled) { background: none; opacity: .8; }
+/* A ring, not opacity: a faded layer would drop under 3:1 on the page. */
+.acol:hover:not(:disabled) { background: none; box-shadow: 0 0 0 1px var(--muted); }
+/* Forced colours would paint every layer the page's Canvas: the strip and its swatches keep theirs. */
+@media (forced-colors: active) { .acol > div, .alegend .sw { forced-color-adjust: none; } }
 .l-system { background: var(--l-system); } .l-tools { background: var(--l-tools); } .l-history { background: var(--l-history); } .l-results { background: var(--l-results); }
 /* ?film=1: bigger type and stronger contrast for a recording; .film-hide is what names the machine. */
 :root[data-film] { --muted: #3A3F47; --line: #B9BBB3; }
