@@ -916,7 +916,7 @@ test('runs rail: cards are buttons with a date, mark the open run, filter, and t
   } finally { es.restore() }
 })
 
-test('the A and B counts show only their runs, Clear takes every mark off, and a reload in the tab keeps the marks of runs still listed', async () => {
+test('the A and B counts show only their runs, Clear takes every mark off and Undo gives them back, and a reload in the tab keeps the marks of runs still listed', async () => {
   const run = (id: string, task: string) => ({ id, harness: 'hh', task, workdir: '', started: 1, active: false, reason: 'final' })
   // from before the reload: a mark, a mark on a run that is gone, and one that is no mark
   const storage = new Map([['lhb.marks', JSON.stringify({ r1: 'A', gone: 'B', r2: 'C' })]])
@@ -942,10 +942,19 @@ test('the A and B counts show only their runs, Clear takes every mark off, and a
   // a reload in the same tab keeps them
   const again = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [run('r1', 'first task'), run('r2', 'second task'), run('r3', 'third task')] }, { storage })
   expect(['A: 1', 'B: 1'].map(c => all(again.root).some(n => n.tag === 'button' && textOf(n) === c))).toEqual([true, true])
-  // Clear takes its bar away and hands the focus to the list's card, the one that had it last
-  all(app.root).find(n => n.tag === 'button' && n.props['aria-label'] === 'Clear marks')!.props.onClick(); await settle()
-  expect([all(app.root).some(n => n.props.class === 'abbar'), JSON.parse(storage.get('lhb.marks')!)]).toEqual([false, {}])
-  expect(focused).toBe(openOf('third task'))
+  // Clear: its bar becomes the receipt, whose Undo has the focus and puts the marks back, the focus on Clear again
+  const clear = () => all(app.root).find(n => n.tag === 'button' && n.props['aria-label'] === 'Clear marks')!
+  const undo = () => all(app.root).find(n => n.tag === 'button' && n.props['aria-label'] === 'Undo clear marks')
+  clear().props.onClick(); await settle()
+  expect([textOf(all(app.root).find(n => n.props.class === 'abbar')!), JSON.parse(storage.get('lhb.marks')!)]).toEqual(['Marks cleared (A: 1, B: 1). Undo', {}])
+  expect(focused).toBe(undo())
+  undo()!.props.onClick(); await settle()
+  expect([textOf(count('A')), textOf(count('B')), JSON.parse(storage.get('lhb.marks')!), undo()]).toEqual(['A: 1', 'B: 1', { r1: 'B', r2: 'A' }, undefined])
+  expect(focused).toBe(clear())
+  // a mark after Clear ends the offer
+  clear().props.onClick(); await settle()
+  await mark('third task', 'B')
+  expect([undo(), textOf(count('B'))]).toEqual([undefined, 'B: 1'])
 })
 
 test('a session card\'s first line is spans, with no " · " glyph between segments', async () => {

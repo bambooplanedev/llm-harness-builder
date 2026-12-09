@@ -149,6 +149,7 @@ export const en = {
   'runs.onlyA': 'Show only the runs marked A in the list; press again for all of them.',
   'runs.onlyB': 'Show only the runs marked B in the list; press again for all of them.',
   'runs.clearMarks': 'Take the A and B marks off every run.',
+  'runs.cleared': 'Marks cleared (A: {a}, B: {b}).',
   'runs.compareGroups': 'What stably differs between the requests of the A runs and the B runs, and what each run did and answered.',
   'diff.closeTitle': 'close the comparison',
   'diff.samePath': 'same path all the way — but identical steps do not mean identical words',

@@ -134,7 +134,7 @@ results. Anthropic thinking blocks are counted in no layer, and the line says so
   no harness), and in the Bench table `⇄` is named by harness and round. A and B show on hover or focus of the
   card and stay once set. `⇄` and the A/B marks compare differently: `⇄` sets two runs against each other, A/B groups N
   runs against M. Above the list, **A: n** and **B: n** show only that side's runs (press again for all of them),
-  **Clear** takes every mark off, and the marks outlive a reload of the tab (a run no longer listed loses its mark).
+  **Clear** takes every mark off (its **Undo** puts them back until the next mark), and the marks outlive a reload of the tab (a run no longer listed loses its mark).
 - **Anatomy colours.** System and tools, which every turn repeats, are two greys; history and tool results, the layers
   that grow, are plum and teal, hues that none of the PASS, warning, error or link colours use, with or without red-green colour blindness. Any two
   layers differ in lightness too, since any two can touch (tools is empty in prompted mode, history can be thin), so a

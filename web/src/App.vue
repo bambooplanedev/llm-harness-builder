@@ -130,14 +130,20 @@ function marksChanged() {
 }
 function mark(id: string, g: 'A' | 'B') {
   const at = listed.value.findIndex(x => x.r.id === id)
+  cleared.value = undefined
   if (marks.value[id] === g) delete marks.value[id]; else marks.value[id] = g
   marksChanged()
   // a card the A or B filter now hides takes the focus with it: the card that takes its place gets it
   const to = listed.value.some(x => x.r.id === id) ? undefined : listed.value[Math.min(at, listed.value.length - 1)]?.r.id
   if (to) { railAt.value = to; void nextTick(() => railCards.get(to)?.focus()) }
 }
-/** Clear marks takes its own bar away: the list's card has the focus next. */
-function clearMarks() { marks.value = {}; marksChanged(); void nextTick(() => railCards.get(railCur.value ?? '')?.focus()) }
+/** What Clear marks took off, for its Undo, which takes the bar's place and the focus; the next mark ends the offer. */
+const cleared = ref<Record<string, 'A' | 'B'>>()
+const undoRef = shallowRef<HTMLElement | null>(null), clearRef = shallowRef<HTMLElement | null>(null)
+function clearMarks() { cleared.value = marks.value; marks.value = {}; marksChanged(); void nextTick(() => undoRef.value?.focus()) }
+/** Marks of runs deleted since are not given back. */
+function undoClear() { marks.value = onlyListed(cleared.value ?? {}); cleared.value = undefined; marksChanged(); void nextTick(() => clearRef.value?.focus()) }
+const onlyListed = (m: Record<string, 'A' | 'B'>) => { const ids = new Set(runs.value.filter(markable).map(r => r.id)); return Object.fromEntries(Object.entries(m).filter(([id]) => ids.has(id))) }
 const showGroups = (on: boolean) => { groupsOpen.value = on; syncGroups() }
 /** The task of the run on screen; the form's textarea is the next run's, not this one's. */
 const runTask = ref('')
@@ -245,8 +251,8 @@ function railKey(e: KeyboardEvent) {
 }
 async function refreshLists() {
   harnessNames.value = (await api.harnesses()).map(h => h.name); runs.value = await api.runs()
-  const ids = new Set(runs.value.filter(markable).map(r => r.id))
-  if (Object.keys(marks.value).some(id => !ids.has(id))) { marks.value = Object.fromEntries(Object.entries(marks.value).filter(([id]) => ids.has(id))); marksChanged() }
+  const kept = onlyListed(marks.value)
+  if (Object.keys(kept).length < Object.keys(marks.value).length) { marks.value = kept; marksChanged() }
 }
 /** A harness describes how the agent thinks; the backend is what it runs on. Switching the first
  *  leaves the second alone — unless no model is picked yet (models never listed), when the
@@ -550,9 +556,10 @@ watch(() => config.value.backend.model, () => {
         <h2 class="head">Runs <button class="link" @click="openExample('059867d3', 'PASS')">Example runs</button> <button class="link" @click="openExamples">Example bench →</button></h2>
         <input type="search" v-model="runFilter" aria-label="Filter runs" placeholder="harness, task, reason, id">
         <div v-if="groupA.length || groupB.length" class="abbar">
-          <span class="ab-marks"><button v-for="g in (['A', 'B'] as const)" :key="g" :aria-pressed="railOnly === g" :disabled="!marked(g).length" :title="t(`runs.only${g}`)" @click="railOnly = railOnly === g ? '' : g">{{ g }}: {{ marked(g).length }}</button><button aria-label="Clear marks" :title="t('runs.clearMarks')" @click="clearMarks">Clear</button></span>
+          <span class="ab-marks"><button v-for="g in (['A', 'B'] as const)" :key="g" :aria-pressed="railOnly === g" :disabled="!marked(g).length" :title="t(`runs.only${g}`)" @click="railOnly = railOnly === g ? '' : g">{{ g }}: {{ marked(g).length }}</button><button ref="clearRef" aria-label="Clear marks" :title="t('runs.clearMarks')" @click="clearMarks">Clear</button></span>
           <button v-if="!groupsOpen && groupA.length && groupB.length" :title="t('runs.compareGroups')" @click="showGroups(true)">Compare groups</button>
         </div>
+        <div v-else-if="cleared" class="abbar"><span>{{ t('runs.cleared', { a: Object.values(cleared).filter(g => g === 'A').length, b: Object.values(cleared).filter(g => g === 'B').length }) }} <button ref="undoRef" class="link" aria-label="Undo clear marks" @click="undoClear">Undo</button></span></div>
         <div class="runs" role="group" aria-label="Run cards, the arrow keys move between them" @keydown="railKey">
           <div v-if="runFilter && !listed.length" class="muted">{{ shown(t('app.noMatch', { q: runFilter }), names) }} <button @click="runFilter = ''">Clear</button></div>
           <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId, b: r.id === compareId && !groupsOpen }" :style="{ '--acts': +canCompare(r.id) + (markable(r) ? 2 : 0) }" @focusin="railAt = r.id">
