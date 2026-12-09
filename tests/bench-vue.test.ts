@@ -383,16 +383,25 @@ test('a 1-run bench gives no ⇄ clause', async () => {
   expect(textOf((await mounted(some)).root)).not.toContain(t('bench.readRunsCompare'))
 })
 
-test('each non-base row has base ticks at the base\'s interval, as left %', async () => {
+test('each non-base row has base brackets at the base\'s interval, as left %, drawn over the band and the ticks', async () => {
   const m = await mounted(fives(5, 4, 0))
   const rows = all(table(m)).filter(n => n.tag === 'tr').slice(1)
   const ticks = (tr: typeof rows[0]) => all(tr).filter(n => n.tag === 'i' && ['base-lo', 'base-hi'].includes(String(n.props.class))).map(n => [n.props.class, n.props.style])
   expect(ticks(rows[0])).toEqual([])
   const [lo, hi] = wilson(5, 5)!
-  // painted after the band, or the band's opaque fill hides a bound inside it
+  // painted after the band, or its opaque fill hides a bound inside it; after the ticks, or the end tick greys a 5/5 base's `]`
   const kids = all(rows[1]).find(n => n.props.class === 'ci')!.children.map(n => String(n.props.class))
-  expect(Math.min(kids.indexOf('base-lo'), kids.indexOf('base-hi'))).toBeGreaterThan(kids.indexOf('range'))
-  for (const r of [rows[1], rows[2]]) expect(ticks(r)).toEqual([['base-lo', { left: `${(lo * 100).toFixed(1)}%` }], ['base-hi', { left: `${(hi * 100).toFixed(1)}%` }]])
+  expect(Math.min(kids.indexOf('base-lo'), kids.indexOf('base-hi'))).toBeGreaterThan(Math.max(kids.indexOf('range'), kids.findLastIndex(k => k.startsWith('tick'))))
+  const width = `min(4px, ${((hi - lo) / 2 * 100).toFixed(1)}%)`
+  for (const r of [rows[1], rows[2]]) expect(ticks(r)).toEqual([['base-lo', { left: `${(lo * 100).toFixed(1)}%`, width }], ['base-hi', { left: `${(hi * 100).toFixed(1)}%`, width }]])
+})
+
+test('a base that never finished has no rate: no brackets on the other rows', async () => {
+  const b = fives(0, 4)
+  for (const r of b.harnesses[0].runs) r.reason = 'aborted'
+  const m = await mounted(b)
+  const rows = all(table(m)).filter(n => n.tag === 'tr').slice(1)
+  expect(all(rows[1]).filter(n => ['base-lo', 'base-hi'].includes(String(n.props.class)))).toEqual([])
 })
 
 test('no bench open: one sentence on what Bench answers, the newest bench as the primary button, the example as a second', async () => {

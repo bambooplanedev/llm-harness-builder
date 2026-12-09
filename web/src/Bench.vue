@@ -143,6 +143,8 @@ const hasCost = computed(() => runs.value.some(r => r.costUsd !== undefined))
 const openHarness = computed(() => sideA.value?.name)
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`
 const ci = (pass: number, n: number) => wilson(pass, n) ?? [0, 0]
+/** A base bracket at its bound (0: `[` at lo, 1: `]` at hi), its strokes at most half the interval long: on a narrow one the two never cross. */
+const bracket = (iv: number[], end: 0 | 1) => ({ left: pct(iv[end]), width: `min(4px, ${pct((iv[1] - iv[0]) / 2)})` })
 /** The biggest prompt + reply of any run: the one that came closest to the window. */
 const hasPeak = computed(() => runs.value.some(r => r.peakTokens !== undefined))
 const peak = (h: BenchHarness) => Math.max(0, ...h.runs.map(r => r.peakTokens ?? 0)) || undefined
@@ -291,9 +293,9 @@ const heads = computed(() => [
   ...more.value ? moreCols.value.map(c => ({ head: c.label, cls: 'n more', hint: c.hint })) : []])
 /** A row's name: with --models the same harness name stands on several models, so the model is part of it (and of every key). */
 const labels = computed(() => result.value ? rowNames(result.value.harnesses) : [])
-/** Per row, the base harness's interval (null on the base itself and on a row without a base). */
+/** Per row, the base harness's interval (null on the base itself, on a row without a base, and when the base never finished: it has no rate). */
 const baseIv = computed(() => (result.value?.harnesses ?? []).map((h, i) => {
-  const b = vs.value[i] && vs.value[i]!.k !== 'bench.vs.base' ? result.value!.harnesses.find(o => o.config.backend?.model === h.config.backend?.model) : undefined
+  const b = vs.value[i] && vs.value[i]!.k !== 'bench.vs.base' && vs.value[i]!.k !== 'bench.vs.baseNever' ? result.value!.harnesses.find(o => o.config.backend?.model === h.config.backend?.model) : undefined
   return b && wilson(b.pass, b.runs.length)
 }))
 /** "What the columns mean": one entry per hint, the heads sharing it joined. */
@@ -540,8 +542,8 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                 <td :title="h.runs.length ? undefined : 'no runs yet'">
                   <template v-if="h.runs.length"><div class="ci"><div class="axis"></div>
                     <div class="range" :style="{ left: pct(ci(h.pass, h.runs.length)[0]), width: pct(ci(h.pass, h.runs.length)[1] - ci(h.pass, h.runs.length)[0]) }"></div>
-                    <template v-if="baseIv[hi]"><i class="base-lo" :style="{ left: pct(baseIv[hi]![0]) }"></i><i class="base-hi" :style="{ left: pct(baseIv[hi]![1]) }"></i></template>
                     <i class="tick"></i><i class="tick mid"></i><i class="tick end"></i>
+                    <template v-if="baseIv[hi]"><i class="base-lo" :style="bracket(baseIv[hi]!, 0)"></i><i class="base-hi" :style="bracket(baseIv[hi]!, 1)"></i></template>
                     <div class="pt" :style="{ left: pct(h.pass / h.runs.length) }"></div></div>
                     <small class="muted ci-num">{{ ci(h.pass, h.runs.length).map(x => x.toFixed(2)).join('–') }}</small></template>
                   <span v-else class="muted">-</span>
