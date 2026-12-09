@@ -44,7 +44,12 @@ const BROWSER = ['sessionStorage', 'addEventListener', 'removeEventListener', 'l
 // Unmounted, so a poll App keeps while evolve runs never outlives its test; the globals go after, so unmounting still finds them.
 afterEach(() => { apps.splice(0).forEach(a => a.unmount()); focused = null; delete (globalThis as { document?: unknown }).document; globalThis.fetch = saved; globalThis.confirm = savedConfirm; lang.value = 'en'; setFilm(false)
   for (const k of BROWSER) delete (globalThis as Record<string, unknown>)[k] })
-const settle = async () => { for (let i = 0; i < 5; i++) { await new Promise(r => setTimeout(r, 0)); await nextTick() } }
+/** crypto.subtle.digest runs in Node's thread pool, off the page's ticks, and a load and a Save as wait on it: `settle` waits
+ *  for every digest in flight, then five more ticks for what follows it, so a slow CI runner sees what a fast laptop does. */
+const digest = crypto.subtle.digest.bind(crypto.subtle)
+let digesting = 0
+vi.spyOn(crypto.subtle, 'digest').mockImplementation((...a: Parameters<SubtleCrypto['digest']>) => { digesting++; return digest(...a).finally(() => digesting--) })
+const settle = async () => { for (let i = 0; i < 5; i++) { await new Promise(r => setTimeout(r, 0)); await nextTick(); if (digesting) i = -1 } }
 /** Mounts App against a fetch that answers by URL (a function answer gets the body and may return a Response); `infos` counts what the form asked of /api/model-info.
  *  A harness a Save as wrote answers that harness's later GET, as the server does.
  *  It also puts in place a sessionStorage over `opts.storage` (a reload is a second mount on the same Map), window listeners
