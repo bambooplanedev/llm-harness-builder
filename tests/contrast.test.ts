@@ -75,3 +75,8 @@ test('a stubbed mark on an error line meets 4.5:1 in both themes', () => {
 test('--muted meets 3:1 on surface and accent-bg in both themes', () => {
   for (const th of [light, dark]) for (const bg of ['surface', 'accent-bg']) expect(contrast(tok(th, 'muted'), tok(th, bg))).toBeGreaterThanOrEqual(3)
 })
+
+test('field borders meet 3:1 (WCAG 1.4.11) on the field and on both backgrounds a field sits on, in both themes', () => {
+  for (const th of [light, dark]) for (const bg of ['surface', 'bg']) expect(contrast(tok(th, 'field-border'), tok(th, bg))).toBeGreaterThanOrEqual(3)
+  expect(css).toMatch(/input\[type=text\][^{]*textarea \{[^}]*border: 1px solid var\(--field-border\)/)
+})
