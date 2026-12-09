@@ -216,6 +216,17 @@ const listed = computed(() => {
   }
   return out
 })
+/** The Runs list is one Tab stop, not 3–4 per card: Tab reaches one card (the one last focused, else the open run's, else the first) and its
+ *  ⇄ and A/B; ↑ ↓ Home End move between cards. A screen reader's own reading cursor still reaches every card. */
+const railAt = ref('')
+const railCur = computed(() => [railAt.value, runId.value].find(id => listed.value.some(x => x.r.id === id)) ?? listed.value[0]?.r.id)
+const railCards = new Map<string, HTMLElement>()
+function railKey(e: KeyboardEvent) {
+  const ids = listed.value.map(x => x.r.id), i = ids.indexOf(railCur.value ?? '')
+  const to = ids[{ ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: ids.length - 1 }[e.key] ?? -1]
+  if (i < 0 || !to || e.altKey || e.ctrlKey || e.metaKey) return // ⌘↑ and the like stay the browser's
+  e.preventDefault(); railAt.value = to; railCards.get(to)?.focus()
+}
 async function refreshLists() { harnessNames.value = (await api.harnesses()).map(h => h.name); runs.value = await api.runs() }
 /** A harness describes how the agent thinks; the backend is what it runs on. Switching the first
  *  leaves the second alone — unless no model is picked yet (models never listed), when the
@@ -519,17 +530,17 @@ watch(() => config.value.backend.model, () => {
         <h2 class="head">Runs <button class="link" @click="openExample('059867d3', 'PASS')">Example runs</button> <button class="link" @click="openExamples">Example bench →</button></h2>
         <input type="search" v-model="runFilter" aria-label="Filter runs" placeholder="harness, task, reason, id">
         <div v-if="groupA.length || groupB.length" class="abbar"><span>A: {{ groupA.length }} · B: {{ groupB.length }}</span><button v-if="!groupsOpen && groupA.length && groupB.length" :title="t('runs.compareGroups')" @click="showGroups(true)">Compare groups</button></div>
-        <div class="runs">
+        <div class="runs" role="group" aria-label="Run cards, the arrow keys move between them" @keydown="railKey">
           <div v-if="runFilter && !listed.length" class="muted">{{ shown(t('app.noMatch', { q: runFilter }), names) }} <button @click="runFilter = ''">Clear</button></div>
-          <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId, b: r.id === compareId && !groupsOpen }" :style="{ '--acts': +canCompare(r.id) + (markable(r) ? 2 : 0) }">
-            <button class="open" @click="open(r.id, r.task, r.active)">
+          <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId, b: r.id === compareId && !groupsOpen }" :style="{ '--acts': +canCompare(r.id) + (markable(r) ? 2 : 0) }" @focusin="railAt = r.id">
+            <button :ref="el => el ? railCards.set(r.id, el as HTMLElement) : railCards.delete(r.id)" class="open" :tabindex="r.id === railCur ? undefined : -1" @click="open(r.id, r.task, r.active)">
               <span class="line segs"><b>{{ r.harness }}</b><span v-if="head">session {{ head.session.slice(0, 4) }}…</span><span v-if="sub">↳ subagent {{ r.agentType ?? r.agent }}</span><span v-else-if="head">main</span></span>
               <span class="line muted meta"><span class="chips"><span :class="['chip', reasonTone(r.reason ?? 'running')]" :title="summaryCause(r.reason, r.turns) && t(summaryCause(r.reason, r.turns)!.k, summaryCause(r.reason, r.turns)!.p)">{{ reasonLabel(r.reason, r.check) }}</span> <span v-if="checkVerdict(r.check)" :class="['chip', 'solid', r.check ? 'ok' : 'err']">{{ checkVerdict(r.check) }}</span></span><span v-if="head?.subagents">{{ tn('count.subagents', head.subagents) }}</span><span>{{ when(r.started) }}</span><span v-if="r.turns != null">{{ tn('count.turns', r.turns) }}</span><span v-if="r.toolCallCount != null">{{ tn('count.calls', r.toolCallCount) }}</span></span>
               <span class="line muted task" :title="shown(showableText(r.task), names)">{{ shown(showableText(r.task), names) }}</span>
             </button>
             <div v-if="canCompare(r.id) || markable(r)" class="actions">
-              <button v-if="canCompare(r.id)" :title="t('trace.compare')" :aria-pressed="compareId === r.id" :aria-label="`Compare ${runName(r)} with the open run`" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
-              <template v-if="markable(r)"><button v-for="g in (['A', 'B'] as const)" :key="g" :class="{ mark: 1, on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :aria-label="`Mark ${runName(r)} run as ${g} (${g === 'A' ? 'before' : 'after'})`" :title="t(`runs.mark${g}`)" @click="mark(r.id, g)">{{ g }}</button></template>
+              <button v-if="canCompare(r.id)" :tabindex="r.id === railCur ? undefined : -1" :title="t('trace.compare')" :aria-pressed="compareId === r.id" :aria-label="`Compare ${runName(r)} with the open run`" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
+              <template v-if="markable(r)"><button v-for="g in (['A', 'B'] as const)" :key="g" :tabindex="r.id === railCur ? undefined : -1" :class="{ mark: 1, on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :aria-label="`Mark ${runName(r)} run as ${g} (${g === 'A' ? 'before' : 'after'})`" :title="t(`runs.mark${g}`)" @click="mark(r.id, g)">{{ g }}</button></template>
             </div>
           </div>
         </div>

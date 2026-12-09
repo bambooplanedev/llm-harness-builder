@@ -170,13 +170,19 @@ const drop = () => { pending.value = undefined; newErrors.value = []; againError
 // By file and by its n, never by the result object: a poll brings a new one every 2 s and must not wipe a box being typed in.
 watch(() => `${file.value}\n${result.value?.n}`, () => { if (result.value) againN.value = result.value.n })
 watch(againN, drop)
-/** Both Cancels take away the panel their button was in: focus goes back to New bench. */
+/** The form's Cancel (and Esc) takes away the panel its button was in: focus goes back to New bench. */
 const newRef = shallowRef<HTMLElement | null>(null)
 const toNew = () => void nextTick(() => newRef.value?.focus())
+/** The question takes focus as it comes, ~400px above a Run bench again that asked it; its Cancel gives focus back to the Start that asked
+ *  (New bench's own, `done`, which the Cancel brings back) or to Run bench again. */
+const askRef = shallowRef<HTMLElement | null>(null), newStartRef = shallowRef<HTMLElement | null>(null), againRef = shallowRef<HTMLElement | null>(null)
+watch(pending, p => { if (p) void nextTick(() => askRef.value?.focus()) })
+function cancelAsk() { const back = pending.value?.done ? newStartRef : againRef; pending.value = undefined; void nextTick(() => back.value?.focus()) }
 /** The bench JSON this server started, while it runs (from every tick, so a reload keeps it): Stop bench shows for it. */
 const own = ref('')
 const stopping = ref(false)
 async function start(call: Call, accept?: string, done?: () => void) {
+  if (starting.value) return // its buttons stay focusable while it starts (aria-disabled): a second press is dropped here
   starting.value = true; error.value = ''; newErrors.value = []; againError.value = ''
   const my = ++asks
   try {
@@ -483,12 +489,12 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
     <main class="col" ref="pane" v-bind="$attrs">
       <div v-if="error" class="err" role="alert">{{ shown(error, names) }}</div>
       <div v-if="killedCmd" class="row"><code>{{ killedCmd }}</code> <button @click="copy">Copy</button></div>
-      <div v-if="pending" class="table-wrap new-bench">
-        <p v-if="pending.changed" class="warn">{{ t('evolve.changed') }}</p>
-        <p>{{ t('bench.consent') }}</p>
+      <div v-if="pending" ref="askRef" class="table-wrap new-bench" tabindex="-1" role="region" aria-labelledby="ask-changed ask-what">
+        <p v-if="pending.changed" id="ask-changed" class="warn">{{ t('evolve.changed') }}</p>
+        <p id="ask-what">{{ t('bench.consent') }}</p>
         <pre class="consent">{{ pending.text }}</pre>
         <label class="accept"><input type="checkbox" :checked="accepted" @change="accepted = ($event.target as HTMLInputElement).checked"> I accept these commands</label>
-        <div class="row"><button class="primary" :disabled="!accepted || starting" @click="start(pending.call, pending.hash, pending.done)">Start</button> <button @click="pending = undefined; toNew()">Cancel</button></div>
+        <div class="row"><button class="primary" :disabled="!accepted" :aria-disabled="starting || undefined" @click="start(pending.call, pending.hash, pending.done)">Start</button> <button @click="cancelAsk">Cancel</button></div>
       </div>
       <!-- while the question is asked the form is hidden, so one Start is on screen; the question's Cancel brings the form back -->
       <div v-if="newOpen && !pending" class="table-wrap new-bench">
@@ -507,7 +513,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <div v-if="picked.length && isRuns(runsPer)" class="warn">{{ tn('bench.runsWarn', picked.length * runsPer, { task }) }}</div>
         <div class="warn block">{{ t('bench.autoApproves') }}</div>
         <div class="row start-row">
-          <button class="primary" :disabled="starting || !picked.length || !props.backend.model || !isRuns(runsPer)" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
+          <button ref="newStartRef" class="primary" :disabled="!picked.length || !props.backend.model || !isRuns(runsPer)" :aria-disabled="starting || undefined" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
           <button @click="toggleNew(); toNew()">Cancel</button>
           <button v-if="!props.backend.model" @click="emit('toModel')">Pick a model in Workbench</button>
           <span v-if="!picked.length" class="muted">{{ t('bench.needHarness') }}</span>
@@ -532,7 +538,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           <span v-if="!example" class="again">
             <label for="again-n">runs per harness</label>
             <input id="again-n" type="number" min="1" max="50" aria-describedby="again-says" :aria-invalid="!againOk || undefined" v-model.number="againN">
-            <button @click="again" :disabled="starting || state === 'running' || !againOk" :title="state === 'running' ? t('h.againBusy') : !againOk ? t('bench.nRange') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
+            <button ref="againRef" @click="again" :disabled="state === 'running' || !againOk" :aria-disabled="starting || undefined" :title="state === 'running' ? t('h.againBusy') : !againOk ? t('bench.nRange') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
             <small id="again-says" :class="againOk ? 'hint' : 'err'" aria-live="polite">{{ !againOk ? t('bench.nRange') : Number(againN) === result.n ? '' : nSaysLine(Number(againN)) }}</small>
           </span>
         </div>

@@ -124,6 +124,14 @@ test('field borders meet 3:1 (WCAG 1.4.11) on the field and on both backgrounds 
   expect(css.match(/\.picker \{([^}]*)\}/)?.[1]).toContain('border: 1px solid var(--field-border)')
 })
 
+test('a button busy with its own press (aria-disabled) looks as off as a disabled one, and takes no hover', () => {
+  expect(css).toContain('button:is(:disabled, [aria-disabled=true]) { color: var(--muted);')
+  expect(css).toContain('button.primary:is(:disabled, [aria-disabled=true]) {')
+  const hovers = css.match(/^button(\.primary)?:hover:not\([^)]*\)/gm) ?? [] // the plain and primary hovers; a tab is never aria-disabled
+  expect(hovers).toHaveLength(2)
+  for (const h of hovers) expect(h).toContain('[aria-disabled=true]')
+})
+
 test('a disabled field takes --sunk as background-color only: the shorthand would wipe a select\'s chevron', () => {
   const off = css.match(/input:disabled, select:disabled, textarea:disabled \{([^}]*)\}/)?.[1] ?? ''
   expect(off).toContain('background-color: var(--sunk)')
