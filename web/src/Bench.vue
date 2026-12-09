@@ -11,7 +11,10 @@ import { readUrlState, patchUrl, type UrlState } from './urlState'
 import { showable } from '../../src/core/events'
 import { KEY_ENV } from '../../src/core/config'
 import { reasonTone, nearBottom, endCause, kindLabel, outcome } from './runInfo'
-import { benchState, vsBase, analysisWords, nSays, dur } from './benchInfo'
+import { benchState, vsBase, verdictLine, analysisWords, nSays, dur } from './benchInfo'
+
+/** App's id="content" goes on the main pane, not the whole page: Skip to content lands past the bench list. */
+defineOptions({ inheritAttrs: false })
 
 /** `toWorkbench`: the open run's harness and the bench file it came from; never the run's workdir, a temp folder gone after the run. */
 const emit = defineEmits<{ toWorkbench: [config: HarnessConfig, from: string]; example: [on: boolean]; toModel: [] }>()
@@ -66,7 +69,8 @@ function leaveDiff() { closeDiff(); void nextTick(() => headRef.value?.focus()) 
 /** Esc closes the Diff first, then the open run. Esc in a field is the field's: a search box clears itself. */
 function esc(e: KeyboardEvent) {
   if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) return
-  if (diff.value) leaveDiff()
+  if (newOpen.value) { void toggleNew(); toNew() }
+  else if (diff.value) leaveDiff()
   else unpin()
 }
 /** Template-ref maps by key: each harness's run group by row name (for its name in the table), each run card's button by trace id. */
@@ -80,7 +84,7 @@ function unpin() {
   void nextTick(() => cards.get(id)?.focus())
 }
 /** A run card opens its run; the open one's card closes it. */
-const pin = (id: string) => { if (sel.value !== 'live' && sel.value.id === id) unpin(); else sel.value = { id } }
+const pin = (id: string) => { leaveNew(); if (sel.value !== 'live' && sel.value.id === id) unpin(); else sel.value = { id } }
 function toGroup(name: string) { const d = groups.get(name); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); (d.firstElementChild as HTMLElement | null)?.focus() } }
 
 let gen = 0
@@ -181,8 +185,10 @@ async function stop() {
 }
 watch(() => !starting.value && !own.value, idle => { if (idle) stopping.value = false })
 
-/** New bench: harnesses from ./harnesses, the model from the Workbench form, nothing else from anywhere. */
+/** New bench: harnesses from ./harnesses, the model from the Workbench form, nothing else from anywhere. A view of its own:
+ *  the open bench waits hidden under it, and a pick in the list (a bench, a run, the live row) leaves it. */
 const newOpen = ref(false)
+const leaveNew = () => { if (newOpen.value) void toggleNew() }
 const list = ref<{ name: string; description?: string }[]>([])
 const picked = ref<string[]>([])
 const harnessFilter = ref('')
@@ -214,6 +220,16 @@ async function startNew() {
 // p is up to 20000 shuffles per number per harness, and a poll hands over a new result every two seconds: it is redone only when a run came in or the file changed.
 let pKey = '', pMemo: string[][] = [], pText = ''
 const more = ref(false)
+/** On, the table scrolls to the first added column, just past the harness column that stays put; off, back to the start. */
+const wrapRef = shallowRef<HTMLElement | null>(null)
+async function toggleMore() {
+  more.value = !more.value
+  await nextTick()
+  const w = wrapRef.value
+  if (!w?.querySelector) return // no table, or the tests' renderer, which has no DOM queries
+  const first = w.querySelector<HTMLElement>('th.more'), name = w.querySelector<HTMLElement>('th')
+  w.scrollLeft = more.value && first && name ? first.offsetLeft - name.offsetWidth : 0
+}
 /** What More columns adds, in the plain table's order: wide, p, then the measured extras (not med $: the default table has a cost column). A column of only '-' is dropped. */
 const moreCols = computed(() => {
   const hs = result.value?.harnesses ?? [], key = `${result.value?.date}/${runs.value.length}`
@@ -238,6 +254,8 @@ const passP = computed(() => {
 })
 /** Each harness's verdict against its base; the column shows when one harness has one. */
 const vs = computed(() => vsBase(result.value?.harnesses ?? [], passP.value))
+/** The same verdicts as one answer under the header. */
+const verdict = computed(() => verdictLine(result.value?.harnesses ?? [], vs.value, labels.value))
 /** What n runs per harness can tell apart, as one sentence ('' for a count the server would refuse). */
 const nSaysLine = (n: number) => { const s = nSays(n); return s ? tn(s.k, n, s.p) : '' }
 /** The vs cell's hover: how far the intervals overlap, then what this bench's n can tell apart. */
@@ -340,7 +358,7 @@ const pickerRef = shallowRef<HTMLElement | null>(null)
 function openFile(f: string) {
   // in film mode no file name goes to the URL: it can name a model
   if (!props.example) patchUrl({ bench: film.value ? undefined : f })
-  closeDiff(); drop(); pickerOpen.value = false; fileFilter.value = ''; if (film.value) listFolded.value = true
+  leaveNew(); closeDiff(); drop(); pickerOpen.value = false; fileFilter.value = ''; if (film.value) listFolded.value = true
   file.value = f; more.value = false; sel.value = 'live'; result.value = null; analysis.value = {}; active.value = null; events.value = []
   unsub?.(); unsub = null
   restart()
@@ -416,7 +434,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
       </details>
 
       <template v-if="result">
-        <button v-if="live && active" type="button" class="ev live" @click="sel = 'live'">
+        <button v-if="live && active" type="button" class="ev live" @click="leaveNew(); sel = 'live'">
           ● {{ active.harness }} #{{ active.round }} · {{ t('bench.ofTimeout', { t: dur(age), total: dur(result.timeoutS * 1000) }) }} · {{ t('bench.silent', { t: dur(silence) }) }}
         </button>
         <div v-if="!runs.length && state !== 'done'" class="hint">{{ t(state === 'running' ? 'bench.round1' : 'bench.noRunIdle') }}</div>
@@ -447,7 +465,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         </div>
       </template>
     </aside>
-    <main class="col" ref="pane">
+    <main class="col" ref="pane" v-bind="$attrs">
       <div v-if="error" class="err" role="alert">{{ shown(error, names) }}</div>
       <div v-if="killedCmd" class="row"><code>{{ killedCmd }}</code> <button @click="copy">Copy</button></div>
       <div v-if="pending" class="table-wrap new-bench">
@@ -486,6 +504,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <div class="row"><template v-if="files.length"><button class="primary" @click="openFile(files[0].file)">Open latest bench</button> <span class="muted">{{ shown(files[0].file, names) }}</span> <button @click="emit('example', true)">Example bench</button></template>
           <button v-else class="primary" @click="emit('example', true)">Example bench</button></div>
       </div>
+      <template v-if="!newOpen">
       <template v-if="result">
         <div class="bench-head">
           <div>
@@ -495,14 +514,16 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           <div class="muted">{{ runs.length }}/{{ tn('count.runs', total) }}<template v-if="state && state !== 'done'"> · {{ t(`bench.state.${state}`) }}</template> · {{ t('bench.took', { t: dur(msDone) }) }}</div>
           </div>
           <span v-if="!example" class="again">
-            <input type="number" min="1" max="50" aria-label="Runs per harness" aria-describedby="again-says" v-model.number="againN">
+            <label for="again-n">runs per harness</label>
+            <input id="again-n" type="number" min="1" max="50" aria-describedby="again-says" v-model.number="againN">
             <button @click="again" :disabled="starting || state === 'running'" :title="state === 'running' ? t('h.againBusy') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
             <small id="again-says" class="hint" aria-live="polite">{{ Number(againN) === result.n ? '' : nSaysLine(Number(againN)) }}</small>
           </span>
         </div>
+        <p v-if="verdict" class="verdict">{{ shown(verdict, names) }}</p>
         <div v-if="state === 'idle' || state === 'stopped'" class="warn block">{{ tn('bench.endedAt', total, { done: runs.length }) }}</div>
         <div v-if="nSaysLine(result.n)" class="hint">{{ nSaysLine(result.n) }}</div>
-        <div v-if="runs.length" id="results" class="table-wrap">
+        <div v-if="runs.length" id="results" ref="wrapRef" class="table-wrap">
           <table class="bench">
             <thead><tr><th v-for="c in heads" :key="c.head" :class="c.cls || undefined" :title="c.hint" :aria-describedby="`colmean-${legendIx.get(c.hint)}`">{{ c.head }}</th></tr></thead>
             <tbody>
@@ -529,7 +550,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
             </tbody>
           </table>
         </div>
-        <div v-if="runs.length" class="table-tools"><button :aria-pressed="more" @click="more = !more">More columns</button>
+        <div v-if="runs.length" class="table-tools"><button :aria-pressed="more" @click="toggleMore">More columns</button>
           <details class="inspector"><summary class="hint">What the columns mean</summary>
             <dl class="columns-mean"><template v-for="(c, i) in legend" :key="c.head"><dt>{{ c.head }}</dt><dd :id="`colmean-${i}`">{{ c.hint }}</dd></template></dl>
             <p class="hint">{{ t('bench.wilsonNote') }}</p>
@@ -551,6 +572,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
       <h3 v-if="result && events.length && !sideA" class="group">{{ active ? `${active.harness} #${active.round} · ${t(live ? 'bench.liveTrace' : 'bench.staleTrace')}` : t('bench.trace') }}</h3>
       <Diff v-if="sideA && sideB" ref="diffRef" :a="sideA" :b="sideB" @close="leaveDiff" />
       <Trace v-else-if="result && events.length" :events="events" :task="result.task" :approvable="false" :names="names" />
+      </template>
     </main>
   </div>
 </template>

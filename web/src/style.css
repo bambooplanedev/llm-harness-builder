@@ -143,9 +143,13 @@ button.open:focus-visible, button.turnrow:focus-visible, button.dir:focus-visibl
 .runs .split.one > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .runs span.line:not(.split) { display: block; }
 .runs .open > span.line.meta, .runs .open > span.line.segs { display: flex; }
-.runs .open > span.line.chips { text-align: right; }
-/* The whole task, two lines at most; its title holds the rest. */
-.runs .open > span.line.task { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* A rail card: the harness, whole (it is what tells two cards apart); how it ended, when and how long; the task. */
+.rail .runs .meta { align-items: baseline; }
+/* The task on one line, its title holds the rest; its end leaves room for the card's ⇄/A/B (--acts buttons, 24px and a gap each). */
+.runs .open > span.line.task { line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: calc(var(--acts, 0) * 28px); }
+.rail .runs .meta, .rail .runs .task { font-family: var(--sans); }
+.rail .runs .card { position: relative; padding: 6px 10px; }
+.rail .runs .card > .actions { position: absolute; right: 10px; bottom: 6px; margin: 0; }
 .runs .actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
 .runs .actions button { min-width: 24px; min-height: 24px; padding: 0 6px; font-size: 11px; }
 .runs .card:not(:hover):not(:focus-within) .actions button.mark:not(.on) { visibility: hidden; }
@@ -166,7 +170,9 @@ pre { font-family: var(--mono); }
 pre.consent, .evolve pre.consent { max-height: none; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; }
 details.inspector pre { max-height: 300px; overflow: auto; background: var(--sunk); padding: 10px 12px; border-radius: 6px; font-size: 12px; line-height: 1.5; }
 .hint { font-size: 12px; color: var(--muted); margin: 8px 0; }
-.bench-head h2 { margin: 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.bench-head h2 { margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+/* The bench's answer, the largest text on the page: the file name above it only says which bench this is. */
+p.verdict { margin: 12px 0 4px; max-width: 75ch; font-size: 18px; line-height: 1.4; text-wrap: pretty; }
 .bench-head .muted { font: 12px var(--mono); }
 .bench-head .muted.task { font: 14px var(--sans); }
 /* The line breaks between its · segments, never inside one: a date or an address stays whole. */
@@ -177,6 +183,7 @@ details.inspector pre { max-height: 300px; overflow: auto; background: var(--sun
 .bench-head .again { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; max-width: 40ch; flex-shrink: 0; }
 .bench-head .again .hint { flex-basis: 100%; margin: 0; }
 .bench-head .again input { width: 5em; }
+.bench-head .again label { margin: 0; font: 400 12px var(--sans); color: var(--muted); }
 .bench-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .new-bench { padding: 4px 14px 12px; }
 .new-bench > h2.head { margin: 10px 0 0; }
@@ -184,7 +191,10 @@ details.inspector pre { max-height: 300px; overflow: auto; background: var(--sun
 .bench-title { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; } .bench-title > h2.head { margin: 0; }
 /* No bench open: what Bench answers, then the ways in. */
 .bench-intro { max-width: 60ch; }
-.table-wrap { margin: 14px 0 6px; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.table-wrap { margin: 14px 0 6px; overflow-x: auto;
+  /* A shade at the right edge while columns go on past it: the first layer covers it once the end is in view. */
+  background: linear-gradient(to left, var(--surface) 50%, transparent) right / 32px 100% no-repeat local,
+    linear-gradient(to left, color-mix(in srgb, var(--text) 16%, transparent), transparent) right / 16px 100% no-repeat scroll, var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 table.bench { border-collapse: collapse; width: 100%; font: 13px var(--mono); }
 /* A header wraps between its words when the table would not fit otherwise ("med / turns"): at 1280 the default table fits its pane. */
 table.bench th { text-align: left; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: normal; vertical-align: bottom; }
@@ -279,6 +289,8 @@ table.bench button.link { font: inherit; }
 .stubbed { color: var(--stub); border: 1px dashed var(--stub); border-radius: 4px; padding: 0 5px; }
 /* The task box grows with its text (no JS); a browser without field-sizing keeps the min height and the resize handle. */
 textarea.task { field-sizing: content; min-height: 50px; }
+/* The system prompt is the harness's main text: it grows with it too, up to half the screen, then scrolls. */
+textarea.prompt { field-sizing: content; max-height: 50vh; }
 /* A button that reads as a link: Examples, Start here's steps. */
 button.link { min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); font-size: inherit; text-decoration: underline; }
 button.link:hover:not(:disabled) { background: none; }
@@ -299,6 +311,8 @@ button.link:hover:not(:disabled) { background: none; }
 :root[data-film] body { zoom: 1.25; }
 :root[data-film] .app { height: 80vh; } /* 100vh / zoom */
 :root[data-film] .film-hide { display: none; }
+/* At 1280 film mode leaves 1024 CSS px: the form gives way before the stage does, down to 300px. */
+:root[data-film] .layout.wb:not(.folded) { grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr) 280px; }
 .page p.lede { max-width: 70ch; }
 .page { overflow: auto; min-height: 0; padding: 16px max(20px, calc((100% - 760px) / 2)); } /* the page scrolls, its column stays readable */ .page h2.head { display: flex; gap: 8px; align-items: center; }
 .tabs .chip { margin-left: 6px; }
@@ -340,7 +354,7 @@ label.accept { display: flex; gap: 6px; align-items: center; font-size: 13px; fo
 .run-head.stuck { position: sticky; top: -16px; z-index: 1; background: var(--bg); margin: 0 -20px; padding: 8px 20px }
 /* A jump to a turn or its inspector lands below a stuck head, even one wrapped to three lines. */
 .turn, details.inspector { scroll-margin-top: 120px }
-.compose-bar .task-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 12px var(--mono) }
+.compose-bar .task-line { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 12px var(--mono) }
 .ev.think::before { content: 'think'; }
 .ev details.think summary { cursor: pointer; color: var(--muted); }
 details.inspector h4 { margin: 8px 0 4px; font: 600 11px var(--sans); color: var(--muted); }
