@@ -59,11 +59,35 @@ test('anatomy layers meet 3:1 on surface and 1.4:1 to their neighbour, in both t
   })
 })
 
-test('anatomy layers are neutral: the R/G/B spread is <= 24, and none equals --ok, --warn, --err or --accent', () => {
-  for (const th of [light, dark]) for (const l of LAYERS) {
-    const c = [1, 3, 5].map(i => parseInt(tok(th, l).slice(i, i + 2), 16))
-    expect(Math.max(...c) - Math.min(...c)).toBeLessThanOrEqual(24)
-    for (const k of ['ok', 'warn', 'err', 'accent']) expect(tok(th, l).toLowerCase()).not.toBe(tok(th, k).toLowerCase())
+/** OKLab of a colour, or of the colour a protanope or deuteranope sees (Machado 2009, severity 1), as the dataviz validator computes it. */
+const CVD = { protan: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  deutan: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]] }
+const mul = (m: number[][], v: number[]) => m.map(r => r[0] * v[0] + r[1] * v[1] + r[2] * v[2])
+function oklab(hex: string, sim?: number[][]): number[] {
+  let v = [1, 3, 5].map(i => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
+  if (sim) v = mul(sim, v).map(c => Math.min(1, Math.max(0, c)))
+  const lms = mul([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]], v).map(Math.cbrt)
+  return mul([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099], [0.0259040371, 0.7827717662, -0.8086757660]], lms)
+}
+const dE = (a: string, b: string, sim?: number[][]) => { const [x, y] = [oklab(a, sim), oklab(b, sim)]; return 100 * Math.hypot(...x.map((c, i) => c - y[i])) }
+const chroma = (hex: string) => Math.hypot(...oklab(hex).slice(1))
+const hue = (hex: string) => { const [, a, b] = oklab(hex); return (Math.atan2(b, a) * 180 / Math.PI + 360) % 360 }
+
+test('anatomy neighbours are told apart: OKLab ΔE >= 15, and >= 8 as a protanope or deuteranope sees them, in both themes', () => {
+  for (const th of [light, dark]) LAYERS.slice(1).forEach((l, i) => {
+    const [a, b] = [tok(th, l), tok(th, LAYERS[i])]
+    expect(dE(a, b)).toBeGreaterThanOrEqual(15)
+    for (const m of Object.values(CVD)) expect(dE(a, b, m)).toBeGreaterThanOrEqual(8)
+  })
+})
+
+test('the layers every turn repeats (system, tools) are grey; the ones that grow (history, results) take hues >= 40° from --ok, --warn, --err and --accent', () => {
+  for (const th of [light, dark]) {
+    for (const l of ['l-system', 'l-tools']) expect(chroma(tok(th, l))).toBeLessThan(0.03)
+    for (const l of ['l-history', 'l-results']) {
+      expect(chroma(tok(th, l))).toBeGreaterThanOrEqual(0.1)
+      for (const k of ['ok', 'warn', 'err', 'accent']) { const d = Math.abs(hue(tok(th, l)) - hue(tok(th, k))); expect(Math.min(d, 360 - d)).toBeGreaterThanOrEqual(40) }
+    }
   }
 })
 

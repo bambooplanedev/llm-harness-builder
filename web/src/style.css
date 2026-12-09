@@ -2,7 +2,7 @@
   color-scheme: light dark;
   --bg: #F5F5F2; --surface: #FFFFFF; --sunk: #EEEEEA; --line: #DADBD5; --text: #1B1D21; --muted: #575D66;
   --accent: #1F4FB8; --accent-bg: #E7EEFB; --warn: #7A4E00; --warn-bg: #FCF0D2; --err: #A3221A; --err-bg: #FBE7E4;
-  --l-system: #292D32; --l-tools: #4A5059; --l-history: #676F79; --l-results: #808893;
+  --l-system: #292D32; --l-tools: #7A8189; --l-history: #6A368B; --l-results: #179AAC;
   --ok: #17663A; --ok-bg: #E2F2E7; --stub: #666A71; --faint: #6B6F76; --ci: #767C85;
   --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   font: 14px/1.45 var(--sans); color: var(--text); background: var(--bg);
@@ -12,7 +12,7 @@
     --bg: #0F1114; --surface: #161A1F; --sunk: #1D2229; --line: #2B3139; --text: #E5E8EC; --muted: #9EA6B0;
     --accent: #8AB0FF; --accent-bg: #17243D; --warn: #F0BC5A; --warn-bg: #2A2010; --err: #FF9A90; --err-bg: #2F1614;
     --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099; --faint: #8A9099; --ci: #7A818C;
-    --l-system: #DDE0E3; --l-tools: #B7BCC3; --l-history: #969DA6; --l-results: #78808C;
+    --l-system: #DDE0E3; --l-tools: #9EA6AE; --l-history: #815C9C; --l-results: #36ADBF;
   }
 }
 body { margin: 0; }

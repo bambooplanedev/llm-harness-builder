@@ -126,8 +126,10 @@ results. Anthropic thinking blocks are counted in no layer, and the line says so
   no harness), and in the Bench table `⇄` is named by harness and round. A and B show on hover or focus of the
   card and stay once set. `⇄` and the A/B marks compare differently: `⇄` sets two runs against each other, A/B groups N
   runs against M.
-- **Anatomy colours.** The layers are four steps of grey, told apart by lightness, with a 1 px gap between them. A
-  jump from the strip to a turn lights that turn for 1.2 s, unless the browser asks for reduced motion.
+- **Anatomy colours.** System and tools, which every turn repeats, are two greys; history and tool results, the layers
+  that grow, are plum and teal, hues that none of the PASS, warning, error or link colours use. Neighbouring layers
+  differ in lightness too, so a reader who does not see the hues still tells them apart, and a 1 px gap separates
+  them. A jump from the strip to a turn lights that turn for 1.2 s, unless the browser asks for reduced motion.
 - **Trace.** A reply's thinking is its own row, folded as "thinking · N lines"; the latency is shown once, not
   on the reply. The request and the response each carry a caption above their JSON, and a turn's sources fold
   as "sources (N)". **↑ overview**, at the top of a turn's raw request / response fold and shown only when the strip exists, scrolls back to it.
