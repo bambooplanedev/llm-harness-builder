@@ -122,6 +122,8 @@ results. Anthropic thinking blocks are counted in no layer, and the line says so
   the per-tab links: in the Workbench **Skip to task** (the Task box, or **Edit next run** while a run is open) and
   **Skip to runs**; in the Bench **Skip to content** lands on the main pane, past the bench list, and **Skip to results** on the table. Tabs, form,
   stage and run list are landmarks (navigation, region, main, complementary), and the tab you are on is marked current.
+  The Runs list is one Tab stop: Tab reaches one card (the one last focused, else the open run's, else the first) and its
+  `⇄` and A/B, and ↑ ↓ Home End move between cards.
 - **Field hint.** Focusing a form control shows its hover hint in a strip at the foot of the form column, so it is
   in view without scrolling; a control the strip would cover scrolls up above it, and the strip is invisible while
   nothing is focused. A preset's receipt and **Undo** sit under the preset buttons, a family's under the family

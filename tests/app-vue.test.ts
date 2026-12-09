@@ -776,6 +776,51 @@ test('compare ⇄: a compare stream error drops the compare events (no false "no
   } finally { globalThis.EventSource = savedES }
 })
 
+test('the Runs list is one Tab stop: one card and its marks take Tab, the arrow keys and Home/End move it; ⌘↑ stays the browser\'s', async () => {
+  const runs = ['one', 'two', 'three'].map((w, i) => ({ id: `r${i}`, task: `${w} task`, active: false }))
+  const app = await mount({ '/api/harnesses': [], '/api/runs': runs, '/api/models': [] })
+  const list = all(app.root).find(n => n.tag === 'div' && n.props.class === 'runs')!
+  const card = (w: string) => all(list).find(n => n.tag === 'div' && hasClass(n, 'card') && textOf(n).includes(`${w} task`))!
+  const open = (w: string) => all(card(w)).find(n => n.tag === 'button' && n.props.class === 'open')!
+  /** The cards Tab reaches, by their buttons' tabindex: a card's open button and its A/B go together. */
+  const stops = () => ['one', 'two', 'three'].filter(w => all(card(w)).filter(n => n.tag === 'button').every(n => n.props.tabindex === undefined))
+  const press = async (key: string, mods = {}) => { let stopped = false; list.props.onKeydown({ key, ...mods, preventDefault() { stopped = true } }); await settle(); return stopped }
+  expect([list.props.role, list.props['aria-label']]).toEqual(['group', 'Run cards, the arrow keys move between them'])
+  expect(stops()).toEqual(['one'])
+  expect(all(card('two')).filter(n => n.tag === 'button').map(n => n.props.tabindex)).toEqual([-1, -1, -1]) // open, A, B
+  expect(await press('ArrowUp')).toBe(false) // nothing above the first: the key is left alone
+  expect(await press('ArrowDown')).toBe(true)
+  expect([focused, stops()]).toEqual([open('two'), ['two']])
+  await press('End')
+  expect([focused, stops()]).toEqual([open('three'), ['three']])
+  expect(await press('ArrowDown')).toBe(false)
+  expect(await press('ArrowUp', { metaKey: true })).toBe(false)
+  expect(stops()).toEqual(['three'])
+  await press('Home')
+  expect([focused, stops()]).toEqual([open('one'), ['one']])
+  // a click (or Tab) into a card moves the stop there
+  card('two').props.onFocusin({}); await settle()
+  expect(stops()).toEqual(['two'])
+})
+
+test('the Runs list\'s Tab stop is the open run\'s card until another card is focused, and the first one\'s when the filter hides it', async () => {
+  const runs = ['one', 'two', 'three'].map((w, i) => ({ id: `r${i}`, task: `${w} task`, active: false }))
+  const app = await mount({ '/api/harnesses': [], '/api/runs': runs, '/api/models': [] })
+  const card = (w: string) => all(app.root).find(n => n.tag === 'div' && hasClass(n, 'card') && textOf(n).includes(`${w} task`))
+  const open = (w: string) => all(card(w)!).find(n => n.tag === 'button' && n.props.class === 'open')!
+  const savedES = globalThis.EventSource
+  globalThis.EventSource = class { set onmessage(_: unknown) {} set onerror(_: unknown) {} addEventListener() {} close() {} } as unknown as typeof EventSource
+  try {
+    open('three').props.onClick(); await settle()
+    expect(open('three').props.tabindex).toBeUndefined()
+    expect(open('one').props.tabindex).toBe(-1)
+    const filter = all(app.root).find(n => n.props['aria-label'] === 'Filter runs')!
+    filter.value = 'two'; filter.on.input.forEach(f => f({ target: filter })); await settle()
+    expect(card('three')).toBeUndefined()
+    expect(open('two').props.tabindex).toBeUndefined()
+  } finally { globalThis.EventSource = savedES }
+})
+
 test('A/B groups: only main runs can be marked; compare opens one stream per marked run, close and unmount close them; marks survive open()', async () => {
   const runs = [{ id: 'r1', task: 'first task', active: false }, { id: 'm1', task: 'main task', session: 's1', agent: 'main', started: 1, active: false },
     { id: 's1a', task: 'sub task', session: 's1', agent: 'a1', started: 2, active: false }, { id: 'r3', task: 'third task', active: false }]

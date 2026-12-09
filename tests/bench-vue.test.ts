@@ -1352,17 +1352,43 @@ test('closing the open run by ×, by Esc or by its card again moves focus to tha
   }
 })
 
-test('both Cancels move focus to the New bench toggle', async () => {
-  const m = await mount({ '/api/bench/again': ask('h1') })
+test('the question takes focus as it comes, named by what it asks; its Cancel gives focus back to the button that asked', async () => {
+  const m = await mount({ '/api/bench/again': ask('h1'), '/api/bench/new': ask('h2') })
+  const panel = () => m.consent()!.parent!
+  await m.open()
+  focusAt(m.button('Run bench again'))
+  await m.click('Run bench again')
+  expect(active()).toBe(panel())
+  expect([panel().props.tabindex, panel().props.role, panel().props['aria-labelledby']]).toEqual(['-1', 'region', 'ask-changed ask-what'])
+  expect(textOf(m.find(n => n.props.id === 'ask-what')!)).toBe(t('bench.consent'))
+  await m.click('Cancel')
+  expect(active()).toBe(m.button('Run bench again'))
+  // New bench's Start: the question hides the form, and its Cancel brings the form back with focus on that Start
+  await m.click('New bench')
+  await m.pick('a')
+  await m.click('Start')
+  expect(active()).toBe(panel())
+  await m.click('Cancel')
+  expect(m.button('Start')!.props.class).toBe('primary')
+  expect(active()).toBe(m.button('Start'))
+  // the form's own Cancel takes the form away: focus goes to New bench
+  await m.click('Cancel')
+  expect(active()).toBe(m.button('New bench'))
+})
+
+test('a start in flight keeps its button focusable (aria-disabled, not disabled), and a second press sends nothing', async () => {
+  let release!: () => void
+  const gate = new Promise<void>(r => { release = r })
+  const m = await mount({ '/api/bench/again': async () => { await gate; return new Response(JSON.stringify({ consent: { text: TEXT, hash: 'h1' } }), { status: 409 }) } })
   await m.open()
   await m.click('Run bench again')
-  focusAt(m.button('Cancel'))
-  await m.click('Cancel')
-  expect(active()).toBe(m.button('New bench'))
-  await m.click('New bench')
-  focusAt(m.button('Cancel'))
-  await m.click('Cancel')
-  expect(active()).toBe(m.button('New bench'))
+  const b = m.button('Starting…')!
+  expect([b.props.disabled, b.props['aria-disabled']]).toEqual([false, true])
+  b.props.onClick(); await settle()
+  expect(m.calls).toHaveLength(1)
+  release(); await settle()
+  expect(m.button('Run bench again')!.props['aria-disabled']).toBeUndefined()
+  expect(m.consent()).toBeDefined()
 })
 
 test('a harness name in the table moves focus to its group\'s summary', async () => {

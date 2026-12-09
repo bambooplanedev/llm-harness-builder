@@ -67,12 +67,13 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sun
 ::placeholder { color: var(--faint); opacity: 1; }
 textarea { min-height: 90px; line-height: 1.5; }
 button { font: 500 13px var(--sans); min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
-button:hover:not(:disabled) { background: var(--sunk); }
+button:hover:not(:disabled, [aria-disabled=true]) { background: var(--sunk); }
 button[aria-pressed=true], button[aria-pressed=true]:hover:not(:disabled) { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
-button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
-button:disabled { color: var(--muted); cursor: default; opacity: .6; }
-button.primary:disabled { background: var(--surface); border-color: var(--line); color: var(--muted); }
+button.primary:hover:not(:disabled, [aria-disabled=true]) { background: var(--accent); filter: brightness(1.08); }
+/* aria-disabled: a button busy with its own press keeps focus, and looks as off as one that cannot be pressed */
+button:is(:disabled, [aria-disabled=true]) { color: var(--muted); cursor: default; opacity: .6; }
+button.primary:is(:disabled, [aria-disabled=true]) { background: var(--surface); border-color: var(--line); color: var(--muted); }
 /* Controls side by side (select, input, button) share the line; the select takes what its options need. */
 .row { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
 .row > input { width: auto; flex: 1 1 6em; min-width: 0; }
