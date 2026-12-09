@@ -83,6 +83,7 @@ export const uk: Record<Key, string> = {
   'bench.trace': 'траса',
   'bench.stopConfirm': 'Зупинити бенч? Поточний прогін пропаде; завершені прогони лишаються в JSON.',
   'bench.needHarness': 'позначте хоча б один харнес',
+  'bench.nRange': 'прогонів на харнес — ціле число від 1 до 50',
   'bench.silent': 'подій немає вже {t}',
   'bench.took': 'тривало {t}',
   'bench.ofTimeout': '{t} з {total}',

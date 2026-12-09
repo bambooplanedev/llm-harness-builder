@@ -1,5 +1,5 @@
 import type { AnalysisCells, BenchHarness, BenchResult } from './api'
-import { wilson } from '../../src/core/bench'
+import { wilson, isRuns } from '../../src/core/bench'
 import { EDIT_KINDS, type EditKind } from '../../src/core/analyze'
 import { showable } from '../../src/core/events'
 import { t, tn, lang, type Key, type PluralKey } from './i18n'
@@ -63,7 +63,7 @@ export function nApart(n: number): { gap: number; all: number } | undefined {
 
 /** What n runs per harness can tell apart, as a `bench.nSays.*` group and its params (besides n); undefined unless n is an integer 1–50. */
 export function nSays(n: number): { k: PluralKey; p: Record<string, number> } | undefined {
-  if (!Number.isInteger(n) || n < 1 || n > 50) return undefined
+  if (!isRuns(n)) return undefined
   const a = nApart(n)
   if (!a) { let min = n + 1; while (!nApart(min)) min++; return { k: 'bench.nSays.none', p: { min } } }
   if (a.gap === n) return { k: 'bench.nSays.only', p: {} }

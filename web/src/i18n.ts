@@ -88,6 +88,7 @@ export const en = {
   'bench.trace': 'trace',
   'bench.stopConfirm': 'Stop the bench? The run in flight is lost; finished runs stay in the JSON.',
   'bench.needHarness': 'tick at least one harness',
+  'bench.nRange': 'runs per harness must be a whole number from 1 to 50',
   'bench.silent': 'no event for {t}',
   'bench.took': 'took {t}',
   'bench.ofTimeout': '{t} of {total}',

@@ -51,7 +51,9 @@ Running the package with no command does the same. The page has two tabs:
     closing the page asks first; after a save, **Saved harnesses/<name>.json** shows until your next edit.
     **Save as**, or ⌘S / Ctrl+S, writes `harnesses/<name>.json`. It asks before replacing a file in three
     cases: a name you did not load, ignoring case; the loaded name when the file changed on disk since you
-    loaded it; and the loaded name when that cannot be checked. ⌘S does nothing while a save is running, on a held key, or while the MCP servers box holds invalid JSON. It never says Saved when the write failed.
+    loaded it; and the loaded name when that cannot be checked. ⌘S does nothing while a save is running, on a held key, or while the MCP servers box holds invalid JSON. It never says Saved when the write failed. A name is 1 to 64 letters,
+    digits, `_`, `.` or `-`. A failed Save as or load is said under the name row, a failed Browse or
+    Create demo project under Workdir, and anything else in the Run row; each goes on that action's next success.
   - **The address.** The tab, the open run, the open bench and a pinned trace live in the page's query
     (`?tab=bench`, `run`, `bench`, `trace`), so a reload or a link comes back to them. `run`, `bench` and `trace` are used only
     when the server's own list has them, and `tab` only when it names one of the four tabs; a malformed value is removed from the address at load. The
@@ -81,7 +83,8 @@ often than the base (with p), which are not told apart from it, or that the base
 the newest file. **Run bench again** has a **runs per harness** box beside it in the head; n goes into the consent's
 text, so a yes to one n does not start another, and is sent only when it differs from the bench's
 own. The line under the head says what the bench's own n can tell apart; a different n in the box
-says what that n could tell, beside the box. Where two harnesses are not told apart, the vs column
+says what that n could tell, beside the box. A number outside 1 to 50 is said wrong there and Run bench
+again waits; a refused start is said right under the head. Where two harnesses are not told apart, the vs column
 says how many runs each would need ("needs ~N runs each"), and a base whose every run aborted or
 errored reads "base never finished". A finished run shows its answer and its check line under its
 head; a run that did not end `final` shows its last reply instead, labelled so. Durations read
@@ -164,7 +167,8 @@ the Runs list, and **Example bench** on the Bench tab, open the bench that ships
   3 runs cannot tell two harnesses apart whatever they score (it takes at least 4), 5 runs only
   5/5 against 0/5, and 10 runs a PASS gap of 6 at the ends (6/10 against 0/10) or 7 or more
   anywhere. A
-  warning names the task and the number of runs, and a failed start lists its errors.
+  warning names the task and the number of runs. Start names everything it waits for at once (a model,
+  a harness, runs per harness from 1 to 50), and a failed start lists its errors.
 
 Every run, from the UI or the CLI, is kept in `./runs/*.jsonl`. Start `serve` from the same
 directory to browse them, and reload the list after a CLI run. On every start `serve` adds the shipped

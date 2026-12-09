@@ -55,8 +55,9 @@ export const api = {
   preview: (config: HarnessConfig, task: string, info?: { takes?: ServerInfo['takes']; maxOutput?: number }) =>
     j<Preview>('/api/preview', { method: 'POST', body: JSON.stringify({ config, task, info }) }),
   harnesses: () => j<{ name: string; description?: string }[]>('/api/harnesses'),
-  harness: (name: string) => j<HarnessConfig>(`/api/harnesses/${name}`),
-  saveHarness: (name: string, c: HarnessConfig) => j(`/api/harnesses/${name}`, { method: 'PUT', body: JSON.stringify(c) }),
+  // A typed name goes in encoded: raw, `tuned#x` would PUT to /api/harnesses/tuned and overwrite it unasked; encoded, the server refuses it.
+  harness: (name: string) => j<HarnessConfig>(`/api/harnesses/${encodeURIComponent(name)}`),
+  saveHarness: (name: string, c: HarnessConfig) => j(`/api/harnesses/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(c) }),
   /** `example`: the recorded runs shipped with the package, read-only, never mixed into your own. */
   runs: (example?: boolean) => j<RunSummary[]>(`/api/runs${example ? '?example=1' : ''}`),
   dirs: (path: string) => j<{ path: string; parent: string | null; dirs: { name: string; path: string }[] }>(`/api/dirs?path=${encodeURIComponent(path)}`),

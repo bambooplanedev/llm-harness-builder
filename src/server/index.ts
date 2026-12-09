@@ -13,7 +13,7 @@ import { createBackend, type Backend } from '../core/backends/index.js'
 import { keyRedactor } from '../core/redact.js'
 import { unreachable } from '../core/preflight.js'
 import type { HarnessEvent } from '../core/events.js'
-import { benchFileName, BENCH_MAX_HARNESSES, BENCH_TASKS, benchConsent, unaskedLines, backendLines } from '../core/bench.js'
+import { benchFileName, BENCH_MAX_HARNESSES, BENCH_TASKS, isRuns, benchConsent, unaskedLines, backendLines } from '../core/bench.js'
 import { TASKS, checkSlug } from '../core/tasks.js'
 import { childEnv } from '../core/tools/env.js'
 import { loadRepoTasks, consentText, consentHash, hasConsent, saveConsent } from '../core/repo-tasks.js'
@@ -31,8 +31,8 @@ const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javasc
 const MAX_BODY_BYTES = 5e6
 
 /** Runs per harness the page may ask for: New bench and Run bench again share it. */
-const isRuns = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 50
 const RUNS_ERROR = 'n must be an integer from 1 to 50'
+const HARNESS_NAME_ERROR = 'a harness name is 1 to 64 letters, digits, _ . or -'
 /** A bench JSON the page may name: one plain segment ending in .json. */
 const benchName = (f: unknown): f is string => typeof f === 'string' && safeName(f) && f.endsWith('.json')
 /** The words for a key the environment of serve does not hold, or undefined. */
@@ -178,12 +178,12 @@ export async function startServer(opts: ServerOpts) {
         return json(res, 200, list.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
       }
       if ((mm = m('GET', /^\/api\/harnesses\/([^/]+)$/))) {
-        if (!safeName(mm[1])) return json(res, 400, { error: 'bad name' })
+        if (!safeName(mm[1])) return json(res, 400, { error: HARNESS_NAME_ERROR })
         try { return json(res, 200, JSON.parse(await readFile(path.join(opts.harnessesDir, `${mm[1]}.json`), 'utf8'))) }
         catch { return json(res, 404, { error: 'not found' }) }
       }
       if ((mm = m('PUT', /^\/api\/harnesses\/([^/]+)$/))) {
-        if (!safeName(mm[1])) return json(res, 400, { error: 'bad name' })
+        if (!safeName(mm[1])) return json(res, 400, { error: HARNESS_NAME_ERROR })
         const body = await readBody(req); const errs = validateConfig(body)
         if (errs.length) return json(res, 400, { errors: errs })
         await writeFile(path.join(opts.harnessesDir, `${mm[1]}.json`), JSON.stringify(body, null, 2) + '\n')

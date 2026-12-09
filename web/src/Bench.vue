@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, shallowRef, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from 'vue'
 import { api, type BenchConsent, type ActiveTrace, type AnalysisCells, type BenchFile, type BenchHarness, type BenchResult, type BenchRun, type HarnessConfig, type HarnessEvent } from './api'
-import { formatTable, wideCells, WIDE_HEAD, pCells, pPass, P_HEAD, extraCols, rowNames, benchModels, median, wilson, benchTotal, runTitle, taskLabel, BENCH_TASKS, defaultSize, BENCH_MAX_HARNESSES, demoHarnesses } from '../../src/core/bench'
+import { formatTable, wideCells, WIDE_HEAD, pCells, pPass, P_HEAD, extraCols, rowNames, benchModels, median, wilson, benchTotal, runTitle, taskLabel, BENCH_TASKS, defaultSize, BENCH_MAX_HARNESSES, demoHarnesses, isRuns } from '../../src/core/bench'
 import Trace from './Trace.vue'
 import { t, tn, T, lang, type Key } from './i18n'
 import Diff from './Diff.vue'
@@ -151,7 +151,12 @@ const starting = ref(false)
 const newErrors = ref<string[]>([])
 /** The box beside Run bench again: the bench's own n until changed. Sent only when it differs, so an older n over 50 still runs as recorded. */
 const againN = ref<number | ''>(5)
-const again = () => { const n = againN.value; return start(accept => api.benchAgain(file.value, accept, n === result.value?.n ? undefined : n as number)) }
+/** The box is said wrong beside it, and Run bench again waits, before any trip to the server. */
+const againOk = computed(() => againN.value === result.value?.n || isRuns(againN.value))
+/** Why Run bench again was refused, under the head its box is in: it goes when the box changes or the next start. */
+const againError = ref('')
+const againCall: Call = accept => { const n = againN.value; return api.benchAgain(file.value, accept, n === result.value?.n ? undefined : n as number) }
+const again = () => start(againCall)
 /** The server's question before a start: what the harness files run without asking. Shown as it came — the yes is given to this text. */
 type Call = (accept?: string) => Promise<{ file: string } | BenchConsent>
 const pending = ref<{ call: Call; text: string; hash: string; changed: boolean; done?: () => void }>()
@@ -161,7 +166,7 @@ let asks = 0
 const drop = () => { pending.value = undefined; newErrors.value = []; asks++ }
 // By file and by its n, never by the result object: a poll brings a new one every 2 s and must not wipe a box being typed in.
 watch(() => `${file.value}\n${result.value?.n}`, () => { if (result.value) againN.value = result.value.n })
-watch(againN, drop)
+watch(againN, () => { drop(); againError.value = '' })
 /** Both Cancels take away the panel their button was in: focus goes back to New bench. */
 const newRef = shallowRef<HTMLElement | null>(null)
 const toNew = () => void nextTick(() => newRef.value?.focus())
@@ -169,7 +174,7 @@ const toNew = () => void nextTick(() => newRef.value?.focus())
 const own = ref('')
 const stopping = ref(false)
 async function start(call: Call, accept?: string, done?: () => void) {
-  starting.value = true; error.value = ''; newErrors.value = []
+  starting.value = true; error.value = ''; newErrors.value = []; againError.value = ''
   const my = ++asks
   try {
     const r = await call(accept)
@@ -179,8 +184,8 @@ async function start(call: Call, accept?: string, done?: () => void) {
     pending.value = undefined; done?.()
     own.value = r.file; openFile(r.file)
   } catch (e) {
-    const errs = (e as { errors?: string[] }).errors // `done` is New bench's own: Run bench again's errors stay in the page's banner
-    if (errs?.length && done && !pending.value) newErrors.value = errs; else error.value = (e as Error).message
+    const errs = (e as { errors?: string[] }).errors // `done` is New bench's own; Run bench again's go under its box
+    if (errs?.length && done && !pending.value) newErrors.value = errs; else if (call === againCall) againError.value = (e as Error).message; else error.value = (e as Error).message
   } finally { starting.value = false }
 }
 async function stop() {
@@ -488,7 +493,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <h3 class="group">Harnesses <span class="muted">· {{ t('bench.fromHarnesses') }}</span> <span class="muted">· {{ t('bench.pickedOf', { n: picked.length, max: BENCH_MAX_HARNESSES }) }}</span> <button @click="picked = []">Clear</button></h3>
         <input type="search" v-model="harnessFilter" aria-label="Filter harnesses" placeholder="name">
         <label v-for="h in ordered" :key="h.name" class="check"><input type="checkbox" :value="h.name" v-model="picked" :disabled="picked.length >= BENCH_MAX_HARNESSES && !picked.includes(h.name)"> <span>{{ h.name }}</span> <span v-if="h.description" class="muted film-hide">{{ shown(h.description, names) }}</span></label>
-        <div class="row"><b>Model</b> <span class="muted">{{ shown(t('bench.modelFrom', { model: props.backend.model || '(none picked)' }), names) }} · {{ kindLabel(props.backend.kind) }} {{ shown(props.backend.baseUrl, names) }}<template v-if="KEY_ENV.test(props.backend.apiKeyEnv ?? '')"> · key {{ props.backend.apiKeyEnv }}</template></span></div>
+        <div class="row"><b>Model</b> <span class="muted"><T k="bench.modelFrom"><template #model><template v-if="props.backend.model">{{ shown(props.backend.model, names) }}</template><span v-else class="warn">(none picked)</span></template></T> · {{ kindLabel(props.backend.kind) }} {{ shown(props.backend.baseUrl, names) }}<template v-if="KEY_ENV.test(props.backend.apiKeyEnv ?? '')"> · key {{ props.backend.apiKeyEnv }}</template></span></div>
         <div class="row">
           <label><b>Task</b> <select v-model="task"><option v-for="(_, name) in BENCH_TASKS" :key="name" :value="name">{{ name }}</option></select></label>
           <label v-if="BENCH_TASKS[task]"><b>size</b> <input type="number" min="1" :max="BENCH_TASKS[task]" v-model.number="size"> <span class="muted">{{ t(`bench.size.${task.replace(/\d$/, '')}` as Key, { max: BENCH_TASKS[task] }) }}</span></label>
@@ -498,11 +503,12 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <div class="hint" aria-live="polite">{{ nSaysLine(runsPer) }}</div>
         <div v-if="picked.length" class="warn">{{ tn('bench.runsWarn', picked.length * runsPer, { task }) }}</div>
         <div class="warn block">{{ t('bench.autoApproves') }}</div>
-        <div class="row">
-          <button class="primary" :disabled="starting || !picked.length || !props.backend.model" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
+        <div class="row start-row">
+          <button class="primary" :disabled="starting || !picked.length || !props.backend.model || !isRuns(runsPer)" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
           <button @click="toggleNew(); toNew()">Cancel</button>
           <button v-if="!props.backend.model" @click="emit('toModel')">Pick a model in Workbench</button>
-          <span v-else-if="!picked.length" class="muted">{{ t('bench.needHarness') }}</span>
+          <span v-if="!picked.length" class="muted">{{ t('bench.needHarness') }}</span>
+          <span v-if="!isRuns(runsPer)" class="err">{{ t('bench.nRange') }}</span>
           <ul v-if="newErrors.length" class="err" role="alert"><li v-for="e in newErrors" :key="e">{{ shown(e, names) }}</li></ul>
         </div>
       </div>
@@ -522,11 +528,13 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
           </div>
           <span v-if="!example" class="again">
             <label for="again-n">runs per harness</label>
-            <input id="again-n" type="number" min="1" max="50" aria-describedby="again-says" v-model.number="againN">
-            <button @click="again" :disabled="starting || state === 'running'" :title="state === 'running' ? t('h.againBusy') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
-            <small id="again-says" class="hint" aria-live="polite">{{ Number(againN) === result.n ? '' : nSaysLine(Number(againN)) }}</small>
+            <input id="again-n" type="number" min="1" max="50" aria-describedby="again-says" :aria-invalid="!againOk || undefined" v-model.number="againN">
+            <button @click="again" :disabled="starting || state === 'running' || !againOk" :title="state === 'running' ? t('h.againBusy') : !againOk ? t('bench.nRange') : t('h.again')">{{ starting ? 'Starting…' : 'Run bench again' }}</button>
+            <small id="again-says" :class="againOk ? 'hint' : 'err'" aria-live="polite">{{ !againOk ? t('bench.nRange') : Number(againN) === result.n ? '' : nSaysLine(Number(againN)) }}</small>
           </span>
         </div>
+        <!-- under the head, the box and button just above it: a refusal can be the bench's whole stderr, too long for their column -->
+        <div v-if="againError" class="err again-err" role="alert">{{ shown(againError, names) }}</div>
         <p v-if="verdict" class="verdict">{{ shown(verdict, names) }}</p>
         <div v-if="state === 'idle' || state === 'stopped'" class="warn block">{{ tn('bench.endedAt', total, { done: runs.length }) }}</div>
         <div v-if="nSaysLine(result.n)" class="hint">{{ nSaysLine(result.n) }}</div>
