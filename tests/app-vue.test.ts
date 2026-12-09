@@ -916,7 +916,7 @@ test('runs rail: cards are buttons with a date, mark the open run, filter, and t
   } finally { es.restore() }
 })
 
-test('the A and B counts show only their runs, Clear takes every mark off, and a reload in the tab keeps the marks of runs still listed', async () => {
+test('the A and B counts show only their runs, Clear takes every mark off and Undo gives them back, and a reload in the tab keeps the marks of runs still listed', async () => {
   const run = (id: string, task: string) => ({ id, harness: 'hh', task, workdir: '', started: 1, active: false, reason: 'final' })
   // from before the reload: a mark, a mark on a run that is gone, and one that is no mark
   const storage = new Map([['lhb.marks', JSON.stringify({ r1: 'A', gone: 'B', r2: 'C' })]])
@@ -942,10 +942,19 @@ test('the A and B counts show only their runs, Clear takes every mark off, and a
   // a reload in the same tab keeps them
   const again = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [run('r1', 'first task'), run('r2', 'second task'), run('r3', 'third task')] }, { storage })
   expect(['A: 1', 'B: 1'].map(c => all(again.root).some(n => n.tag === 'button' && textOf(n) === c))).toEqual([true, true])
-  // Clear takes its bar away and hands the focus to the list's card, the one that had it last
-  all(app.root).find(n => n.tag === 'button' && n.props['aria-label'] === 'Clear marks')!.props.onClick(); await settle()
-  expect([all(app.root).some(n => n.props.class === 'abbar'), JSON.parse(storage.get('lhb.marks')!)]).toEqual([false, {}])
-  expect(focused).toBe(openOf('third task'))
+  // Clear: its bar becomes the receipt, whose Undo has the focus and puts the marks back, the focus on Clear again
+  const clear = () => all(app.root).find(n => n.tag === 'button' && n.props['aria-label'] === 'Clear marks')!
+  const undo = () => all(app.root).find(n => n.tag === 'button' && n.props['aria-label'] === 'Undo clear marks')
+  clear().props.onClick(); await settle()
+  expect([textOf(all(app.root).find(n => n.props.class === 'abbar')!), JSON.parse(storage.get('lhb.marks')!)]).toEqual(['Marks cleared (A: 1, B: 1). Undo', {}])
+  expect(focused).toBe(undo())
+  undo()!.props.onClick(); await settle()
+  expect([textOf(count('A')), textOf(count('B')), JSON.parse(storage.get('lhb.marks')!), undo()]).toEqual(['A: 1', 'B: 1', { r1: 'B', r2: 'A' }, undefined])
+  expect(focused).toBe(clear())
+  // a mark after Clear ends the offer
+  clear().props.onClick(); await settle()
+  await mark('third task', 'B')
+  expect([undo(), textOf(count('B'))]).toEqual([undefined, 'B: 1'])
 })
 
 test('a session card\'s first line is spans, with no " · " glyph between segments', async () => {
@@ -2599,8 +2608,8 @@ test('?tab=bench&run=r1 opens Bench; r1 opens only because it is listed', async 
   } finally { es.restore() }
 })
 
-test('a malformed tab, run, bench or trace leaves the URL at load; other keys stay', async () => {
-  await mount({ ...base, '/api/harnesses': [] }, { search: '?tab=admin&run=a/b&bench=../x.json&trace=x%20y&film=1' })
+test('a malformed tab, run, bench, trace or base leaves the URL at load; other keys stay', async () => {
+  await mount({ ...base, '/api/harnesses': [] }, { search: '?tab=admin&run=a/b&bench=../x.json&trace=x%20y&base=1--2&film=1' })
   expect(globalThis.location.search).toBe('?film=1')
 })
 
@@ -2784,8 +2793,42 @@ test('Settings\' Film mode turns film on and off and keeps it in the URL', async
   } finally { setFilm(false) }
 })
 
-test('turning film on with a bench open leaves no bench= in the URL', async () => {
-  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] }, { search: '?bench=b1.json&trace=aabbccdd' })
+test('Settings\' Keyboard shortcuts: off by default with no listener; on, / goes to the filter and j/k open the next and previous run, never from a field', async () => {
+  const store: Record<string, string> = {}, savedLs = (globalThis as any).localStorage
+  ;(globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v } }
+  const es = streamsOf()
+  try {
+    const run = (id: string) => ({ id, harness: 'hh', task: `task ${id}`, workdir: '', started: 1, active: false, reason: 'final' })
+    const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [run('r1'), run('r2'), run('r3')] })
+    const box = () => all(app.root).find(n => n.tag === 'input' && n.props.type === 'checkbox' && textOf(n.parent!).includes('Keyboard shortcuts'))!
+    const filter = () => all(app.root).find(n => n.props['aria-label'] === 'Filter runs')!
+    const open = () => new URLSearchParams(globalThis.location.search).get('run')
+    const press = async (e: object) => { const ev = keydown(app, { target: {}, ...e }); await settle(); return ev.prevented }
+    expect([box().props.checked, filter().props['aria-keyshortcuts'], textOf(app.root).includes(t('settings.keysNote'))]).toEqual([false, undefined, true])
+    expect(await press({ key: 'j', code: 'KeyJ' })).toBe(false)
+    expect(open()).toBeNull()
+    box().props.onChange({ target: { checked: true } }); await settle()
+    expect([store['lhb.keys'], filter().props['aria-keyshortcuts']]).toEqual(['1', '/'])
+    expect(await press({ key: '/', code: 'Slash' })).toBe(true)
+    expect(focused).toBe(filter())
+    // nothing open: j opens the first; then down and back up the list. A Cyrillic layout's j key is still j
+    for (const [e, id] of [[{ key: 'j', code: 'KeyJ' }, 'r1'], [{ key: '\u043e', code: 'KeyJ' }, 'r2'], [{ key: 'j', code: 'KeyJ' }, 'r3'], [{ key: 'k', code: 'KeyK' }, 'r2']] as const) {
+      expect(await press(e)).toBe(true); expect(open()).toBe(id)
+    }
+    // past the end, from a field, a dialog or with a modifier: nothing, and the key is left alone
+    await press({ key: 'j', code: 'KeyJ' }); await press({ key: 'j', code: 'KeyJ' })
+    expect(open()).toBe('r3')
+    const inField = { closest: (sel: string) => sel.includes('input') ? {} : null }
+    expect([await press({ key: 'k', target: inField }), await press({ key: 'k', code: 'KeyK', metaKey: true }), await press({ key: '/', code: 'Slash', ctrlKey: true })]).toEqual([false, false, false])
+    expect(open()).toBe('r3')
+    // off again: the listener goes, and so does the hint on the filter
+    box().props.onChange({ target: { checked: false } }); await settle()
+    expect([store['lhb.keys'], await press({ key: 'k', code: 'KeyK' }), open(), filter().props['aria-keyshortcuts']]).toEqual(['0', false, 'r3', undefined])
+  } finally { (globalThis as any).localStorage = savedLs; es.restore() }
+})
+
+test('turning film on with a bench open leaves no bench= and no base= in the URL', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] }, { search: '?bench=b1.json&base=1&trace=aabbccdd' })
   try {
     all(app.root).find(n => n.tag === 'input' && n.props.type === 'checkbox' && textOf(n.parent!).includes('Film mode'))!.props.onChange({ target: { checked: true } }); await settle()
     expect(globalThis.location.search).toBe('?trace=aabbccdd&film=1')

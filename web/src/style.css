@@ -6,6 +6,7 @@
   --ok: #17663A; --ok-bg: #E2F2E7; --stub: #666A71; --faint: #6B6F76; --ci: #767C85;
   --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   font: 14px/1.45 var(--sans); color: var(--text); background: var(--bg);
+  accent-color: var(--accent); /* checkboxes and radios, in the palette's blue in either theme */
 }
 @media (prefers-color-scheme: dark) {
   :root {

@@ -236,14 +236,18 @@ async function startNew() {
     backend: { kind: b.kind, baseUrl: b.baseUrl, model: b.model, ...b.apiKeyEnv ? { apiKeyEnv: b.apiKeyEnv } : {} } }
   await start(accept => api.benchNew({ ...body, accept }), undefined, () => { newOpen.value = false })
 }
-/** Rows made the base by hand (by label, the last one picked last). The numbers are worked out on `ranked`, these rows first, the last
- *  picked foremost: the first harness on a model, the base of every vs, bracket, p and per-PASS column (and of the CLI), is then the one
- *  picked last on it. `back` puts per-row results in the page's order again: rows keep their place. Per file. */
-const baseBy = ref<string[]>([])
-const order = computed(() => { const r = (i: number) => baseBy.value.indexOf(labels.value[i]); return [...(result.value?.harnesses ?? []).keys()].sort((a, b) => r(b) - r(a)) })
+/** Rows made the base by hand, by their place in the file: at most one per model. The numbers are worked out on `ranked`, these rows
+ *  first: the first harness on a model, the base of every vs, bracket, p and per-PASS column (and of the CLI), is then the one picked
+ *  on it. `back` puts per-row results in the page's order again: rows keep their place. Per file, kept in the URL as `base=2-5`
+ *  (row numbers name no model; film mode drops it with the bench). */
+const baseBy = ref<number[]>([])
+const order = computed(() => { const r = (i: number) => baseBy.value.indexOf(i); return [...(result.value?.harnesses ?? []).keys()].sort((a, b) => r(b) - r(a)) })
 const ranked = computed(() => order.value.map(i => result.value!.harnesses[i]))
 const back = <T,>(xs: T[]): T[] => order.value.map((_, i) => xs[order.value.indexOf(i)])
-const makeBase = (label: string) => { baseBy.value = [...baseBy.value.filter(l => l !== label), label] }
+const modelOf = (i: number) => result.value?.harnesses[i]?.config.backend?.model
+const makeBase = (hi: number) => { baseBy.value = [...baseBy.value.filter(i => modelOf(i) !== modelOf(hi)), hi] }
+const baseQuery = () => baseBy.value.length ? baseBy.value.join('-') : undefined
+watch(baseBy, () => { if (onScreen && !film.value && file.value && !props.example) patchUrl({ base: baseQuery() }) })
 // Per-success costs against the base (the same rule as evolve) and the tool-use means; '-' where a run did not report.
 // p is up to 20000 shuffles per number per harness, and a poll hands over a new result every two seconds: it is redone only when a run came in, the base or the file changed.
 let pKey = '', pMemo: string[][] = [], pText = ''
@@ -356,8 +360,8 @@ async function tick() {
       }
     }
     if (want.bench && !file.value) {
-      if (r.files.some(f => f.file === want.bench)) { openFile(want.bench); want = { trace: want.trace } }
-      else { want = {}; patchUrl({ bench: undefined, trace: undefined }) }
+      if (r.files.some(f => f.file === want.bench)) { openFile(want.bench); baseBy.value = want.base?.split('-').map(Number) ?? []; want = { trace: want.trace } }
+      else { want = {}; patchUrl({ bench: undefined, trace: undefined, base: undefined }) }
     } else if (want.trace && file.value) {
       if (runs.value.some(x => x.trace === want.trace)) pin(want.trace); else patchUrl({ trace: undefined })
       want = {}
@@ -380,13 +384,13 @@ const pickerOpen = ref(true)
 const listFolded = ref(false)
 /** Film off again: the open bench's name goes back to the address bar (on, it was dropped). */
 let onScreen = true // outside a KeepAlive onActivated never fires
-const restoreUrl = () => { if (onScreen && !film.value && file.value && !props.example) patchUrl({ bench: file.value }) }
+const restoreUrl = () => { if (onScreen && !film.value && file.value && !props.example) patchUrl({ bench: file.value, base: baseQuery() }) }
 watch(film, restoreUrl)
 /** Its summary takes the focus of whatever opened a bench: a card the pick folds away, a Start or an Open that goes. */
 const pickerRef = shallowRef<HTMLElement | null>(null)
 function openFile(f: string) {
   // in film mode no file name goes to the URL: it can name a model
-  if (!props.example) patchUrl({ bench: film.value ? undefined : f })
+  if (!props.example) patchUrl({ bench: film.value ? undefined : f, base: undefined })
   leaveNew(); closeDiff(); drop(); pickerOpen.value = false; fileFilter.value = ''; if (film.value) listFolded.value = true
   file.value = f; more.value = false; baseBy.value = []; sel.value = 'live'; result.value = null; analysis.value = {}; active.value = null; events.value = []
   unsub?.(); unsub = null
@@ -572,7 +576,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                     <small class="muted ci-num">{{ ci(h.pass, h.runs.length).map(x => x.toFixed(2)).join('–') }}</small></template>
                   <span v-else class="muted">-</span>
                 </td>
-                <td v-if="vs.some(Boolean)" class="vs"><span v-if="vs[hi]" class="vs-row"><input type="radio" class="base-pick" :name="`base ${h.config.backend?.model}`" :checked="vs[hi]!.k === 'bench.vs.base'" :aria-label="`${shown(labels[hi], names)} as base`" :title="t('bench.makeBase')" @change="makeBase(labels[hi])"><span :title="vs[hi]!.k === 'bench.vs.same' ? vsTitle(vs[hi]!) || undefined : undefined">{{ t(vs[hi]!.k, vs[hi]!.p) }}<template v-if="vs[hi]!.need !== undefined">{{ ' ' }}<small class="vs-need">{{ vs[hi]!.need === 'same' ? t('bench.vs.sameRate') : vs[hi]!.need === 'past' ? t('bench.vs.past') : tn('bench.vs.needs', vs[hi]!.need as number) }}</small></template></span></span><span v-else class="muted">-</span></td>
+                <td v-if="vs.some(Boolean)" class="vs"><span v-if="vs[hi]" class="vs-row"><input type="radio" class="base-pick" :name="`base ${h.config.backend?.model}`" :checked="vs[hi]!.k === 'bench.vs.base'" :aria-label="`${shown(labels[hi], names)} as base`" :title="t('bench.makeBase')" @change="makeBase(hi)"><span :title="vs[hi]!.k === 'bench.vs.same' ? vsTitle(vs[hi]!) || undefined : undefined">{{ t(vs[hi]!.k, vs[hi]!.p) }}<template v-if="vs[hi]!.need !== undefined">{{ ' ' }}<small class="vs-need">{{ vs[hi]!.need === 'same' ? t('bench.vs.sameRate') : vs[hi]!.need === 'past' ? t('bench.vs.past') : tn('bench.vs.needs', vs[hi]!.need as number) }}</small></template></span></span><span v-else class="muted">-</span></td>
                 <td class="reasons"><span v-for="(v, k) in h.reasons" :key="k" :class="['chip', reasonTone(String(k))]">{{ k }} ×{{ v }}</span></td>
                 <td class="n">{{ h.median.turns }}</td>
                 <td class="n">{{ dur(h.median.ms) }}</td>

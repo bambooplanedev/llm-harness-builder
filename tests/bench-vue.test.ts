@@ -60,7 +60,7 @@ async function mount(posts: Record<string, (body: any) => Response | Promise<Res
   const calls: { url: string; body?: any }[] = []
   const streams: string[] = [], gets: string[] = [], replaced: string[] = []
   const shown = opts.files ?? listed, res = 'result' in opts ? opts.result : result
-  g.document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '', activeElement: null }
+  g.document = { addEventListener() {}, removeEventListener() {}, hidden: false, title: '', activeElement: null, documentElement: { toggleAttribute() {} } }
   const location = { search: opts.search ?? '' }
   g.location = location
   g.history = { replaceState: (_: unknown, __: string, url: string) => { replaced.push(url); location.search = new URL(url, 'http://localhost/').search } }
@@ -1544,6 +1544,22 @@ test('?bench=b1.json&trace=aabbccdd opens the bench and its run', async () => {
   expect(m.location.search).toBe('?bench=b1.json&film=0')
   runCard(m, 'aabbccdd').props.onClick(); await settle()
   expect(m.location.search).toBe('?bench=b1.json&film=0&trace=aabbccdd')
+})
+
+test('?base=2 opens the bench with row 2 as its base; a pick replaces the one on its model; in film mode the URL gets none', async () => {
+  const m = await mount({}, false, files, config.backend, { result: fives(5, 4, 0), search: '?bench=b1.json&base=2' })
+  await settle()
+  expect(names(m)).toContain('vs h2')
+  expect(m.location.search).toBe('?bench=b1.json&base=2')
+  const radio = (i: number) => all(table(m)).filter(n => n.tag === 'input' && n.props.type === 'radio')[i]
+  radio(1).props.onChange(); await settle()
+  expect([names(m).includes('vs h1'), m.location.search]).toEqual([true, '?bench=b1.json&base=1'])
+  setFilm(true); await settle()
+  radio(0).props.onChange(); await settle()
+  expect(m.location.search).toBe('?bench=b1.json&base=1')
+  // film off again: the bench and the base it has now come back to the address bar
+  setFilm(false); await settle()
+  expect(m.location.search).toBe('?bench=b1.json&base=0')
 })
 
 test('an unlisted bench sends no GET with its file= and an unlisted trace opens no stream', async () => {

@@ -13,6 +13,12 @@ test('readUrlState keeps a known tab and well-formed ids, drops tab=admin, run=.
   expect(readUrlState('')).toEqual({})
 })
 
+test('readUrlState keeps base as up to 8 row numbers joined by -, and nothing else', () => {
+  expect(readUrlState('?base=2')).toEqual({ base: '2' })
+  expect(readUrlState('?base=0-12-7')).toEqual({ base: '0-12-7' })
+  for (const b of ['', '-1', '1-', '1--2', '123', 'a', '1,2', Array(9).fill(1).join('-')]) expect(readUrlState(`?base=${b}`)).toEqual({})
+})
+
 test('writeUrlState keeps film=1 and unknown keys, writes and deletes film, deletes undefined', () => {
   expect(writeUrlState({ run: 'r2' }, '?film=1&x=y&run=r1')).toBe('film=1&x=y&run=r2')
   expect(writeUrlState({ tab: 'bench', bench: 'b1.json' }, '')).toBe('tab=bench&bench=b1.json')

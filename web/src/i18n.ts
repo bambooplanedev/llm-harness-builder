@@ -9,6 +9,7 @@ export const LANGS: readonly Lang[] = ['en', 'uk']
 export const en = {
   'lang.name': 'English',
   'settings.filmNote': 'Hides paths, model names and servers on Workbench and Bench, for recording.',
+  'settings.keysNote': '/ goes to the Runs filter; j and k open the next and previous run. Single keys, so off until you turn them on.',
   'app.pickModel': 'pick or type a model first',
   'app.pickWorkdir': 'pick a workdir, or Create demo project',
   'app.noFolders': 'no folders here',
@@ -149,6 +150,7 @@ export const en = {
   'runs.onlyA': 'Show only the runs marked A in the list; press again for all of them.',
   'runs.onlyB': 'Show only the runs marked B in the list; press again for all of them.',
   'runs.clearMarks': 'Take the A and B marks off every run.',
+  'runs.cleared': 'Marks cleared (A: {a}, B: {b}).',
   'runs.compareGroups': 'What stably differs between the requests of the A runs and the B runs, and what each run did and answered.',
   'diff.closeTitle': 'close the comparison',
   'diff.samePath': 'same path all the way — but identical steps do not mean identical words',

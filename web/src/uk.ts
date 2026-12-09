@@ -4,6 +4,7 @@ import type { Key } from './i18n'
 export const uk: Record<Key, string> = {
   'lang.name': 'Українська',
   'settings.filmNote': 'Ховає шляхи, назви моделей і сервери на Workbench і Bench, для запису.',
+  'settings.keysNote': '/ переводить у фільтр Runs; j і k відкривають наступний і попередній прогін. Це одиночні клавіші, тому вимкнені, доки ви їх не ввімкнете.',
   'app.pickModel': 'спершу оберіть або впишіть модель',
   'app.pickWorkdir': 'оберіть робочу теку або Create demo project',
   'app.noFolders': 'тут немає тек',
@@ -144,6 +145,7 @@ export const uk: Record<Key, string> = {
   'runs.onlyA': 'Показати в списку лише прогони з позначкою A; ще раз — усі.',
   'runs.onlyB': 'Показати в списку лише прогони з позначкою B; ще раз — усі.',
   'runs.clearMarks': 'Зняти позначки A і B з усіх прогонів.',
+  'runs.cleared': 'Позначки знято (A: {a}, B: {b}).',
   'runs.compareGroups': 'Що стабільно відрізняється між запитами прогонів A і B, і що кожен прогін зробив і відповів.',
   'diff.closeTitle': 'закрити порівняння',
   'diff.samePath': 'шлях однаковий до кінця — але однакові кроки не означають однакових слів',

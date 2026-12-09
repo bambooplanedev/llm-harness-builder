@@ -54,10 +54,10 @@ Running the package with no command does the same. The page has two tabs:
     loaded it; and the loaded name when that cannot be checked. ⌘S does nothing while a save is running, on a held key, or while the MCP servers box holds invalid JSON. It never says Saved when the write failed. A name is 1 to 64 Latin letters,
     digits, `_`, `.` or `-`, not dots alone; another is refused before anything is sent. A failed Save as or load is said under the name row, a failed Browse or
     Create demo project under Workdir, and anything else in the Run row; each goes on that action's next success.
-  - **The address.** The tab, the open run, the open bench and a pinned trace live in the page's query
-    (`?tab=bench`, `run`, `bench`, `trace`), so a reload or a link comes back to them. `run`, `bench` and `trace` are used only
+  - **The address.** The tab, the open run, the open bench, its picked base and a pinned trace live in the page's query
+    (`?tab=bench`, `run`, `bench`, `base`, `trace`), so a reload or a link comes back to them. `run`, `bench` and `trace` are used only
     when the server's own list has them, and `tab` only when it names one of the four tabs; a malformed value is removed from the address at load. The
-    example run and example bench are never in the address, and `bench` is not written in film mode.
+    example run and example bench are never in the address, and `bench` and `base` are not written in film mode.
     Pages are sent with `x-frame-options: DENY`, so they cannot be framed.
 - **Bench** shows a `bench` run, whether it is still going in another terminal or finished long ago:
   its table, the live trace of the run in flight, and **Run bench again**, which repeats it into a
@@ -99,8 +99,8 @@ The open run has a heading with its verdict, why it ended, **To Workbench** and 
 loads that run's harness and backend as a copy and keeps your workdir; a notice names what was
 loaded and what replaced your backend (kind, host, model, and the key's env name when it is a valid
 name: a pasted key is never shown). The table has a **vs** column, its head naming the base (**vs tuned**): base is
-the first harness on the same model, unless the radio button in another row's vs cell made that row the base (on
-this page only: the rows stay put, and vs, the brackets, p, the per-PASS columns and the CLI text all follow it; another
+the first harness on the same model, unless the radio button in another row's vs cell made that row the base (one per model, kept in the
+address as row numbers, `base=2`: the rows stay put, and vs, the brackets, p, the per-PASS columns and the CLI text all follow it; another
 file starts over). A row reads base, not told apart, or higher/lower with a p-value. The rate cell
 prints its interval under the band, and on the other rows marks the base's interval with brackets
 `[ ]`. **More columns** adds the plain table's columns, drops those
@@ -125,7 +125,8 @@ results. Anthropic thinking blocks are counted in no layer, and the line says so
   **Skip to runs**; in the Bench **Skip to content** lands on the main pane, past the bench list, and **Skip to results** on the table. Tabs, form,
   stage and run list are landmarks (navigation, region, main, complementary), and the tab you are on is marked current.
   The Runs list is one Tab stop: Tab reaches one card (the one last focused, else the open run's, else the first) and its
-  `⇄` and A/B, and ↑ ↓ Home End move between cards.
+  `⇄` and A/B, and ↑ ↓ Home End move between cards. **Settings → Keyboard shortcuts** (off by default: single keys) adds `/`
+  for the Runs filter and j/k for the next and previous run; they are not taken from a field or a dialog.
 - **Field hint.** Focusing a form control shows its hover hint in a strip at the foot of the form column, so it is
   in view without scrolling; a control the strip would cover scrolls up above it, and the strip is invisible while
   nothing is focused. A preset's receipt and **Undo** sit under the preset buttons, a family's under the family
@@ -134,7 +135,7 @@ results. Anthropic thinking blocks are counted in no layer, and the line says so
   no harness), and in the Bench table `⇄` is named by harness and round. A and B show on hover or focus of the
   card and stay once set. `⇄` and the A/B marks compare differently: `⇄` sets two runs against each other, A/B groups N
   runs against M. Above the list, **A: n** and **B: n** show only that side's runs (press again for all of them),
-  **Clear** takes every mark off, and the marks outlive a reload of the tab (a run no longer listed loses its mark).
+  **Clear** takes every mark off (its **Undo** puts them back until the next mark), and the marks outlive a reload of the tab (a run no longer listed loses its mark).
 - **Anatomy colours.** System and tools, which every turn repeats, are two greys; history and tool results, the layers
   that grow, are plum and teal, hues that none of the PASS, warning, error or link colours use, with or without red-green colour blindness. Any two
   layers differ in lightness too, since any two can touch (tools is empty in prompted mode, history can be thin), so a
@@ -150,7 +151,7 @@ results. Anthropic thinking blocks are counted in no layer, and the line says so
 larger, higher-contrast type, a form column that narrows before the stage does (to 300px), and model names, server addresses and paths under /tmp, /Users,
 /home, /var, /private replaced on display. The trace files are not changed. It is a convenience for showing a screen, **not a privacy guard**: text it does
 not recognise still shows, and an approval shows its command exactly as it will run. **Settings** has
-the same switch, **Film mode**: it writes `film=1` to the address and drops `bench=`. Film covers
+the same switch, **Film mode**: it writes `film=1` to the address and drops `bench=` and `base=`. Film covers
 Workbench and Bench, and also hides Evolve's repo row and Proxy's upstream.
 
 On a first open, with no runs yet, **Start here** (always English), under the request preview, walks through three steps: open a
