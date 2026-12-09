@@ -406,6 +406,25 @@ watch([config, baseConfig, workdir, task, loaded, loadedFile, strippedDraft], ()
 const guard = (e: BeforeUnloadEvent) => { if (dirty()) { e.preventDefault(); e.returnValue = '' } }
 onMounted(() => globalThis.addEventListener?.('beforeunload', guard))
 onUnmounted(() => globalThis.removeEventListener?.('beforeunload', guard))
+/** `/` to the Runs filter, j and k to the next and previous run in the list. Single keys, so they are off until Settings turns them
+ *  on (WCAG 2.1.4), and never taken from a field, a dialog or a modified key. A non-Latin layout uses the J and K keys where they sit. */
+const keysOn = ref((() => { try { return localStorage.getItem('lhb.keys') === '1' } catch { return false } })())
+function setKeys(on: boolean) { keysOn.value = on; try { localStorage.setItem('lhb.keys', on ? '1' : '0') } catch { /* not kept */ } }
+const filterRef = shallowRef<HTMLElement | null>(null)
+function shortcut(e: KeyboardEvent) {
+  const k = /^[\x20-\x7e]$/.test(e.key) ? e.key : ({ KeyJ: 'j', KeyK: 'k' } as Record<string, string>)[e.code]
+  if (tab.value !== 'workbench' || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.defaultPrevented) return
+  if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable], dialog')) return
+  if (k === '/') { e.preventDefault(); filterRef.value?.focus(); return }
+  if (k !== 'j' && k !== 'k') return
+  const rs = listed.value.map(x => x.r), i = rs.findIndex(r => r.id === runId.value), r = rs[i < 0 ? 0 : i + (k === 'j' ? 1 : -1)]
+  if (!r) return
+  e.preventDefault(); open(r.id, r.task, r.active); railAt.value = r.id; railCards.get(r.id)?.scrollIntoView({ block: 'nearest' })
+}
+watch(keysOn, (on, _, cleanup) => {
+  if (!on) return
+  globalThis.addEventListener?.('keydown', shortcut); cleanup(() => globalThis.removeEventListener?.('keydown', shortcut))
+}, { immediate: true })
 
 const evolve = ref<EvolveStatus>({})
 let evolveAsk = 0, evolveTimer: ReturnType<typeof setTimeout> | undefined, gone = false
@@ -554,7 +573,7 @@ watch(() => config.value.backend.model, () => {
       </main>
       <aside id="runs" class="col rail" aria-label="Runs">
         <h2 class="head">Runs <button class="link" @click="openExample('059867d3', 'PASS')">Example runs</button> <button class="link" @click="openExamples">Example bench →</button></h2>
-        <input type="search" v-model="runFilter" aria-label="Filter runs" placeholder="harness, task, reason, id">
+        <input ref="filterRef" type="search" v-model="runFilter" aria-label="Filter runs" :aria-keyshortcuts="keysOn ? '/' : undefined" placeholder="harness, task, reason, id">
         <div v-if="groupA.length || groupB.length" class="abbar">
           <span class="ab-marks"><button v-for="g in (['A', 'B'] as const)" :key="g" :aria-pressed="railOnly === g" :disabled="!marked(g).length" :title="t(`runs.only${g}`)" @click="railOnly = railOnly === g ? '' : g">{{ g }}: {{ marked(g).length }}</button><button ref="clearRef" aria-label="Clear marks" :title="t('runs.clearMarks')" @click="clearMarks">Clear</button></span>
           <button v-if="!groupsOpen && groupA.length && groupB.length" :title="t('runs.compareGroups')" @click="showGroups(true)">Compare groups</button>
@@ -585,6 +604,8 @@ watch(() => config.value.backend.model, () => {
         </fieldset>
         <label><input type="checkbox" :checked="film" @change="filmMode(($event.target as HTMLInputElement).checked)"> Film mode</label>
         <p class="muted">{{ t('settings.filmNote') }}</p>
+        <label><input type="checkbox" :checked="keysOn" @change="setKeys(($event.target as HTMLInputElement).checked)"> Keyboard shortcuts</label>
+        <p class="muted">{{ t('settings.keysNote') }}</p>
         <button>Close</button>
       </form>
     </dialog>

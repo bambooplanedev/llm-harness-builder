@@ -9,6 +9,7 @@ export const LANGS: readonly Lang[] = ['en', 'uk']
 export const en = {
   'lang.name': 'English',
   'settings.filmNote': 'Hides paths, model names and servers on Workbench and Bench, for recording.',
+  'settings.keysNote': '/ goes to the Runs filter; j and k open the next and previous run. Single keys, so off until you turn them on.',
   'app.pickModel': 'pick or type a model first',
   'app.pickWorkdir': 'pick a workdir, or Create demo project',
   'app.noFolders': 'no folders here',

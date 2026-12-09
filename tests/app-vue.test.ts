@@ -2793,6 +2793,40 @@ test('Settings\' Film mode turns film on and off and keeps it in the URL', async
   } finally { setFilm(false) }
 })
 
+test('Settings\' Keyboard shortcuts: off by default with no listener; on, / goes to the filter and j/k open the next and previous run, never from a field', async () => {
+  const store: Record<string, string> = {}, savedLs = (globalThis as any).localStorage
+  ;(globalThis as any).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v } }
+  const es = streamsOf()
+  try {
+    const run = (id: string) => ({ id, harness: 'hh', task: `task ${id}`, workdir: '', started: 1, active: false, reason: 'final' })
+    const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [run('r1'), run('r2'), run('r3')] })
+    const box = () => all(app.root).find(n => n.tag === 'input' && n.props.type === 'checkbox' && textOf(n.parent!).includes('Keyboard shortcuts'))!
+    const filter = () => all(app.root).find(n => n.props['aria-label'] === 'Filter runs')!
+    const open = () => new URLSearchParams(globalThis.location.search).get('run')
+    const press = async (e: object) => { const ev = keydown(app, { target: {}, ...e }); await settle(); return ev.prevented }
+    expect([box().props.checked, filter().props['aria-keyshortcuts'], textOf(app.root).includes(t('settings.keysNote'))]).toEqual([false, undefined, true])
+    expect(await press({ key: 'j', code: 'KeyJ' })).toBe(false)
+    expect(open()).toBeNull()
+    box().props.onChange({ target: { checked: true } }); await settle()
+    expect([store['lhb.keys'], filter().props['aria-keyshortcuts']]).toEqual(['1', '/'])
+    expect(await press({ key: '/', code: 'Slash' })).toBe(true)
+    expect(focused).toBe(filter())
+    // nothing open: j opens the first; then down and back up the list. A Cyrillic layout's j key is still j
+    for (const [e, id] of [[{ key: 'j', code: 'KeyJ' }, 'r1'], [{ key: '\u043e', code: 'KeyJ' }, 'r2'], [{ key: 'j', code: 'KeyJ' }, 'r3'], [{ key: 'k', code: 'KeyK' }, 'r2']] as const) {
+      expect(await press(e)).toBe(true); expect(open()).toBe(id)
+    }
+    // past the end, from a field, a dialog or with a modifier: nothing, and the key is left alone
+    await press({ key: 'j', code: 'KeyJ' }); await press({ key: 'j', code: 'KeyJ' })
+    expect(open()).toBe('r3')
+    const inField = { closest: (sel: string) => sel.includes('input') ? {} : null }
+    expect([await press({ key: 'k', target: inField }), await press({ key: 'k', code: 'KeyK', metaKey: true }), await press({ key: '/', code: 'Slash', ctrlKey: true })]).toEqual([false, false, false])
+    expect(open()).toBe('r3')
+    // off again: the listener goes, and so does the hint on the filter
+    box().props.onChange({ target: { checked: false } }); await settle()
+    expect([store['lhb.keys'], await press({ key: 'k', code: 'KeyK' }), open(), filter().props['aria-keyshortcuts']]).toEqual(['0', false, 'r3', undefined])
+  } finally { (globalThis as any).localStorage = savedLs; es.restore() }
+})
+
 test('turning film on with a bench open leaves no bench= and no base= in the URL', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] }, { search: '?bench=b1.json&base=1&trace=aabbccdd' })
   try {
