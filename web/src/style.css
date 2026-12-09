@@ -1,6 +1,6 @@
 :root {
   color-scheme: light dark;
-  --bg: #F5F5F2; --surface: #FFFFFF; --sunk: #EEEEEA; --line: #DADBD5; --text: #1B1D21; --muted: #575D66;
+  --bg: #F5F5F2; --surface: #FFFFFF; --sunk: #EEEEEA; --line: #DADBD5; --field-border: #868B92; --text: #1B1D21; --muted: #575D66;
   --accent: #1F4FB8; --accent-bg: #E7EEFB; --warn: #7A4E00; --warn-bg: #FCF0D2; --err: #A3221A; --err-bg: #FBE7E4;
   --l-system: #292D32; --l-tools: #5D646C; --l-history: #772A88; --l-results: #03999F;
   --ok: #17663A; --ok-bg: #E2F2E7; --stub: #666A71; --faint: #6B6F76; --ci: #767C85;
@@ -9,7 +9,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0F1114; --surface: #161A1F; --sunk: #1D2229; --line: #2B3139; --text: #E5E8EC; --muted: #9EA6B0;
+    --bg: #0F1114; --surface: #161A1F; --sunk: #1D2229; --line: #2B3139; --field-border: #626A74; --text: #E5E8EC; --muted: #9EA6B0;
     --accent: #8AB0FF; --accent-bg: #17243D; --warn: #F0BC5A; --warn-bg: #2A2010; --err: #FF9A90; --err-bg: #2F1614;
     --ok: #7ED8A4; --ok-bg: #112619; --stub: #8A9099; --faint: #8A9099; --ci: #7A818C;
     --l-system: #DDE0E3; --l-tools: #A4ACB4; --l-history: #9346A4; --l-results: #15959B;
@@ -54,7 +54,7 @@ label, .label { display: block; margin: 12px 0 4px; font-size: 12px; font-weight
 label.section, .label.section { font-size: 13px; color: var(--text); margin-top: 20px; }
 .adv { margin-left: 4px; padding-left: 12px; border-left: 2px solid var(--line); }
 input[type=text], input[type=number], input[type=search], select, textarea {
-  width: 100%; box-sizing: border-box; min-height: 34px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px;
+  width: 100%; box-sizing: border-box; min-height: 34px; padding: 4px 10px; border: 1px solid var(--field-border); border-radius: 6px;
   background: var(--surface); color: var(--text); font: 13px var(--mono);
 }
 /* Our own chevron: the native one sits on the border at this padding. Drawn with the theme's color. */
@@ -63,7 +63,7 @@ select {
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
   background-position: right 14px center, right 9px center; background-size: 5px 5px; background-repeat: no-repeat;
 }
-input:disabled, select:disabled, textarea:disabled { background: var(--sunk); color: var(--muted); }
+input:disabled, select:disabled, textarea:disabled { background-color: var(--sunk); border-color: var(--line); color: var(--muted); }
 ::placeholder { color: var(--faint); opacity: 1; }
 textarea { min-height: 90px; line-height: 1.5; }
 button { font: 500 13px var(--sans); min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
@@ -159,7 +159,7 @@ button.open:focus-visible, button.turnrow:focus-visible, button.dir:focus-visibl
 .browse { position: relative; }
 .backdrop { position: fixed; inset: 0; z-index: 9; }
 /* Drops over the page below it; nothing under it moves. */
-.picker { position: absolute; top: 100%; left: 0; right: 0; z-index: 10; margin-top: -2px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font: 12px var(--mono); }
+.picker { position: absolute; top: 100%; left: 0; right: 0; z-index: 10; margin-top: -2px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); padding: 8px 10px; border: 1px solid var(--field-border); border-radius: 6px; background: var(--surface); font: 12px var(--mono); }
 .picker .row code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .picker .dirs { max-height: 280px; overflow: auto; }
 .picker .dirs > div { padding: 3px 6px; }
