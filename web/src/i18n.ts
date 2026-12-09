@@ -361,7 +361,7 @@ export const en = {
   'h.workdir': 'The project folder the model works in: it reads, writes and runs commands only here.\nUse a scratch copy — not / and not your home folder. Browse… — pick from a list of folders.',
   'h.task': 'What to ask the model to do. It goes as the first user message.',
   'h.pass': "How many of the harness's runs passed the task check (PASS), out of all of them.\nPASS is decided by the check script, not by what the model answered.",
-  'h.rate': 'The PASS rate (the dot) and its 95% Wilson interval (the bar).\nThe fewer the runs, the wider the bar. Harnesses whose bars overlap are not told apart by this bench.',
+  'h.rate': 'The PASS rate (the dot) and its 95% Wilson interval (the bar).\nThe brackets [ ] mark the interval of the base, the first harness on the same model.\nThe fewer the runs, the wider the bar. Harnesses whose bars overlap are not told apart by this bench.',
   'h.medTurns': "Median turns over all of the harness's runs, failed ones included.",
   'h.medTime': 'Median wall-clock time of one run.',
   'h.medCost': 'Median cost of a run in dollars: usage from the server × the price from the harness (pricePerMTok).',

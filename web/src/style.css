@@ -210,11 +210,13 @@ table.bench tr.b td:first-child { box-shadow: inset 0 1px var(--accent), inset 0
 table.bench tr.b td:last-child { box-shadow: inset 0 1px var(--accent), inset 0 -1px var(--accent), inset -1px 0 var(--accent) }
 /* How runs ended wraps between its chips, never inside one, and a wrapped chip starts flush: with vs base the default table fits at 1280. */
 table.bench td.reasons { white-space: normal; } table.bench td.reasons .chip { margin-right: 4px; }
-/* The PASS rate as a point on 0..1, its 95% interval as the band around it, ticks at 0, 1/2 and 1; the interval's numbers under it. */
+/* The PASS rate as a point on 0..1, its 95% interval as the band around it, ticks at 0, 1/2 and 1; the interval's numbers under it.
+   The base's interval as brackets [ ] in --text: unlike a tick (a short line in --muted), and it still shows over the band. */
 .ci { position: relative; width: 140px; height: 14px; }
 .ci .axis { position: absolute; left: 0; right: 0; top: 7px; height: 1px; background: var(--muted); }
 .ci .range { position: absolute; top: 3px; height: 8px; border-radius: 4px; background: var(--ci); }
-.ci .base-lo, .ci .base-hi { position: absolute; top: 0; width: 1px; height: 14px; background: var(--muted); }
+.ci .base-lo, .ci .base-hi { position: absolute; top: 0; box-sizing: border-box; width: 4px; height: 14px; border: 1px solid var(--text); }
+.ci .base-lo { border-right: 0; } .ci .base-hi { border-left: 0; margin-left: -4px; }
 .ci .tick { position: absolute; left: 0; top: 4px; width: 1px; height: 6px; background: var(--muted); }
 .ci .tick.mid { left: 50%; } .ci .tick.end { left: auto; right: 0; }
 .ci .pt { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 5px; background: var(--text); }

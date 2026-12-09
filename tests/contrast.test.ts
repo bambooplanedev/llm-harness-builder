@@ -51,6 +51,12 @@ test('the interval band meets 3:1 on accent-bg too', () => {
   for (const th of [light, dark]) expect(contrast(tok(th, 'ci'), tok(th, 'accent-bg'))).toBeGreaterThanOrEqual(3)
 })
 
+test('the base interval is drawn as brackets [ ] in --text, not as lines like the ticks (--muted)', () => {
+  expect(css.match(/\.ci \.base-lo, \.ci \.base-hi \{([^}]*)\}/)?.[1]).toContain('border: 1px solid var(--text)')
+  expect(css).toContain('.ci .base-lo { border-right: 0; } .ci .base-hi { border-left: 0; margin-left: -4px; }')
+  expect(css.match(/\.ci \.tick \{([^}]*)\}/)?.[1]).toContain('background: var(--muted)')
+})
+
 const LAYERS = ['l-system', 'l-tools', 'l-history', 'l-results']
 test('anatomy layers meet 3:1 on surface and 1.4:1 to their neighbour, in both themes', () => {
   for (const th of [light, dark]) LAYERS.forEach((l, i) => {
