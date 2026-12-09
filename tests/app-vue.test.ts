@@ -2709,12 +2709,14 @@ test('a field the hint foot would cover scrolls up above it once the hint shows;
   const col = { scrollTop: 100 }, foot = all(cfg).find(n => hasClass(n, 'field-hint'))! as N & Record<string, unknown>
   foot.closest = (s: string) => (s === '.col' ? col : null)
   foot.getBoundingClientRect = () => ({ top: 700 })
-  const field = (bottom: number, title = 'its hint') => ({ title, getBoundingClientRect: () => ({ bottom }) })
+  const field = (bottom: number, title = 'its hint', keyboard = true) => ({ title, getBoundingClientRect: () => ({ bottom }), matches: (s: string) => s === ':focus-visible' && keyboard })
   cfg.props.onFocusin({ target: field(730) }); await settle()
   expect(col.scrollTop).toBe(100 + 730 + 8 - 700)
   cfg.props.onFocusin({ target: field(600) }); await settle()
   expect(col.scrollTop).toBe(138)
   cfg.props.onFocusin({ target: field(790, '') }); await settle() // no hint, no foot over it
+  expect(col.scrollTop).toBe(138)
+  cfg.props.onFocusin({ target: field(790, 'its hint', false) }); await settle() // a click: moved before mouseup, it would lose the click
   expect(col.scrollTop).toBe(138)
 })
 

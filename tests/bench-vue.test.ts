@@ -1769,3 +1769,26 @@ test('the answer is a sentence under the header; the again box has a visible lab
   expect(all(m.root).filter(n => n.props.id === 'content').map(n => n.tag)).toEqual(['main'])
   expect(classes(m.find(n => n.props.id === 'content')!)).toContain('col')
 })
+
+test('with New bench open, ⇄ on a card leaves it for the Diff, the open run\'s own card brings that run back, Esc on a box closes it', async () => {
+  const m = await mounted(duo(), { events: { tr12: [], tr14: [] } })
+  const card = (tr: string) => m.find(n => n.props.class === 'open' && textOf(n).includes(tr))!
+  const page = m.find(n => classes(n).includes('layout') && classes(n).includes('bench'))!
+  expect(page.props.tabindex).toBe('-1') // a click on blank space keeps focus in the page, so Esc reaches it
+  card('tr12').props.onClick(); await settle()
+  await m.click('New bench')
+  expect(m.find(n => n.tag === 'a' && n.props.href === '#results')).toBeUndefined() // its target is hidden
+  card('tr12').props.onClick(); await settle()
+  expect(m.button('New bench')!.props['aria-expanded']).toBe(false)
+  expect(runHead(m)).toBeDefined() // back, not closed
+  await m.click('New bench')
+  all(card('tr14').parent!).find(n => n.tag === 'button' && textOf(n) === '⇄')!.props.onClick(); await settle()
+  expect(m.button('New bench')!.props['aria-expanded']).toBe(false)
+  expect(all(m.root).find(n => n.props.class === 'diff')).toBeDefined()
+  await m.click('New bench')
+  page.props.onKeydown({ key: 'Escape', target: { tagName: 'INPUT', type: 'checkbox' } }); await settle()
+  expect(m.button('New bench')!.props['aria-expanded']).toBe(false)
+  await m.click('New bench')
+  page.props.onKeydown({ key: 'Escape', target: { tagName: 'INPUT', type: 'search' } }); await settle() // a search box's Esc is its own
+  expect(m.button('New bench')!.props['aria-expanded']).toBe(true)
+})

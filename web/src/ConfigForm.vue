@@ -20,13 +20,14 @@ const loadPicked = (el: HTMLSelectElement) => { const name = el.value; el.value 
 /** The focused control's own title, kept in view under the fold of a long form. */
 const hint = ref('')
 /** The foot sticks over the bottom of the column: once it shows the hint, a control it would cover moves up above it.
- *  Measured after the render, since the hint's length sets the foot's height. */
+ *  Measured after the render, since the hint's length sets the foot's height. Keyboard focus only (and text boxes): a
+ *  click focuses on mousedown, and a control moved before mouseup would lose the click. */
 const foot = ref<HTMLElement | null>(null)
 async function showHint(el: HTMLElement) {
   hint.value = el.title ?? ''
   await nextTick()
   const f = foot.value, col = f?.closest?.('.col') // ?.(): the tests' renderer has no closest
-  if (!f || !col || !hint.value) return
+  if (!f || !col || !hint.value || !el.matches(':focus-visible')) return
   const over = el.getBoundingClientRect().bottom + 8 - f.getBoundingClientRect().top
   if (over > 0) col.scrollTop += over
 }

@@ -193,10 +193,10 @@ const refusalFix = computed(() => {
 const runFilter = ref('')
 const fmt = computed(() => new Intl.DateTimeFormat(lang.value, { dateStyle: 'short', timeStyle: 'short' }))
 const when = (ms: number) => fmt.value.format(ms)
-/** What names a run to a screen reader: its harness and start, or its task when it has no harness (recorded before harness names existed). */
 /** A card's ⇄ (another run of one's own is open, Groups is not) and its A/B marks (a main run): the task line leaves them room. */
 const canCompare = (id: string) => !!runId.value && !exampleOpen.value && id !== runId.value && !groupsOpen.value
 const markable = (r: RunSummary) => !r.agent || r.agent === 'main'
+/** What names a run to a screen reader: its harness and start, or its task when it has no harness (recorded before harness names existed). */
 const runName = (r: RunSummary) => shown(r.harness ? `${r.harness} ${when(r.started)}` : showableText(r.task), names.value)
 const listed = computed(() => {
   const groups = new Map<string, RunSummary[]>(), seen = new Set<string>()
@@ -458,10 +458,10 @@ watch(() => config.value.backend.model, () => {
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }} <button v-if="refusalFix" @click="refusalFix.go()">{{ refusalFix.text }}</button></div>
         <div class="row run-row" :class="{ stuck: !runId || canAbort(), 'compose-bar': bar }" @keydown.esc="bar && escClose()">
           <template v-if="bar"><button id="edit-next" ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ showableText(shown(task.trim().split('\n')[0], names)) }}</span></template>
-          <button class="primary" :title="composerOn ? t('app.runKeys') : runBlock || undefined" @click="start" :disabled="!canRun()">{{ runId ? 'Run next' : 'Run' }}</button>
+          <button class="primary" :title="composerOn ? t('app.runKeys') : bar && runBlock || undefined" @click="start" :disabled="!canRun()">{{ runId ? 'Run next' : 'Run' }}</button>
           <button v-if="canAbort()" @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
-          <span v-if="runBlock && composerOn" class="muted">{{ runBlock }}</span>
+          <span v-if="runBlock && !bar" class="muted">{{ runBlock }}</span>
           <span class="err" role="alert">{{ shown(error, names) }}</span>
         </div>
         <Preview v-if="composerOn" :config="config" :base="baseConfig" :task="task" :info="modelInfo" :mcp-error="mcpError" :quiet="!config.backend.model" />

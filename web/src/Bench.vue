@@ -54,6 +54,7 @@ const killedCmd = computed(() => {
 })
 
 async function compare(name: string, run: BenchRun, config: HarnessConfig) {
+  leaveNew()
   diffUnsub?.(); diffEvents.value = []
   diff.value = { name, run, config }
   diffUnsub = api.events(run.trace!, e => diffEvents.value.push(e),
@@ -68,7 +69,8 @@ const headRef = shallowRef<HTMLElement | null>(null)
 function leaveDiff() { closeDiff(); void nextTick(() => headRef.value?.focus()) }
 /** Esc closes the Diff first, then the open run. Esc in a field is the field's: a search box clears itself. */
 function esc(e: KeyboardEvent) {
-  if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) return
+  const el = e.target as HTMLInputElement | null
+  if (/^(SELECT|TEXTAREA)$/.test(el?.tagName ?? '') || (el?.tagName === 'INPUT' && !['checkbox', 'radio'].includes(el.type))) return
   if (newOpen.value) { void toggleNew(); toNew() }
   else if (diff.value) leaveDiff()
   else unpin()
@@ -83,8 +85,12 @@ function unpin() {
   sel.value = 'live'
   void nextTick(() => cards.get(id)?.focus())
 }
-/** A run card opens its run; the open one's card closes it. */
-const pin = (id: string) => { leaveNew(); if (sel.value !== 'live' && sel.value.id === id) unpin(); else sel.value = { id } }
+/** A run card opens its run; the open one's card closes it, unless New bench hid it: then the card brings it back. */
+const pin = (id: string) => {
+  const hid = newOpen.value
+  leaveNew()
+  if (sel.value !== 'live' && sel.value.id === id) { if (!hid) unpin() } else sel.value = { id }
+}
 function toGroup(name: string) { const d = groups.get(name); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); (d.firstElementChild as HTMLElement | null)?.focus() } }
 
 let gen = 0
@@ -406,8 +412,9 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
 </script>
 
 <template>
-  <div class="layout bench" :class="{ folded: listFolded }" @keydown.esc="esc">
-    <a v-if="runs.length" class="skip" href="#results">Skip to results</a>
+  <!-- tabindex: a click on blank space or text keeps focus in the page, so Esc still reaches esc() -->
+  <div class="layout bench" :class="{ folded: listFolded }" tabindex="-1" @keydown.esc="esc">
+    <a v-if="runs.length && !newOpen" class="skip" href="#results">Skip to results</a>
     <aside class="col left" aria-label="Benches and runs">
       <button class="fold" :aria-expanded="!listFolded" @click="listFolded = !listFolded">{{ listFolded ? 'Show runs' : 'Hide runs' }}</button>
       <div class="bench-title"><h2 class="head">Bench</h2> <span role="group" aria-label="Benches shown"><button :aria-pressed="!example" @click="emit('example', false)">Your benches</button><button :aria-pressed="example" @click="emit('example', true)">Example bench</button></span></div>
