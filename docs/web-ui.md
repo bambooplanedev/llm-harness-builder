@@ -97,7 +97,8 @@ loads that run's harness and backend as a copy and keeps your workdir; a notice 
 loaded and what replaced your backend (kind, host, model, and the key's env name when it is a valid
 name: a pasted key is never shown). The table has a **vs base** column: base is the first harness on
 the same model, and a row reads base, not told apart, or higher/lower with a p-value. The rate cell
-prints its interval under the band. **More columns** adds the plain table's columns, drops those
+prints its interval under the band, and on the other rows marks the base's interval with brackets
+`[ ]`. **More columns** adds the plain table's columns, drops those
 that are all `-` and scrolls the table to them; a shade at the table's right edge says columns go on past it; **What the columns mean** lists every visible header with its hint and the Wilson
 note.
 
