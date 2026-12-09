@@ -31,7 +31,13 @@ Running the package with no command does the same. The page has two tabs:
     the model stopped, not that the work is right. The header says why a run ended (for example,
     aborted while waiting for the model at turn 3), and so does the heading of a run opened on the
     Bench tab; on a card in the Runs list the chip of `max_turns`, `repeat_loop`, `parse_failed` or
-    `proxy_stopped` explains itself on hover. For an abort or an error, read the trace. While a run
+    `proxy_stopped` explains itself on hover. A run that ended on its `loop.untilBash` check, or that a
+    bench checked, carries PASS or FAIL beside its reason in the Runs list and the header; a final
+    answer nothing checked reads `final · unchecked`, and the Runs filter finds all three. A run
+    checked where the page cannot read the verdict (an evolve run, a bench whose JSON is elsewhere)
+    keeps a plain `final`. The
+    harness's own notes in a tool result (`note: identical call #N`, `note: miss #N`) get a row
+    tagged `harness` under it. For an abort or an error, read the trace. While a run
     is open, Workdir and Task fold into one bar with **Edit next run**, and closing the run brings
     them back. Opening a run folds the form this way, so the trace gets the room. **Hide form** folds the form column to a narrow strip, so the trace gets the room;
     the button then reads **Show form**. The Run row stays in view while no run is open or a run can
@@ -72,9 +78,12 @@ A bench head is the file's name. A file that stopped before its last run says "n
 "stopped" when it was stopped) and "Ended at {done} of {n} runs", and **Open latest bench** opens
 the newest file. **Run bench again** has an n box beside it in the head; n goes into the consent's
 text, so a yes to one n does not start another, and is sent only when it differs from the bench's
-own. Where two
-harnesses are not told apart, the vs column says how many runs each would need ("~N runs each").
-A finished run shows its answer and its check line under its head. The context bar is labelled
+own. The line under the head says what the bench's own n can tell apart; a different n in the box
+says what that n could tell, beside the box. Where two harnesses are not told apart, the vs column
+says how many runs each would need ("needs ~N runs each"), and a base whose every run aborted or
+errored reads "base never finished". A finished run shows its answer and its check line under its
+head; a run that did not end `final` shows its last reply instead, labelled so. Durations read
+"88 s" under two minutes and "4 min 12 s" above. The context bar is labelled
 with the history, last request and budget, is 4 px tall, turns warn-coloured from 90 % of the
 budget and red with "over by N tok" past it. A run cut off by the timeout reads `aborted
 (timeout)`, and for a killed run the page offers a `mv -n` command to copy that recovers its

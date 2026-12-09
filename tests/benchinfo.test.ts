@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { benchState, vsBase, analysisWords, apart, nApart, nSays, runsToTell } from '../web/src/benchInfo'
+import { benchState, vsBase, analysisWords, apart, nApart, nSays, runsToTell, dur } from '../web/src/benchInfo'
 import { pPass, wilson, type BenchHarness } from '../src/core/bench'
 import { lang, t, tn } from '../web/src/i18n'
 import { uk } from '../web/src/uk'
@@ -54,11 +54,30 @@ describe('vsBase', () => {
     expect(vsBase([hb('a', 0, 0), hb('b', 5, 5)], ['-', '-'])).toEqual([null, null])
     expect(vsBase([hb('a', 5, 5), hb('b', 0, 0)], ['-', '-'])).toEqual([{ k: 'bench.vs.base' }, null])
   })
+  it('a base whose every run aborted or errored never finished: no comparison against it', () => {
+    const never = hb('a', 0, 3)
+    never.runs.forEach((r, i) => (r.reason = i ? 'aborted' : 'backend_error'))
+    expect(vsBase([never, hb('b', 2, 3)], ['-', '-'])).toEqual([{ k: 'bench.vs.base' }, { k: 'bench.vs.baseNever' }])
+    never.runs[0].reason = 'max_turns' // one run that ran to its end is a measurement, a poor one
+    expect(vsBase([never, hb('b', 2, 3)], ['-', '-'])[1]).toMatchObject({ k: 'bench.vs.same' })
+    // a run that timed out and still passed the check measured something
+    const late = hb('a', 1, 3); late.runs.forEach(r => (r.reason = 'aborted'))
+    expect(vsBase([late, hb('b', 2, 3)], ['-', '-'])[1]).toMatchObject({ k: 'bench.vs.same' })
+  })
   it('overlapping intervals read not told apart though p < 0.05, as the hint says: 8/8 against 3/8', () => {
     // Wilson 0.68–1.00 and 0.14–0.69 overlap; the permutation test, exact at 12870 labellings, says 0.026
     const hs = [hb('a', 8, 8), hb('b', 3, 8)]
     expect(pPass(hs)).toEqual(['-', '0.026 (12870)'])
     expect(vsBase(hs, pPass(hs))[1]).toEqual({ k: 'bench.vs.same', need: 9, overlap: '0.02' })
+  })
+})
+
+describe('dur', () => {
+  it('seconds under two minutes, then minutes and seconds; tenths on ask, in the page language', () => {
+    expect([0, 95_400, 119_400, 120_000, 252_000, 600_000].map(ms => dur(ms))).toEqual(['0 s', '95 s', '119 s', '2 min', '4 min 12 s', '10 min'])
+    expect([dur(13_931, true), dur(40, true), dur(500, true)]).toEqual(['13.9 s', '0.04 s', '0.5 s'])
+    lang.value = 'uk'
+    try { expect([dur(13_931, true), dur(252_000)]).toEqual([uk['dur.s']!.replace('{s}', '13,9'), uk['dur.ms']!.replace('{m}', '4').replace('{s}', '12')]) } finally { lang.value = 'en' }
   })
 })
 
@@ -122,8 +141,8 @@ describe('analysisWords', () => {
     expect(analysisWords(analysisCells(a('b (zero 2).js')))).toBe(`loop on b (zero 2).js: 15 edits ${words}`)
   })
   it('full says what did not happen and the unanswered seconds; a card does not', () => {
-    expect(analysisWords(none, { full: true })).toBe('no stub · no edit · no loop')
-    expect(analysisWords(none, { full: true, unanswered: 1710 })).toBe('no stub · no edit · no loop · last request unanswered for 1710 s')
+    expect(analysisWords(none, { full: true })).toBe('no stub · no edit · no edit loop')
+    expect(analysisWords(none, { full: true, unanswered: 1710 })).toBe('no stub · no edit · no edit loop · last request unanswered for 28 min 30 s')
     expect(analysisWords(none, { unanswered: 5 })).toBe('last request unanswered for 5 s')
   })
   it('a loop code "constructor" stays as written; an unreadable loop cell is shown, escaped', () => {

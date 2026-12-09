@@ -221,7 +221,7 @@ test('proxy notes render: auxiliary with model, tokens and time; compaction with
     { seq: 0, turn: 0, ts: 0, type: 'proxy_note', kind: 'auxiliary', model: 'claude-haiku-fixture', usage: { promptTokens: 12, completionTokens: 3 }, latencyMs: 40 },
     { seq: 1, turn: 1, ts: 1, type: 'proxy_note', kind: 'compaction' },
   ] as HarnessEvent[] }))
-  for (const s of ['auxiliary', 'claude-haiku-fixture', '12+3 tok', '40ms', 'compaction', en['trace.compaction']]) expect(html).toContain(s)
+  for (const s of ['auxiliary', 'claude-haiku-fixture', '12+3 tok', '0.04 s', 'compaction', en['trace.compaction']]) expect(html).toContain(s)
 })
 
 afterEach(() => setFilm(false))
@@ -541,7 +541,7 @@ test('an error tool result is never folded', async () => {
 
 test('a turn head carries the latency and prompt tokens', async () => {
   const evs: HarnessEvent[] = [{ seq: 0, turn: 1, ts: 0, type: 'llm_response', raw: {}, content: 'hi', latencyMs: 1900, usage: { promptTokens: 500, completionTokens: 3 } as any }]
-  expect(await render({ events: evs })).toContain('<div class="turn-head">turn 1 · 1900ms · 500 tok ')
+  expect(await render({ events: evs })).toContain('<div class="turn-head">turn 1 · 1.9 s · 500 tok ')
   expect(await render({ events: [{ seq: 0, turn: 0, ts: 0, type: 'llm_request', payload: {} }] })).not.toContain('turn-head')
 })
 
@@ -559,9 +559,21 @@ test('the Diff close is Close comparison; an errored call reads ✗ (hidden) and
 // M6: a trace reads in order.
 const resp = (seq: number, turn: number, content: string, reasoning?: string): HarnessEvent => ({ seq, turn, ts: seq, type: 'llm_response', raw: {}, content, reasoning, latencyMs: 1900 })
 
+test('the notes run.ts appends to a tool result get their own harness row; a note-like line inside the output stays put', async () => {
+  const out = 'file text\nnote: identical call #2 since the last file change\nmore\nnote: identical call #5 since the last file change\nnote: miss #3 on a.js — read the file again with read_file before editing it, or rewrite it with write_file'
+  const html = await render({ events: [{ seq: 0, turn: 1, ts: 0, type: 'tool_result', callId: 'c1', name: 'edit_file', output: out, error: true }] })
+  expect(/<div class="ev tool_result err">([^<]*)/.exec(html)![1].trim()).toBe('file text\nnote: identical call #2 since the last file change\nmore')
+  expect([...html.matchAll(/<div class="ev harness">([^<]*)<\/div>/g)].map(m => m[1])).toEqual(['note: identical call #5 since the last file change',
+    'note: miss #3 on a.js — read the file again with read_file before editing it, or rewrite it with write_file'])
+  // a long result is folded to its first lines: the note at its end still shows
+  const long = await render({ events: [{ seq: 0, turn: 1, ts: 0, type: 'tool_result', callId: 'c1', name: 'bash', output: `${'line\n'.repeat(40)}note: identical call #2 since the last file change` }] })
+  expect(long).toContain('show all (40 lines)')
+  expect(long).toContain('<div class="ev harness">note: identical call #2 since the last file change</div>')
+})
+
 test('latency once per turn', async () => {
   const html = plain(await render({ events: [resp(0, 1, 'hi')] }))
-  expect(html.split('1900ms')).toHaveLength(2) // the turn head only, not the model line
+  expect(html.split('1.9 s')).toHaveLength(2) // the turn head only, not the model line
 })
 
 test('thinking is folded in its own block; the answer is trimmed', async () => {
