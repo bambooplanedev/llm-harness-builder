@@ -211,6 +211,12 @@ test('harnesses and models', async () => {
   expect(await listed.json()).toEqual(['fake-model'])
 })
 
+test('a harness name outside Latin letters, digits, _ . - is refused with the rule and writes nothing', async () => {
+  const r = await fetch(`${base}/api/harnesses/${encodeURIComponent('y#x')}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(config({ name: 'y' })) })
+  expect([r.status, (await r.json()).error]).toEqual([400, 'a harness name is 1 to 64 Latin letters, digits, _ . or -'])
+  expect((await readdir(harnessesDir)).filter(f => f.includes('#'))).toEqual([])
+})
+
 test('/api/models on a server that does not answer says what to do', async () => {
   const real = await startServer({ port: 0, runsDir, harnessesDir })
   try {

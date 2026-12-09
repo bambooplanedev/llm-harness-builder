@@ -17,6 +17,10 @@ export const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
  *  someone else picks the variable and the host it goes to; this keeps GITHUB_TOKEN and AWS_* out of its reach, and a
  *  key pasted in place of the name never matches, so it is never printed back. */
 export const KEY_ENV = /^[A-Z][A-Z0-9_]*_API_KEY$/
+
+/** A name the server makes a file of (a harness, a run, a bench JSON): one plain segment of 1 to 64 Latin letters, digits, _ . or -,
+ *  so path.join can never leave the directory. The page checks a harness name with it before Save as sends anything. */
+export const safeName = (n: string) => /^[\w.-]{1,64}$/.test(n)
 /** A key shorter than this is not redacted: replacing a short value would rewrite ordinary words in what a model reads. */
 export const REDACT_MIN = 20
 /** The hosts a key may reach over plain http: this machine. Compared with URL's normalised hostname, never the string. */

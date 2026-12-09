@@ -571,6 +571,19 @@ test('Load v1 into the form puts tuned.v1 in the form on the Workbench tab', asy
   expect(dialogOf(app.root)).toBeUndefined()
 })
 
+test('a Load v1 that fails goes to the Workbench tab, where the form says why', async () => {
+  const answers: Record<string, unknown> = evolved({})
+  const app = await mount(answers)
+  await openWindow(app)
+  button(app.root, 'Use v1')!.props.onClick(); await settle()
+  answers['/api/harnesses/tuned.v1'] = new Response(JSON.stringify({ error: 'boom' }), { status: 500 })
+  button(app.root, 'Load v1 into the form')!.props.onClick(); await settle()
+  expect(dialogOf(app.root)).toBeUndefined()
+  const said = all(app.root).filter(n => n.props.role === 'alert' && textOf(n))
+  expect(said.map(textOf)).toEqual(['boom'])
+  expect(said[0].parent!.props.class).toBe('cfg')
+})
+
 test('Load v1 over unsaved edits asks; a no keeps the Evolve tab and its review, a yes loads and goes to Workbench', async () => {
   const app = await mount(evolved({}))
   const b = all(app.root).find(n => n.props['aria-label'] === 'System prompt')!
@@ -1701,6 +1714,72 @@ test('a refused Save as shows the error, no Saved line, keeps "unsaved changes" 
   expect(c.asked).toEqual([])
 })
 
+test('Save as and load errors show under the form\'s name row, Browse\'s under Workdir, none in the Run row; each goes on its next success', async () => {
+  const answers: Record<string, unknown> = { ...base, '/api/harnesses': [{ name: 'tuned' }, { name: 'bare' }], '/api/harnesses/tuned': harness({ name: 'tuned' }),
+    '/api/harnesses/bare': new Response(JSON.stringify({ error: 'boom' }), { status: 500 }),
+    '/api/dirs?path=': () => new Response(JSON.stringify({ error: 'no such folder' }), { status: 400 }) }
+  const app = await mount(answers)
+  const alerts = () => all(app.root).filter(n => n.props.role === 'alert' && textOf(n))
+  const inside = (n: N, cls: string) => { for (let p = n.parent; p; p = p.parent) if (String(p.props.class).split(' ').includes(cls)) return true; return false }
+  await app.load('bare')
+  expect(alerts().map(textOf)).toEqual(['boom'])
+  expect(inside(alerts()[0], 'cfg')).toBe(true)
+  await app.load('tuned')
+  expect(alerts()).toEqual([])
+  await press(app.root, 'Browse…')
+  expect(alerts().map(textOf)).toEqual(['no such folder'])
+  expect(inside(alerts()[0], 'browse')).toBe(true)
+  const wd = all(app.root).find(n => n.props.id === 'workdir')!; wd.value = '/w'; wd.on.input.forEach((f: (e: object) => void) => f({ target: wd })); await settle()
+  expect(alerts()).toEqual([]) // it was about the folder typed before
+  wd.value = ''; wd.on.input.forEach((f: (e: object) => void) => f({ target: wd })); await settle()
+  await press(app.root, 'Browse…')
+  expect(alerts().map(textOf)).toEqual(['no such folder'])
+  answers['/api/dirs?path='] = { path: '/w', parent: null, dirs: [] }
+  await press(app.root, 'Browse…')
+  expect(alerts()).toEqual([])
+})
+
+test('Save as a name outside the rule sends nothing and says the rule: # would cut the URL to tuned\'s file, ., .. or an empty name to another route', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
+  await app.load('tuned')
+  const c = counting()
+  for (const name of ['tuned#x', 'a/b', '..', '']) {
+    const box = nameBox(app.root); box.value = name; box.on.input.forEach((f: (e: object) => void) => f({ target: box })); await settle()
+    await press(app.root, 'Save as')
+    expect(all(app.root).filter(n => n.props.role === 'alert' && textOf(n)).map(textOf), name).toEqual([en['app.badName']])
+  }
+  expect(c.asked).toEqual([])
+  expect(app.calls.filter(c => c.body && c.url.startsWith('/api/harnesses'))).toEqual([])
+})
+
+test('a Browse answer about a folder no longer typed is dropped', async () => {
+  let release!: () => void
+  const gate = new Promise<void>(r => { release = r })
+  const app = await mount({ ...base, '/api/harnesses': [], '/api/dirs?path=%2Fnope': async () => { await gate; return new Response(JSON.stringify({ error: 'ENOENT /nope' }), { status: 400 }) } })
+  const wd = all(app.root).find(n => n.props.id === 'workdir')!
+  const type = async (v: string) => { wd.value = v; wd.on.input.forEach((f: (e: object) => void) => f({ target: wd })); await settle() }
+  await type('/nope')
+  await press(app.root, 'Browse…')
+  await type('/home/me/proj')
+  release(); await settle()
+  expect(all(app.root).filter(n => n.props.role === 'alert' && textOf(n))).toEqual([])
+})
+
+test('Save as whose write went through says Saved; a list that then fails to come back is said in the Run row, not as a failed save', async () => {
+  const answers: Record<string, unknown> = { ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) }
+  const app = await mount(answers)
+  await app.load('tuned')
+  await editPrompt(app.root, 'MINE')
+  answers['/api/runs'] = new Response(JSON.stringify({ error: 'runs: boom' }), { status: 500 })
+  counting().answer = true
+  await press(app.root, 'Save as')
+  expect(puts(app)).toBe(1)
+  expect(stateOf(app.root)).toBe(en['form.saved'].replace('{name}', 'tuned'))
+  const said = all(app.root).filter(n => n.props.role === 'alert' && textOf(n))
+  expect(said.map(textOf)).toEqual(['runs: boom'])
+  expect(said[0].parent!.props.class).not.toBe('cfg')
+})
+
 test('a failed load leaves loaded as it was', async () => {
   const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }, { name: 'bare' }], '/api/harnesses/tuned': harness({ name: 'tuned' }),
     '/api/harnesses/bare': new Response(JSON.stringify({ error: 'boom' }), { status: 500 }) })
@@ -2461,6 +2540,19 @@ test('an unlisted run id opens no EventSource holding it and leaves the URL', as
     expect(es.streams.map(s => s.url)).toEqual(['/api/runs/059867d3/events?example=1'])
     all(headOf(app.root)!).find(n => n.tag === 'button' && n.props['aria-label'] === 'Close run')!.props.onClick(); await settle()
     expect(app.replaced).toHaveLength(writes)
+  } finally { es.restore() }
+})
+
+test('an example opened over a run of the page takes that run out of the URL: a reload does not bring it back', async () => {
+  const own = { id: 'r1', harness: 'bare', task: 't', started: 1, active: false, reason: 'final' }
+  const ex = [{ id: '059867d3', harness: 'bare', task: 'demo task', started: 1, active: false, reason: 'final' }]
+  const es = streamsOf()
+  try {
+    const app = await mount({ '/api/harnesses': [], '/api/runs': [own], '/api/runs?example=1': ex, '/api/models': [] }, { search: '?run=r1' })
+    expect(es.streams.map(s => s.url)).toEqual(['/api/runs/r1/events'])
+    await press(app.root, 'Example runs')
+    expect(es.streams.at(-1)!.url).toBe('/api/runs/059867d3/events?example=1')
+    expect(globalThis.location.search).toBe('')
   } finally { es.restore() }
 })
 

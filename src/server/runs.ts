@@ -3,7 +3,7 @@ import path from 'node:path'
 import { TraceWriter, type Meta } from '../core/trace.js'
 import { withNotes } from '../core/notes-run.js'
 import { notesKey, notesPath } from '../core/notes.js'
-import type { RunParams } from '../core/config.js'
+import { safeName, type RunParams } from '../core/config.js'
 import { keyRedactor } from '../core/redact.js'
 import { showable, endedOnCheck, type HarnessEvent, type ToolCall } from '../core/events.js'
 import type { Backend, Delta } from '../core/backends/types.js'
@@ -20,8 +20,6 @@ type Active = { abort: AbortController; approvals: Map<string, (ok: boolean) => 
 const APPROVAL_TIMEOUT_MS = 10 * 60_000
 const CHUNK = 64 * 1024
 
-/** Safe single path segment: no separators, so path.join can never leave the directory. */
-export const safeName = (n: string) => /^[\w.-]{1,64}$/.test(n)
 
 /**
  * First and last line of a run file without reading it whole: run files grow to hundreds of KB and are listed on every page

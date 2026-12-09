@@ -181,12 +181,15 @@ p.verdict { margin: 12px 0 4px; max-width: 75ch; font-size: 18px; line-height: 1
 /* but the models: a long --models list wraps between its names, and the pane never scrolls sideways. */
 .bench-head .meta > span.models { white-space: normal; overflow-wrap: anywhere; }
 .bench-head .again { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; max-width: 40ch; flex-shrink: 0; }
-.bench-head .again .hint { flex-basis: 100%; margin: 0; }
+.bench-head .again small { flex-basis: 100%; margin: 0; text-wrap: pretty; }
 .bench-head .again input { width: 5em; }
+.again-err { margin: 0 0 8px; white-space: pre-line; }
 .bench-head .again label { margin: 0; font: 400 12px var(--sans); color: var(--muted); }
 .bench-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .new-bench { padding: 4px 14px 12px; }
 .new-bench > h2.head { margin: 10px 0 0; }
+/* Start's row: each reason it waits keeps its line and moves under the buttons when they do not fit beside them. */
+.new-bench .start-row { flex-wrap: wrap; } .new-bench .start-row > span { white-space: nowrap; }
 /* The page's name alone in its heading; the Examples link beside it. */
 .bench-title { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; } .bench-title > h2.head { margin: 0; }
 /* No bench open: what Bench answers, then the ways in. */

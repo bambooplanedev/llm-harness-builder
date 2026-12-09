@@ -9,8 +9,8 @@ import { KIND_LABEL } from './runInfo'
 
 const config = defineModel<HarnessConfig>({ required: true })
 const modelPick = ref<HTMLElement | null>(null), modelBox = ref<HTMLElement | null>(null)
-/** `saved`: the name the last Save as wrote, '' since a load; `saving`: a Save as is on its way. */
-const props = withDefaults(defineProps<{ models: string[]; modelsError: '' | { k: Key; message: string }; harnessNames: string[]; modelInfo?: ServerInfo; loaded?: string; dirty?: boolean; saved?: string; saving?: boolean }>(), { loaded: '', dirty: false, saved: '', saving: false })
+/** `saved`: the name the last Save as wrote, '' since a load; `saving`: a Save as is on its way; `error`: why the last Save as or load failed. */
+const props = withDefaults(defineProps<{ models: string[]; modelsError: '' | { k: Key; message: string }; harnessNames: string[]; modelInfo?: ServerInfo; loaded?: string; dirty?: boolean; saved?: string; saving?: boolean; error?: string }>(), { loaded: '', dirty: false, saved: '', saving: false, error: '' })
 const emit = defineEmits<{ refreshModels: []; load: [name: string]; saveAs: [name: string] }>()
 /** Focus goes to the model: the list when the server gave one, else the box to type an id in. */
 defineExpose({ focusModel: () => (props.models.length ? modelPick : modelBox).value?.focus() })
@@ -188,6 +188,7 @@ onUnmounted(() => globalThis.removeEventListener?.('keydown', onKey))
       <input type="text" aria-label="Harness name" v-model="saveName" placeholder="name" style="width:120px">
       <button title="Save as (⌘S)" @click="emit('saveAs', saveName)" :disabled="!!mcpErr">Save as</button>
     </div>
+    <div v-if="error" class="err" role="alert">{{ error }}</div>
     <div class="form-state" aria-live="polite"><template v-if="dirty">{{ t('form.unsaved') }}</template><template v-else-if="saved">{{ t('form.saved', { name: saved }) }}</template></div>
     <div v-if="config.description" class="hint film-hide">{{ config.description }}</div>
 

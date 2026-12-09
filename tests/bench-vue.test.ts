@@ -503,6 +503,24 @@ test('New bench: a hand-ticked box and Clear set the harness list, the Start row
   expect(textOf(m.root)).not.toContain('runs of')
 })
 
+test('New bench says every reason Start waits at once, the runs box among them, and (none picked) is a warning', async () => {
+  const m = await mount({}, false, files, { ...config.backend, model: '' })
+  await m.click('New bench')
+  const box = m.find(n => n.tag === 'input' && n.props.type === 'number' && n.props.max === '50' && n.props.id !== 'again-n')!
+  box.value = '0'; box.on.input.forEach(f => f({ target: box })); await settle()
+  expect(m.button('Start')!.props.disabled).toBe(true)
+  expect(m.button('Start')!.parent!.children.map(textOf)).toEqual(expect.arrayContaining(['Pick a model in Workbench', t('bench.needHarness'), t('bench.nRange')]))
+  expect(m.find(n => n.tag === 'span' && n.props.class === 'warn' && textOf(n) === '(none picked)')).toBeDefined()
+  expect([box.props['aria-invalid'], box.props['aria-describedby']]).toEqual([true, 'new-n-wrong'])
+  expect(m.find(n => n.props.id === 'new-n-wrong')!.props.class).toBe('err')
+  await m.pick('a')
+  expect(textOf(m.root)).not.toContain('runs of') // no count from a number that is not one
+  box.value = '5'; box.on.input.forEach(f => f({ target: box })); await settle()
+  expect(textOf(m.root)).not.toContain(t('bench.nRange'))
+  expect(box.props['aria-invalid']).toBeUndefined()
+  expect(textOf(m.root)).toContain('runs of')
+})
+
 /** The Task select's v-model reads the option the page marks selected. */
 const setTask = (m: Awaited<ReturnType<typeof mount>>, name: string) => {
   const sel = m.find(n => n.tag === 'select')!
@@ -550,14 +568,20 @@ test('a 400 with errors lists them beside Start, as an alert, masked in film mod
   expect(m.find(n => n.tag === 'ul' && n.props.role === 'alert')).toBeUndefined()
 })
 
-test('a Run bench again 400 does not appear under New bench\'s Start', async () => {
-  const bad = () => new Response(JSON.stringify({ errors: ['n must be an integer from 1 to 50'] }), { status: 400 })
+test('a refused Run bench again is said right under the head its box is in, not in the page\'s banner nor under New bench\'s Start; a changed box takes it away', async () => {
+  const bad = () => new Response(JSON.stringify({ errors: ['b1.json changed on disk'] }), { status: 400 })
   const m = await mount({ '/api/bench/again': bad }, false, files)
   await m.open()
   await m.click('Run bench again')
+  const said = () => all(m.root).filter(n => n.props.role === 'alert' && textOf(n))
+  expect(said().map(textOf)).toEqual(['b1.json changed on disk'])
+  const kids = said()[0].parent!.children.filter(n => n.props?.class) // elements only: a template comment is a node too
+  expect(classes(kids[kids.indexOf(said()[0]) - 1])).toContain('bench-head')
+  await typeAgain(m, '4')
+  expect(said()).toEqual([])
+  await m.click('Run bench again')
   await m.click('New bench')
   expect(m.find(n => n.tag === 'ul' && n.props.role === 'alert')).toBeUndefined()
-  expect(textOf(m.root)).toContain('n must be an integer from 1 to 50')
 })
 
 test('Pick a model in Workbench asks the page to move there', async () => {
@@ -959,9 +983,11 @@ test('a finished run not yet in the JSON is headed as a trace, with no claim abo
 })
 
 test('an error shows at the top of the right pane, before any panel', async () => {
-  const m = await mount({ '/api/bench/again': () => Promise.reject(new Error('boom')) }, false, files, config.backend, { result })
+  const m = await mount({}, false, files, config.backend, { result })
   await m.open()
-  await m.click('Run bench again')
+  const fetched = globalThis.fetch
+  globalThis.fetch = (async (url: string, init?: RequestInit) => url === '/api/harnesses' ? Promise.reject(new Error('boom')) : fetched(url, init)) as typeof fetch
+  await m.click('New bench')
   const left = all(m.root).find(n => classes(n).includes('left'))!
   const pane = all(m.root).find(n => classes(n).includes('col') && !classes(n).includes('left'))!
   const first = pane.children[0]
@@ -1539,6 +1565,42 @@ test('the box starts at the bench\'s n; Run bench again sends n only when it dif
   await typeAgain(m, '7')
   await m.click('Run bench again')
   expect(m.calls[1].body).toEqual({ file: 'b1.json', n: 7 })
+})
+
+test('a Run bench again refusal that comes back after New bench opened goes to the page\'s banner, not under the hidden head', async () => {
+  let release!: () => void
+  const gate = new Promise<void>(r => { release = r })
+  const m = await mount({ '/api/bench/again': async () => { await gate; return new Response(JSON.stringify({ error: 'preflight: no answer' }), { status: 502 }) } }, false, files)
+  await m.open()
+  await m.click('Run bench again')
+  await m.click('New bench')
+  release(); await settle()
+  const said = all(m.root).filter(n => n.props.role === 'alert' && textOf(n))
+  expect(said.map(textOf)).toEqual(['preflight: no answer'])
+  expect(classes(said[0])).not.toContain('again-err')
+})
+
+test('opening another bench takes the refusal of the one before away, even at the same n', async () => {
+  const bad = () => new Response(JSON.stringify({ errors: ['b1.json changed on disk'] }), { status: 400 })
+  const m = await mount({ '/api/bench/again': bad }, false, [files[0], { ...files[0], file: 'b2.json' }])
+  await m.open()
+  await m.click('Run bench again')
+  expect(all(m.root).filter(n => n.props.role === 'alert' && textOf(n)).map(textOf)).toEqual(['b1.json changed on disk'])
+  m.find(n => n.props.onClick && textOf(n).includes('b2.json') && !textOf(n).includes('b1.json'))!.props.onClick(); await settle()
+  expect(all(m.root).filter(n => n.props.role === 'alert' && textOf(n))).toEqual([])
+})
+
+test('a box outside 1-50 is said wrong beside it and Run bench again waits, with no trip to the server', async () => {
+  const m = await openAgain()
+  const says = () => all(m.root).find(n => n.props.id === 'again-says')!
+  for (const v of ['0', '51', '', '2.5']) {
+    await typeAgain(m, v)
+    expect([textOf(says()), says().props.class, againBox(m).props['aria-invalid']], v).toEqual([t('bench.nRange'), 'err', true])
+    expect(m.button('Run bench again')!.props.disabled, v).toBe(true)
+  }
+  await typeAgain(m, '7')
+  expect([says().props.class, againBox(m).props['aria-invalid'], m.button('Run bench again')!.props.disabled]).toEqual(['hint', undefined, false])
+  expect(m.calls).toEqual([])
 })
 
 test('changing n drops the question', async () => {

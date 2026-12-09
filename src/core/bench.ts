@@ -102,6 +102,8 @@ export function benchConsent(job: { task: string; size?: number; n: number; time
 
 /** Most harnesses one bench may take. */
 export const BENCH_MAX_HARNESSES = 8
+/** Runs per harness a new bench, or a bench run again with a new n, may ask for: a whole number from 1 to 50. */
+export const isRuns = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 50
 export const DEMO_HARNESSES = ['bare', 'tuned-nothink', 'tuned-hermes']
 /** tuned-nothink sets backend.think, which config.ts refuses on a hosted API (openai kind with a key): there demo runs tuned. */
 export const demoHarnesses = (kind?: string, apiKeyEnv?: string): string[] => kind === 'openai' && apiKeyEnv ? DEMO_HARNESSES.map(h => h === 'tuned-nothink' ? 'tuned' : h) : DEMO_HARNESSES
