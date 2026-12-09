@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import type { HarnessConfig, ServerInfo } from './api'
 import { PRESETS, FAMILIES, applyFamily, DEFAULT_PROMPTED_TEMPLATE, DEFAULT_PARSE_ERROR_HINT } from '../../src/core/prompts'
 import { TOOL_NAMES, REASONING_EFFORTS, keyNote, type ReasoningEffort } from '../../src/core/config'
@@ -19,6 +19,18 @@ const loadPicked = (el: HTMLSelectElement) => { const name = el.value; el.value 
 
 /** The focused control's own title, kept in view under the fold of a long form. */
 const hint = ref('')
+/** The foot sticks over the bottom of the column: once it shows the hint, a control it would cover moves up above it.
+ *  Measured after the render, since the hint's length sets the foot's height. Keyboard focus only (and text boxes): a
+ *  click focuses on mousedown, and a control moved before mouseup would lose the click. */
+const foot = ref<HTMLElement | null>(null)
+async function showHint(el: HTMLElement) {
+  hint.value = el.title ?? ''
+  await nextTick()
+  const f = foot.value, col = f?.closest?.('.col') // ?.(): the tests' renderer has no closest
+  if (!f || !col || !hint.value || !el.matches(':focus-visible')) return
+  const over = el.getBoundingClientRect().bottom + 8 - f.getBoundingClientRect().top
+  if (over > 0) col.scrollTop += over
+}
 const saveName = ref(config.value.name)
 watch(() => config.value.name, n => (saveName.value = n))
 /** Text a knob cannot take: the value stays, the box goes back to it, and the form says so (a silent drop looks like it worked).
@@ -55,7 +67,9 @@ const advOpen = (() => { try { return localStorage.getItem('lhb.advanced') === '
 const saveAdv = (open: boolean) => { try { localStorage.setItem('lhb.advanced', open ? '1' : '0') } catch { /* not kept */ } }
 const ollamaViaV1 = () => config.value.backend.kind === 'openai' && /:11434/.test(config.value.backend.baseUrl)
 /** The last preset or family button: what it was and the config either side of it, so Undo can put the old one back. */
-const swap = ref<{ what: string; before: HarnessConfig; after: HarnessConfig; changes?: { k: Key; p?: Record<string, string> }[] }>()
+const swap = ref<{ what: string; preset?: true; before: HarnessConfig; after: HarnessConfig; changes?: { k: Key; p?: Record<string, string> }[] }>()
+/** What that button did, said under its own row of buttons, where the click was. */
+const receipt = computed(() => { const s = swap.value; return !s ? '' : s.changes ? `${s.what}: ${s.changes.length ? s.changes.map(c => t(c.k, c.p)).join('; ') : t('form.familyNone')}` : t('form.presetReplaced', { k: s.what }) })
 const lastLine = (p: string) => p.trimEnd().split('\n').at(-1)!.trim()
 const copy = (c: HarnessConfig): HarnessConfig => JSON.parse(JSON.stringify(c))
 function applyPreset(k: keyof typeof PRESETS) {
@@ -67,7 +81,7 @@ function applyPreset(k: keyof typeof PRESETS) {
   // A family's own last line (/no_think…) goes with the prompt it was on: say so, as the family button does.
   const old = lastLine(before.systemPrompt)
   const lost = Object.values(FAMILIES).some(f => f.systemSuffix && f.systemSuffix === old) && lastLine(after.systemPrompt) !== old
-  swap.value = { what: k, before, after, ...(lost && { changes: [{ k: 'form.promptReplaced' as Key }, { k: 'family.removed' as Key, p: { line: old } }] }) }
+  swap.value = { what: k, preset: true, before, after, ...(lost && { changes: [{ k: 'form.promptReplaced' as Key }, { k: 'family.removed' as Key, p: { line: old } }] }) }
 }
 function undo() { if (swap.value) config.value = swap.value.before }
 function family(k: keyof typeof FAMILIES) {
@@ -165,7 +179,7 @@ onUnmounted(() => globalThis.removeEventListener?.('keydown', onKey))
 </script>
 
 <template>
-  <div class="cfg" @focusin="hint = ($event.target as HTMLElement).title ?? ''" @focusout="hint = ''">
+  <div class="cfg" @focusin="showHint($event.target as HTMLElement)" @focusout="hint = ''">
     <label class="section" for="f-harness-load" :title="t('h.harness')">Harness</label>
     <div class="row">
       <select id="f-harness-load" :title="t('h.harness')" @change="loadPicked($event.target as HTMLSelectElement)">
@@ -207,10 +221,10 @@ onUnmounted(() => globalThis.removeEventListener?.('keydown', onKey))
     <div v-if="locked()" class="hint">{{ t('form.locked', { knobs: locked() }) }}<span v-if="modelInfo?.takesFrom"> ({{ modelInfo.takesFrom }})</span></div>
 
     <div class="label section"><span :title="t('h.systemPrompt')">System prompt</span> <span v-for="(_, k) in PRESETS" :key="k"><button @click="applyPreset(k)">{{ k }}</button> </span></div>
-    <textarea aria-label="System prompt" :title="t('h.systemPrompt')" v-model="config.systemPrompt"></textarea>
+    <div v-if="swap?.preset" class="hint">{{ receipt }} <button class="link" @click="undo">Undo</button></div>
+    <textarea class="prompt" aria-label="System prompt" :title="t('h.systemPrompt')" v-model="config.systemPrompt"></textarea>
     <div class="label section"><span :title="t('h.family')">Model family</span> <span v-for="(f, k) in FAMILIES" :key="k"><button :title="t(`h.family.${k}`)" @click="family(k)">{{ k }}</button> </span></div>
-    <div v-if="swap?.changes" class="hint">{{ swap.what }}: {{ swap.changes.length ? swap.changes.map(c => t(c.k, c.p)).join('; ') : t('form.familyNone') }} <button class="link" @click="undo">Undo</button></div>
-    <div v-else-if="swap" class="hint">{{ t('form.presetReplaced', { k: swap.what }) }} <button class="link" @click="undo">Undo</button></div>
+    <div v-if="swap && !swap.preset" class="hint">{{ receipt }} <button class="link" @click="undo">Undo</button></div>
 
     <div class="label section" :title="t('h.tools')">Tools</div>
     <div class="row" style="flex-wrap:wrap">
@@ -266,6 +280,6 @@ onUnmounted(() => globalThis.removeEventListener?.('keydown', onKey))
       <div v-if="invalid && invalidAdv" class="warn" role="alert">{{ invalid }}</div>
     </div>
     </details>
-    <div class="field-hint">{{ hint }}</div>
+    <div ref="foot" class="field-hint">{{ hint }}</div>
   </div>
 </template>

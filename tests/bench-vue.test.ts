@@ -545,8 +545,8 @@ test('a Run bench again 400 does not appear under New bench\'s Start', async () 
   const bad = () => new Response(JSON.stringify({ errors: ['n must be an integer from 1 to 50'] }), { status: 400 })
   const m = await mount({ '/api/bench/again': bad }, false, files)
   await m.open()
-  await m.click('New bench')
   await m.click('Run bench again')
+  await m.click('New bench')
   expect(m.find(n => n.tag === 'ul' && n.props.role === 'alert')).toBeUndefined()
   expect(textOf(m.root)).toContain('n must be an integer from 1 to 50')
 })
@@ -1503,7 +1503,7 @@ test('in film mode the URL gets no bench, and the picker masks a model in a file
 })
 
 const n3 = { ...result, n: 3 }
-const againBox = (m: { root: N }) => all(m.root).find(n => n.tag === 'input' && n.props['aria-label'] === 'Runs per harness')!
+const againBox = (m: { root: N }) => all(m.root).find(n => n.tag === 'input' && n.props.id === 'again-n')!
 const typeAgain = async (m: { root: N }, v: string) => { const i = againBox(m); i.value = v; i.on.input.forEach(f => f({ target: i })); await settle() }
 const openAgain = async (res: unknown = n3, more: Opts = {}) => { const m = await mount({ '/api/bench/again': ask('h1') }, false, files, config.backend, { result: res, ...more }); await m.open(); return m }
 
@@ -1738,4 +1738,57 @@ test('only a harness name in New bench keeps to one line; its description and ot
   const css = readFileSync('web/src/style.css', 'utf8')
   expect(css).not.toMatch(/label\.check \{[^}]*white-space: nowrap/)
   expect(css).toMatch(/\.new-bench label\.check > span:not\(\.muted\) \{[^}]*white-space: nowrap/)
+})
+
+test('New bench is a view of its own: the open bench waits hidden under it; Cancel, Esc or a pick in the list leaves it', async () => {
+  const m = await mounted(fives(5, 0))
+  const page = m.find(n => classes(n).includes('layout') && classes(n).includes('bench'))!
+  const benchShown = () => !!m.button('Run bench again') && !!m.find(n => n.props.id === 'results')
+  expect(benchShown()).toBe(true)
+  await m.click('New bench')
+  expect(benchShown()).toBe(false)
+  expect(m.find(n => n.tag === 'h2' && textOf(n) === 'New bench')).toBeDefined()
+  await m.click('Cancel')
+  expect(benchShown()).toBe(true)
+  await m.click('New bench')
+  page.props.onKeydown({ key: 'Escape', target: { tagName: 'BUTTON' } }); await settle()
+  expect(benchShown()).toBe(true); expect(m.button('New bench')!.props['aria-expanded']).toBe(false)
+  await m.click('New bench')
+  runCard(m, 't00').props.onClick(); await settle()
+  expect(benchShown()).toBe(true)
+  expect(m.find(n => n.tag === 'h3' && classes(n).includes('run-head'))).toBeDefined()
+})
+
+test('the answer is a sentence under the header; the again box has a visible label; App\'s id lands on the main pane', async () => {
+  const m = await mount({}, false, files, config.backend, { result: fives(5, 4, 0), props: { id: 'content', tabindex: '-1' } })
+  await m.open()
+  const p = m.find(n => n.tag === 'p' && n.props.class === 'verdict')!
+  expect(textOf(p)).toBe('h2 (p 0.008) passes less often than h0. h1 is not told apart from h0.') // the vs cells: lower · p 0.008, not told apart
+  const label = m.find(n => n.tag === 'label' && n.props.for === 'again-n')!
+  expect(textOf(label)).toBe('runs per harness')
+  expect(all(m.root).filter(n => n.props.id === 'content').map(n => n.tag)).toEqual(['main'])
+  expect(classes(m.find(n => n.props.id === 'content')!)).toContain('col')
+})
+
+test('with New bench open, ⇄ on a card leaves it for the Diff, the open run\'s own card brings that run back, Esc on a box closes it', async () => {
+  const m = await mounted(duo(), { events: { tr12: [], tr14: [] } })
+  const card = (tr: string) => m.find(n => n.props.class === 'open' && textOf(n).includes(tr))!
+  const page = m.find(n => classes(n).includes('layout') && classes(n).includes('bench'))!
+  expect(page.props.tabindex).toBe('-1') // a click on blank space keeps focus in the page, so Esc reaches it
+  card('tr12').props.onClick(); await settle()
+  await m.click('New bench')
+  expect(m.find(n => n.tag === 'a' && n.props.href === '#results')).toBeUndefined() // its target is hidden
+  card('tr12').props.onClick(); await settle()
+  expect(m.button('New bench')!.props['aria-expanded']).toBe(false)
+  expect(runHead(m)).toBeDefined() // back, not closed
+  await m.click('New bench')
+  all(card('tr14').parent!).find(n => n.tag === 'button' && textOf(n) === '⇄')!.props.onClick(); await settle()
+  expect(m.button('New bench')!.props['aria-expanded']).toBe(false)
+  expect(all(m.root).find(n => n.props.class === 'diff')).toBeDefined()
+  await m.click('New bench')
+  page.props.onKeydown({ key: 'Escape', target: { tagName: 'INPUT', type: 'checkbox' } }); await settle()
+  expect(m.button('New bench')!.props['aria-expanded']).toBe(false)
+  await m.click('New bench')
+  page.props.onKeydown({ key: 'Escape', target: { tagName: 'INPUT', type: 'search' } }); await settle() // a search box's Esc is its own
+  expect(m.button('New bench')!.props['aria-expanded']).toBe(true)
 })

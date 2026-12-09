@@ -38,8 +38,9 @@ Running the package with no command does the same. The page has two tabs:
     keeps a plain `final`. The
     harness's own notes in a tool result (`note: identical call #N`, `note: miss #N`) get a row
     tagged `harness` under it. For an abort or an error, read the trace. While a run
-    is open, Workdir and Task fold into one bar with **Edit next run**, and closing the run brings
-    them back. Opening a run folds the form this way, so the trace gets the room. **Hide form** folds the form column to a narrow strip, so the trace gets the room;
+    is open, Workdir and Task fold into one row above the run's head: **Edit next run**, the next run's
+    task and **Run next** (what Run still needs is its hover until you compose), and closing the run brings
+    them back. The draft and To Workbench notices wait for the composer too. Opening a run folds the form this way, so the trace gets the room. **Hide form** folds the form column to a narrow strip, so the trace gets the room;
     the button then reads **Show form**. The Run row stays in view while no run is open or a run can
     be aborted; otherwise the run's header does. **Save as** asks before it overwrites a harness of
     the same name, ignoring case.
@@ -74,9 +75,10 @@ bench folds it), and each card in it shows the bench's task and each harness's r
 place across tabs and stops polling while another tab of the page is shown; a hidden browser page
 still polls every 30 s.
 
-A bench head is the file's name. A file that stopped before its last run says "not finished" (or
+A bench head is the file's name. Under it, one sentence answers the bench: which harnesses pass more or less
+often than the base (with p), which are not told apart from it, or that the base never finished a run. A file that stopped before its last run says "not finished" (or
 "stopped" when it was stopped) and "Ended at {done} of {n} runs", and **Open latest bench** opens
-the newest file. **Run bench again** has an n box beside it in the head; n goes into the consent's
+the newest file. **Run bench again** has a **runs per harness** box beside it in the head; n goes into the consent's
 text, so a yes to one n does not start another, and is sent only when it differs from the bench's
 own. The line under the head says what the bench's own n can tell apart; a different n in the box
 says what that n could tell, beside the box. Where two harnesses are not told apart, the vs column
@@ -95,8 +97,8 @@ loads that run's harness and backend as a copy and keeps your workdir; a notice 
 loaded and what replaced your backend (kind, host, model, and the key's env name when it is a valid
 name: a pasted key is never shown). The table has a **vs base** column: base is the first harness on
 the same model, and a row reads base, not told apart, or higher/lower with a p-value. The rate cell
-prints its interval under the band. **More columns** adds the plain table's columns and drops those
-that are all `-`; **What the columns mean** lists every visible header with its hint and the Wilson
+prints its interval under the band. **More columns** adds the plain table's columns, drops those
+that are all `-` and scrolls the table to them; a shade at the table's right edge says columns go on past it; **What the columns mean** lists every visible header with its hint and the Wilson
 note.
 
 `⇄`, named "Compare with the open run", opens the Diff and scrolls it into view. The Diff leads with
@@ -114,10 +116,12 @@ results. Anthropic thinking blocks are counted in no layer, and the line says so
 
 - **Reach.** In every tab the first Tab stops at **Skip to content**, which jumps to the tab's panel. After the tab bar come
   the per-tab links: in the Workbench **Skip to task** (the Task box, or **Edit next run** while a run is open) and
-  **Skip to runs**; in the Bench **Skip to results**. Tabs, form,
+  **Skip to runs**; in the Bench **Skip to content** lands on the main pane, past the bench list, and **Skip to results** on the table. Tabs, form,
   stage and run list are landmarks (navigation, region, main, complementary), and the tab you are on is marked current.
 - **Field hint.** Focusing a form control shows its hover hint in a strip at the foot of the form column, so it is
-  in view without scrolling; the strip is invisible while nothing is focused.
+  in view without scrolling; a control the strip would cover scrolls up above it, and the strip is invisible while
+  nothing is focused. A preset's receipt and **Undo** sit under the preset buttons, a family's under the family
+  buttons. The system prompt box grows with its text, up to half the screen.
 - **Names per run.** On a Runs card, `⇄`, A and B are named for the run (harness and start time, or its task when it has
   no harness), and in the Bench table `⇄` is named by harness and round. A and B show on hover or focus of the
   card and stay once set. `⇄` and the A/B marks compare differently: `⇄` sets two runs against each other, A/B groups N
@@ -132,7 +136,7 @@ results. Anthropic thinking blocks are counted in no layer, and the line says so
   keep their English captions under Ukrainian.
 
 `?film=1` (for example `http://127.0.0.1:7331/?film=1`) is for filming or showing the screen:
-larger, higher-contrast type, and model names, server addresses and paths under /tmp, /Users,
+larger, higher-contrast type, a form column that narrows before the stage does (to 300px), and model names, server addresses and paths under /tmp, /Users,
 /home, /var, /private replaced on display. The trace files are not changed. It is a convenience for showing a screen, **not a privacy guard**: text it does
 not recognise still shows, and an approval shows its command exactly as it will run. **Settings** has
 the same switch, **Film mode**: it writes `film=1` to the address and drops `bench=`. Film covers
@@ -148,7 +152,8 @@ the Runs list, and **Example bench** on the Bench tab, open the bench that ships
 - **Advanced** folds the rarer knobs of the form. Nothing is removed, and the fold shows how many of
   them are set. Each shipped harness carries a `description`, shown beside the picker.
 - **New bench** on the Bench tab starts a bench from the page: harnesses from `./harnesses`, a task,
-  `--n`, and the model of the Workbench form. When a picked harness has MCP servers, `loop.untilBash`,
+  `--n`, and the model of the Workbench form. It takes the open bench's place; **Cancel**, Esc or a pick
+  in the bench list brings that bench back. When a picked harness has MCP servers, `loop.untilBash`,
   a prompt hook or `tools.bashEnv`, the page first shows what will run without asking and starts once
   you tick the box. **Stop bench** stops it the way Ctrl-C does: the
   finished runs stay in the JSON.

@@ -126,6 +126,8 @@ const runTask = ref('')
 const composing = ref(true)
 /** Task, the preview and the run-keys hint stand while there is something to compose, and never over Groups. */
 const composerOn = computed(() => (!runId.value || composing.value) && !groupsOpen.value)
+/** An open run read, not composed: Edit next run and the next task join Run's row, so the run's own head comes next. */
+const bar = computed(() => !!runId.value && !composing.value && !groupsOpen.value)
 /** Film mode from Settings: the address bar follows. On, a bench file name leaves it (it can name a model); Bench writes it back when off. */
 function filmMode(on: boolean) { setFilm(on); patchUrl({ film: on ? '1' : undefined, bench: undefined }) }
 /** The form column folded to its Show form button. */
@@ -191,6 +193,9 @@ const refusalFix = computed(() => {
 const runFilter = ref('')
 const fmt = computed(() => new Intl.DateTimeFormat(lang.value, { dateStyle: 'short', timeStyle: 'short' }))
 const when = (ms: number) => fmt.value.format(ms)
+/** A card's ⇄ (another run of one's own is open, Groups is not) and its A/B marks (a main run): the task line leaves them room. */
+const canCompare = (id: string) => !!runId.value && !exampleOpen.value && id !== runId.value && !groupsOpen.value
+const markable = (r: RunSummary) => !r.agent || r.agent === 'main'
 /** What names a run to a screen reader: its harness and start, or its task when it has no harness (recorded before harness names existed). */
 const runName = (r: RunSummary) => shown(r.harness ? `${r.harness} ${when(r.started)}` : showableText(r.task), names.value)
 const listed = computed(() => {
@@ -427,8 +432,8 @@ watch(() => config.value.backend.model, () => {
       </section>
       <main class="col stage" ref="stage">
         <h2 class="head sr-only">Workbench</h2>
-        <div v-if="restored" class="hint" role="status">{{ t('app.restored') }}<template v-if="strippedDraft">. {{ t('app.restoredStripped') }}</template> <button @click="discardDraft">Discard</button></div>
-        <div v-if="fromBench" class="hint from-bench" role="status">{{ fromBenchText }} <button aria-label="Dismiss" @click="fromBench = undefined">×</button></div>
+        <div v-if="restored && composerOn" class="hint" role="status">{{ t('app.restored') }}<template v-if="strippedDraft">. {{ t('app.restoredStripped') }}</template> <button @click="discardDraft">Discard</button></div>
+        <div v-if="fromBench && composerOn" class="hint from-bench" role="status">{{ fromBenchText }} <button aria-label="Dismiss" @click="fromBench = undefined">×</button></div>
         <template v-if="composerOn">
         <label for="workdir" class="film-hide" :title="t('h.workdir')">Workdir</label>
         <div class="browse film-hide" @keydown.esc="browse = null">
@@ -450,13 +455,13 @@ watch(() => config.value.backend.model, () => {
         <label for="task" :title="t('h.task')">Task</label>
         <textarea id="task" ref="taskRef" v-model="task" class="task" @keydown.meta.enter.prevent="runKey" @keydown.ctrl.enter.prevent="runKey"></textarea>
         </template>
-        <div v-else-if="runId && !groupsOpen" class="row compose-bar" @keydown.esc="escClose"><button id="edit-next" ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ showableText(shown(task.trim().split('\n')[0], names)) }}</span></div>
         <div v-if="refusal" class="warn">{{ shown(refusal, names) }} <button v-if="refusalFix" @click="refusalFix.go()">{{ refusalFix.text }}</button></div>
-        <div class="row run-row" :class="{ stuck: !runId || canAbort() }">
-          <button class="primary" :title="composerOn ? t('app.runKeys') : undefined" @click="start" :disabled="!canRun()">{{ runId ? 'Run next' : 'Run' }}</button>
+        <div class="row run-row" :class="{ stuck: !runId || canAbort(), 'compose-bar': bar }" @keydown.esc="bar && escClose()">
+          <template v-if="bar"><button id="edit-next" ref="editRef" @click="editNext">Edit next run</button> <span class="task-line">{{ showableText(shown(task.trim().split('\n')[0], names)) }}</span></template>
+          <button class="primary" :title="composerOn ? t('app.runKeys') : bar && runBlock || undefined" @click="start" :disabled="!canRun()">{{ runId ? 'Run next' : 'Run' }}</button>
           <button v-if="canAbort()" @click="abort" :disabled="!canAbort()">Abort</button>
           <span aria-live="polite"><button v-if="waiting" class="link" @click="toApproval">waiting for your approval ↓</button><span v-else-if="running()" class="chip">running · turn {{ turnNow }}</span></span>
-          <span v-if="runBlock" class="muted">{{ runBlock }}</span>
+          <span v-if="runBlock && !bar" class="muted">{{ runBlock }}</span>
           <span class="err" role="alert">{{ shown(error, names) }}</span>
         </div>
         <Preview v-if="composerOn" :config="config" :base="baseConfig" :task="task" :info="modelInfo" :mcp-error="mcpError" :quiet="!config.backend.model" />
@@ -506,16 +511,15 @@ watch(() => config.value.backend.model, () => {
         <div v-if="groupA.length || groupB.length" class="abbar"><span>A: {{ groupA.length }} · B: {{ groupB.length }}</span><button v-if="!groupsOpen && groupA.length && groupB.length" :title="t('runs.compareGroups')" @click="showGroups(true)">Compare groups</button></div>
         <div class="runs">
           <div v-if="runFilter && !listed.length" class="muted">{{ shown(t('app.noMatch', { q: runFilter }), names) }} <button @click="runFilter = ''">Clear</button></div>
-          <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId, b: r.id === compareId && !groupsOpen }">
+          <div v-for="{ r, head, sub } in listed" :key="r.id" :class="{ card: 1, session: r.session, sub, on: r.id === runId, b: r.id === compareId && !groupsOpen }" :style="{ '--acts': +canCompare(r.id) + (markable(r) ? 2 : 0) }">
             <button class="open" @click="open(r.id, r.task, r.active)">
               <span class="line segs"><b>{{ r.harness }}</b><span v-if="head">session {{ head.session.slice(0, 4) }}…</span><span v-if="sub">↳ subagent {{ r.agentType ?? r.agent }}</span><span v-else-if="head">main</span></span>
-              <span class="line chips"><span :class="['chip', reasonTone(r.reason ?? 'running')]" :title="summaryCause(r.reason, r.turns) && t(summaryCause(r.reason, r.turns)!.k, summaryCause(r.reason, r.turns)!.p)">{{ reasonLabel(r.reason, r.check) }}</span> <span v-if="checkVerdict(r.check)" :class="['chip', 'solid', r.check ? 'ok' : 'err']">{{ checkVerdict(r.check) }}</span></span>
-              <span class="line muted meta"><span v-if="head?.subagents">{{ tn('count.subagents', head.subagents) }}</span><span>{{ when(r.started) }}</span><span v-if="r.turns != null">{{ tn('count.turns', r.turns) }}</span><span v-if="r.toolCallCount != null">{{ tn('count.calls', r.toolCallCount) }}</span></span>
+              <span class="line muted meta"><span class="chips"><span :class="['chip', reasonTone(r.reason ?? 'running')]" :title="summaryCause(r.reason, r.turns) && t(summaryCause(r.reason, r.turns)!.k, summaryCause(r.reason, r.turns)!.p)">{{ reasonLabel(r.reason, r.check) }}</span> <span v-if="checkVerdict(r.check)" :class="['chip', 'solid', r.check ? 'ok' : 'err']">{{ checkVerdict(r.check) }}</span></span><span v-if="head?.subagents">{{ tn('count.subagents', head.subagents) }}</span><span>{{ when(r.started) }}</span><span v-if="r.turns != null">{{ tn('count.turns', r.turns) }}</span><span v-if="r.toolCallCount != null">{{ tn('count.calls', r.toolCallCount) }}</span></span>
               <span class="line muted task" :title="shown(showableText(r.task), names)">{{ shown(showableText(r.task), names) }}</span>
             </button>
-            <div v-if="(runId && !exampleOpen && r.id !== runId && !groupsOpen) || !r.agent || r.agent === 'main'" class="actions">
-              <button v-if="runId && !exampleOpen && r.id !== runId && !groupsOpen" :title="t('trace.compare')" :aria-pressed="compareId === r.id" :aria-label="`Compare ${runName(r)} with the open run`" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
-              <template v-if="!r.agent || r.agent === 'main'"><button v-for="g in (['A', 'B'] as const)" :key="g" :class="{ mark: 1, on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :aria-label="`Mark ${runName(r)} run as ${g} (${g === 'A' ? 'before' : 'after'})`" :title="t(`runs.mark${g}`)" @click="mark(r.id, g)">{{ g }}</button></template>
+            <div v-if="canCompare(r.id) || markable(r)" class="actions">
+              <button v-if="canCompare(r.id)" :title="t('trace.compare')" :aria-pressed="compareId === r.id" :aria-label="`Compare ${runName(r)} with the open run`" @click="compareWith(compareId === r.id ? '' : r.id)">⇄</button>
+              <template v-if="markable(r)"><button v-for="g in (['A', 'B'] as const)" :key="g" :class="{ mark: 1, on: marks[r.id] === g }" :aria-pressed="marks[r.id] === g" :aria-label="`Mark ${runName(r)} run as ${g} (${g === 'A' ? 'before' : 'after'})`" :title="t(`runs.mark${g}`)" @click="mark(r.id, g)">{{ g }}</button></template>
             </div>
           </div>
         </div>

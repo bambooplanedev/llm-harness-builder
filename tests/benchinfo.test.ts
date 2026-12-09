@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { benchState, vsBase, analysisWords, apart, nApart, nSays, runsToTell, dur } from '../web/src/benchInfo'
+import { benchState, vsBase, verdictLine, analysisWords, apart, nApart, nSays, runsToTell, dur } from '../web/src/benchInfo'
 import { pPass, wilson, type BenchHarness } from '../src/core/bench'
 import { lang, t, tn } from '../web/src/i18n'
 import { uk } from '../web/src/uk'
@@ -158,6 +158,34 @@ describe('analysisWords', () => {
     try {
       expect(analysisWords({ ...none, edit: 't4', loop: 'a.js ×5 (zero 5)' }, { full: true })).toBe(`${uk['an.noStub']} · ${t('an.edit', { turn: 4 })} · ${tn('an.loop', 5, { path: 'a.js', kinds: `${uk['an.kind.zero']} ×5` })}`)
       expect(analysisWords({ ...none, loop: 'a.js ×1 (zero 1)' })).toBe(uk['an.loop.one'].replace('{path}', 'a.js').replace('{n}', '1').replace('{kinds}', `${uk['an.kind.zero']} ×1`))
+    } finally { lang.value = 'en' }
+  })
+})
+
+describe('verdictLine', () => {
+  const say = (hs: BenchHarness[], p: string[]) => verdictLine(hs, vsBase(hs, p), hs.map(h => h.name))
+  it('says per side who passes more or less often than the base, with p, and who is not told apart', () => {
+    const hs = [hb('tuned', 5, 5), hb('guard', 0, 5), hb('rule', 4, 5), hb('none', 3, 5)]
+    expect(say(hs, ['-', '0.008 (252)', '1.000 (252)', '0.4 (252)'])).toBe('guard (p 0.008) passes less often than tuned. rule and none are not told apart from tuned.')
+    expect(say([hb('a', 0, 5), hb('b', 5, 5), hb('c', 5, 5)], ['-', '0.008 (252)', '-'])).toBe('b (p 0.008) and c pass more often than a.')
+  })
+  it('one sentence group per model, each against its own base; nothing when nothing is compared', () => {
+    expect(say([hb('a', 5, 5, 'A'), hb('b', 0, 5, 'B'), hb('c', 4, 5, 'A'), hb('d', 4, 5, 'B')], ['-', '-', '-', '-'])).toBe('c is not told apart from a. d is not told apart from b.')
+    expect(say([hb('a', 5, 5, 'A'), hb('b', 0, 5, 'B')], ['-', '-'])).toBe('')
+    expect(say([hb('a', 5, 5), hb('b', 0, 0)], ['-', '-'])).toBe('')
+  })
+  it('a base that never finished says so instead of comparing', () => {
+    const never = hb('bare', 0, 3)
+    never.runs.forEach(r => (r.reason = 'aborted'))
+    expect(say([never, hb('b', 2, 3), hb('c', 0, 3)], ['-', '-', '-'])).toBe(t('bench.verdict.baseNever', { base: 'bare' }))
+  })
+  it('in Ukrainian the verb follows the count of names', () => {
+    lang.value = 'uk'
+    try {
+      const fill = (k: keyof typeof uk, names: string) => uk[k]!.replace('{names}', names).replace('{base}', 'a')
+      expect(say([hb('a', 5, 5), hb('b', 4, 5)], ['-', '-'])).toBe(fill('bench.verdict.same.one', 'b'))
+      expect(say([hb('a', 5, 5), hb('b', 4, 5), hb('c', 4, 5)], ['-', '-', '-'])).toBe(fill('bench.verdict.same.few', new Intl.ListFormat('uk', { type: 'conjunction' }).format(['b', 'c'])))
+      expect(uk['bench.verdict.same.one']).not.toBe(uk['bench.verdict.same.few'])
     } finally { lang.value = 'en' }
   })
 })

@@ -250,7 +250,7 @@ test('a live run says it waits for your approval, and its turn once a tool resul
   } finally { globalThis.EventSource = savedES }
 })
 
-test('a 120-character task is whole in the rail card, with its title; the meta segments are spans with no " · "', async () => {
+test('a 120-character task is whole in the rail card, on one line with its title; the meta segments are spans with no " · "', async () => {
   const task = 'w'.repeat(120)
   const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [{ id: 'r1', harness: 'oc', task, workdir: '', started: 1, active: false, turns: 2, toolCallCount: 3 }] })
   const card = all(app.root).find(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)) && textOf(n).includes('www'))!
@@ -259,10 +259,10 @@ test('a 120-character task is whole in the rail card, with its title; the meta s
   const meta = all(card).find(n => /\bmeta\b/.test(String(n.props.class)))!
   const segs = meta.children.filter(n => n.tag !== '#comment')
   expect(segs.every(n => n.tag === 'span' && !textOf(n).includes('·'))).toBe(true)
-  expect(segs.map(textOf)).toEqual([expect.any(String), '2 turns', '3 tool calls'])
+  expect(segs.map(textOf)).toEqual([expect.any(String), expect.any(String), '2 turns', '3 tool calls']) // how it ended, when
   const css = readFileSync('web/src/style.css', 'utf8')
   expect(css).toMatch(/\.rail \.meta > span, \.bench-head \.meta > span \{[^}]*white-space: nowrap/)
-  expect(css).toMatch(/span\.line\.task \{[^}]*-webkit-line-clamp: 2/)
+  expect(css).toMatch(/span\.line\.task \{[^}]*white-space: nowrap[^}]*padding-right: calc\(var\(--acts, 0\) \* 28px\)/)
 })
 
 test('the family note says what the button changed, and follows a language switch', async () => {
@@ -2708,6 +2708,23 @@ test('one "Skip to content" leads each of the four tabs and its target exists', 
   }
 })
 
+test('a field the hint foot would cover scrolls up above it once the hint shows; one in clear view does not move', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
+  const cfg = all(app.root).find(n => hasClass(n, 'cfg'))!
+  const col = { scrollTop: 100 }, foot = all(cfg).find(n => hasClass(n, 'field-hint'))! as N & Record<string, unknown>
+  foot.closest = (s: string) => (s === '.col' ? col : null)
+  foot.getBoundingClientRect = () => ({ top: 700 })
+  const field = (bottom: number, title = 'its hint', keyboard = true) => ({ title, getBoundingClientRect: () => ({ bottom }), matches: (s: string) => s === ':focus-visible' && keyboard })
+  cfg.props.onFocusin({ target: field(730) }); await settle()
+  expect(col.scrollTop).toBe(100 + 730 + 8 - 700)
+  cfg.props.onFocusin({ target: field(600) }); await settle()
+  expect(col.scrollTop).toBe(138)
+  cfg.props.onFocusin({ target: field(790, '') }); await settle() // no hint, no foot over it
+  expect(col.scrollTop).toBe(138)
+  cfg.props.onFocusin({ target: field(790, 'its hint', false) }); await settle() // a click: moved before mouseup, it would lose the click
+  expect(col.scrollTop).toBe(138)
+})
+
 test('focus on a field shows its hint in the sticky foot; focusout clears it', async () => {
   const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
   const cfg = all(app.root).find(n => hasClass(n, 'cfg'))!
@@ -2723,4 +2740,54 @@ test('the Evolve h2 holds the tab name only', async () => {
   const app = await mount({ ...base, '/api/harnesses': [] })
   await openWindow(app)
   expect(all(app.root).filter(n => n.tag === 'h2' && hasClass(n, 'head')).map(textOf)).toEqual(['Evolve'])
+})
+
+// ---- Layout: an open run read, not composed (App F3), the rail card (F9), the preset receipt (F6) --------------------
+test('reading a run: Edit next run, the next task and Run next are one row before the run head; what Run needs is its title until composing', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': firstRun({ reason: 'final' }), '/api/models': [] }, { storage: stored(NEW_HARNESS, { task: 'next task' }) })
+  const es = streamsOf()
+  try {
+    expect(restoredOf(app.root)).toBeDefined()
+    await openFirst(app)
+    es.streams[0].onmessage!(ev(0, { type: 'done', reason: 'final' })); await settle()
+    const row = all(app.root).find(n => hasClass(n, 'run-row'))!
+    expect(barOf(app.root)).toBe(row)
+    const kids = row.children.filter(n => n.tag !== '#comment' && n.tag !== '#text')
+    expect(kids.slice(0, 3).map(n => n.tag === 'button' ? textOf(n) : n.props.class)).toEqual(['Edit next run', 'task-line', 'Run next'])
+    expect(textOf(row)).not.toContain('Run needs')
+    expect(button(app.root, 'Run next')!.props.title).toBe('Run needs: ' + en['app.pickModel'])
+    const stage = all(app.root).find(n => n.tag === 'main')!, order = all(stage)
+    expect(order.indexOf(row)).toBeLessThan(order.indexOf(headOf(app.root)!))
+    expect(restoredOf(app.root)).toBeUndefined() // a notice about the form waits for the composer
+    await press(app.root, 'Edit next run')
+    expect(restoredOf(app.root)).toBeDefined()
+    expect(textOf(all(app.root).find(n => hasClass(n, 'run-row'))!)).toContain('Run needs: ' + en['app.pickModel'])
+  } finally { es.restore() }
+})
+
+test('a rail card leaves its task line room for the buttons it has: A and B on a main run, ⇄ once another run is open', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [
+    { id: 'r1', harness: 'hh', task: 'first task', workdir: '', started: 2, active: false, reason: 'final' },
+    { id: 'm1', harness: 'oc', task: 't', workdir: '', started: 1, active: false, session: 'aaaa1111-0000', agent: 'main' },
+    { id: 's1', harness: 'oc', task: 't', workdir: '', started: 0, active: false, session: 'aaaa1111-0000', agent: 'a1', parent: 'main', agentType: 'Explore' }] })
+  const es = streamsOf()
+  try {
+    const acts = () => all(app.root).filter(n => n.tag === 'div' && hasClass(n, 'card')).map(n => n.props.style['--acts'])
+    expect(acts()).toEqual([2, 2, 0])
+    await openFirst(app)
+    expect(acts()).toEqual([2, 3, 1])
+  } finally { es.restore() }
+})
+
+test('a preset\'s receipt and Undo sit under the preset buttons, above the prompt; a family\'s stay under the family buttons', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] })
+  const order = () => all(all(app.root).find(n => hasClass(n, 'cfg'))!)
+  const receipt = () => order().find(n => n.tag === 'div' && n.props.class === 'hint' && all(n).some(c => c.tag === 'button' && textOf(c) === 'Undo'))!
+  const familyRow = () => order().find(n => n.tag === 'div' && textOf(n).startsWith('Model family'))!
+  await press(app.root, 'strict-json')
+  expect(textOf(receipt())).toContain('strict-json: system prompt replaced')
+  expect(order().indexOf(receipt())).toBeLessThan(order().indexOf(promptOf(app.root)))
+  await press(app.root, 'qwen3')
+  expect(textOf(receipt())).toContain('qwen3: ')
+  expect(order().indexOf(receipt())).toBeGreaterThan(order().indexOf(familyRow()))
 })

@@ -96,3 +96,20 @@ export function vsBase(hs: BenchHarness[], pPass: string[]): ({ k: Key; p?: Reco
     return { k: b[0] > a[1] ? 'bench.vs.higher' : 'bench.vs.lower', p: { p: (pPass[i] ?? '-').split(' ')[0] } }
   })
 }
+
+/**
+ * The verdicts of `vsBase` as the bench's answer: per base (one per model), who passes more or less often than it and who
+ * is not told apart from it, the p beside each side taken; a base that never finished says so instead. '' with nothing compared.
+ */
+export function verdictLine(hs: BenchHarness[], vs: ReturnType<typeof vsBase>, labels: string[]): string {
+  const list = (xs: string[]) => new Intl.ListFormat(lang.value, { type: 'conjunction' }).format(xs)
+  return hs.flatMap((b, bi) => {
+    if (vs[bi]?.k !== 'bench.vs.base') return []
+    const others = hs.flatMap((h, i) => i !== bi && vs[i] && h.config.backend?.model === b.config.backend?.model ? [{ name: labels[i], v: vs[i]! }] : [])
+    if (others.some(o => o.v.k === 'bench.vs.baseNever')) return [t('bench.verdict.baseNever', { base: labels[bi] })]
+    return (['higher', 'lower', 'same'] as const).flatMap(w => {
+      const xs = others.filter(o => o.v.k === `bench.vs.${w}`).map(o => o.v.p?.p && o.v.p.p !== '-' ? `${o.name} (p ${o.v.p.p})` : o.name)
+      return xs.length ? [tn(`bench.verdict.${w}`, xs.length, { names: list(xs), base: labels[bi] })] : []
+    })
+  }).join(' ')
+}
