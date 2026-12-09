@@ -63,7 +63,7 @@ select {
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
   background-position: right 14px center, right 9px center; background-size: 5px 5px; background-repeat: no-repeat;
 }
-input:disabled, select:disabled, textarea:disabled { background: var(--sunk); border-color: var(--line); color: var(--muted); }
+input:disabled, select:disabled, textarea:disabled { background-color: var(--sunk); border-color: var(--line); color: var(--muted); }
 ::placeholder { color: var(--faint); opacity: 1; }
 textarea { min-height: 90px; line-height: 1.5; }
 button { font: 500 13px var(--sans); min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
@@ -159,7 +159,7 @@ button.open:focus-visible, button.turnrow:focus-visible, button.dir:focus-visibl
 .browse { position: relative; }
 .backdrop { position: fixed; inset: 0; z-index: 9; }
 /* Drops over the page below it; nothing under it moves. */
-.picker { position: absolute; top: 100%; left: 0; right: 0; z-index: 10; margin-top: -2px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font: 12px var(--mono); }
+.picker { position: absolute; top: 100%; left: 0; right: 0; z-index: 10; margin-top: -2px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); padding: 8px 10px; border: 1px solid var(--field-border); border-radius: 6px; background: var(--surface); font: 12px var(--mono); }
 .picker .row code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .picker .dirs { max-height: 280px; overflow: auto; }
 .picker .dirs > div { padding: 3px 6px; }

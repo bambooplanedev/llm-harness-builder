@@ -79,4 +79,12 @@ test('--muted meets 3:1 on surface and accent-bg in both themes', () => {
 test('field borders meet 3:1 (WCAG 1.4.11) on the field and on both backgrounds a field sits on, in both themes', () => {
   for (const th of [light, dark]) for (const bg of ['surface', 'bg']) expect(contrast(tok(th, 'field-border'), tok(th, bg))).toBeGreaterThanOrEqual(3)
   expect(css).toMatch(/input\[type=text\][^{]*textarea \{[^}]*border: 1px solid var\(--field-border\)/)
+  // the folder picker hangs over Workdir's bottom edge: drawn in --line it would cut that edge
+  expect(css.match(/\.picker \{([^}]*)\}/)?.[1]).toContain('border: 1px solid var(--field-border)')
+})
+
+test('a disabled field takes --sunk as background-color only: the shorthand would wipe a select\'s chevron', () => {
+  const off = css.match(/input:disabled, select:disabled, textarea:disabled \{([^}]*)\}/)?.[1] ?? ''
+  expect(off).toContain('background-color: var(--sunk)')
+  expect(off).not.toMatch(/background:/)
 })
