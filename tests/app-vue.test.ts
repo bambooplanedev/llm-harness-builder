@@ -912,8 +912,40 @@ test('runs rail: cards are buttons with a date, mark the open run, filter, and t
     box.value = 'SECOND'; box.on.input?.forEach(f => f({ target: box })); await settle()
     expect(cards().map(c => textOf(c))).toHaveLength(1); expect(textOf(cards()[0])).toContain('second task')
     all(cards()[0]).find(n => n.tag === 'button' && textOf(n) === 'A')!.props.onClick({ stopPropagation() {} }); await settle()
-    expect(textOf(app.root)).toContain('A: 1 · B: 0')
+    expect(['A: 1', 'B: 0'].map(c => all(app.root).some(n => n.tag === 'button' && textOf(n) === c))).toEqual([true, true])
   } finally { es.restore() }
+})
+
+test('the A and B counts show only their runs, Clear takes every mark off, and a reload in the tab keeps the marks of runs still listed', async () => {
+  const run = (id: string, task: string) => ({ id, harness: 'hh', task, workdir: '', started: 1, active: false, reason: 'final' })
+  // from before the reload: a mark, a mark on a run that is gone, and one that is no mark
+  const storage = new Map([['lhb.marks', JSON.stringify({ r1: 'A', gone: 'B', r2: 'C' })]])
+  const app = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [run('r1', 'first task'), run('r2', 'second task'), run('r3', 'third task')] }, { storage })
+  const cards = () => all(app.root).filter(n => n.tag === 'div' && /\bcard\b/.test(String(n.props.class)))
+  const tasks = () => cards().map(c => ['first', 'second', 'third'].find(w => textOf(c).includes(`${w} task`)))
+  const count = (g: 'A' | 'B') => all(app.root).find(n => n.tag === 'button' && textOf(n).startsWith(`${g}: `))!
+  const mark = async (task: string, g: 'A' | 'B') => { all(cards().find(c => textOf(c).includes(task))!).find(n => n.tag === 'button' && textOf(n) === g)!.props.onClick(); await settle() }
+  const openOf = (task: string) => all(cards().find(c => textOf(c).includes(task))!).find(n => n.props.class === 'open')
+  expect([textOf(count('A')), textOf(count('B')), count('B').props.disabled]).toEqual(['A: 1', 'B: 0', true])
+  expect(JSON.parse(storage.get('lhb.marks')!)).toEqual({ r1: 'A' })
+  await mark('third task', 'A')
+  count('A').props.onClick(); await settle()
+  expect([count('A').props['aria-pressed'], tasks()]).toEqual([true, ['first', 'third']])
+  // a run marked B leaves the A list, and the card that takes its place takes the focus
+  await mark('first task', 'B')
+  expect(tasks()).toEqual(['third'])
+  expect(focused).toBe(openOf('third task'))
+  // the last A gone, the list shows every run again
+  await mark('third task', 'A')
+  expect([count('A').props.disabled, count('A').props['aria-pressed'], tasks()]).toEqual([true, false, ['first', 'second', 'third']])
+  await mark('second task', 'A')
+  // a reload in the same tab keeps them
+  const again = await mount({ '/api/harnesses': [], '/api/models': [], '/api/runs': [run('r1', 'first task'), run('r2', 'second task'), run('r3', 'third task')] }, { storage })
+  expect(['A: 1', 'B: 1'].map(c => all(again.root).some(n => n.tag === 'button' && textOf(n) === c))).toEqual([true, true])
+  // Clear takes its bar away and hands the focus to the list's card, the one that had it last
+  all(app.root).find(n => n.tag === 'button' && n.props['aria-label'] === 'Clear marks')!.props.onClick(); await settle()
+  expect([all(app.root).some(n => n.props.class === 'abbar'), JSON.parse(storage.get('lhb.marks')!)]).toEqual([false, {}])
+  expect(focused).toBe(openOf('third task'))
 })
 
 test('a session card\'s first line is spans, with no " · " glyph between segments', async () => {

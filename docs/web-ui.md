@@ -98,8 +98,10 @@ edit, a loop on a path with its kinds of failed edit, a reread, an unanswered la
 The open run has a heading with its verdict, why it ended, **To Workbench** and ×. **To Workbench**
 loads that run's harness and backend as a copy and keeps your workdir; a notice names what was
 loaded and what replaced your backend (kind, host, model, and the key's env name when it is a valid
-name: a pasted key is never shown). The table has a **vs base** column: base is the first harness on
-the same model, and a row reads base, not told apart, or higher/lower with a p-value. The rate cell
+name: a pasted key is never shown). The table has a **vs** column, its head naming the base (**vs tuned**): base is
+the first harness on the same model, unless the radio button in another row's vs cell made that row the base (on
+this page only: the rows stay put, and vs, the brackets, p, the per-PASS columns and the CLI text all follow it; another
+file starts over). A row reads base, not told apart, or higher/lower with a p-value. The rate cell
 prints its interval under the band, and on the other rows marks the base's interval with brackets
 `[ ]`. **More columns** adds the plain table's columns, drops those
 that are all `-` and scrolls the table to them; a shade at the table's right edge says columns go on past it; **What the columns mean** lists every visible header with its hint and the Wilson
@@ -131,7 +133,8 @@ results. Anthropic thinking blocks are counted in no layer, and the line says so
 - **Names per run.** On a Runs card, `⇄`, A and B are named for the run (harness and start time, or its task when it has
   no harness), and in the Bench table `⇄` is named by harness and round. A and B show on hover or focus of the
   card and stay once set. `⇄` and the A/B marks compare differently: `⇄` sets two runs against each other, A/B groups N
-  runs against M.
+  runs against M. Above the list, **A: n** and **B: n** show only that side's runs (press again for all of them),
+  **Clear** takes every mark off, and the marks outlive a reload of the tab (a run no longer listed loses its mark).
 - **Anatomy colours.** System and tools, which every turn repeats, are two greys; history and tool results, the layers
   that grow, are plum and teal, hues that none of the PASS, warning, error or link colours use, with or without red-green colour blindness. Any two
   layers differ in lightness too, since any two can touch (tools is empty in prompted mode, history can be thin), so a

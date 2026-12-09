@@ -236,8 +236,16 @@ async function startNew() {
     backend: { kind: b.kind, baseUrl: b.baseUrl, model: b.model, ...b.apiKeyEnv ? { apiKeyEnv: b.apiKeyEnv } : {} } }
   await start(accept => api.benchNew({ ...body, accept }), undefined, () => { newOpen.value = false })
 }
-// Per-success costs against the first harness on the same model (the same rule as evolve) and the tool-use means; '-' where a run did not report.
-// p is up to 20000 shuffles per number per harness, and a poll hands over a new result every two seconds: it is redone only when a run came in or the file changed.
+/** Rows made the base by hand (by label, the last one picked last). The numbers are worked out on `ranked`, these rows first, the last
+ *  picked foremost: the first harness on a model, the base of every vs, bracket, p and per-PASS column (and of the CLI), is then the one
+ *  picked last on it. `back` puts per-row results in the page's order again: rows keep their place. Per file. */
+const baseBy = ref<string[]>([])
+const order = computed(() => { const r = (i: number) => baseBy.value.indexOf(labels.value[i]); return [...(result.value?.harnesses ?? []).keys()].sort((a, b) => r(b) - r(a)) })
+const ranked = computed(() => order.value.map(i => result.value!.harnesses[i]))
+const back = <T,>(xs: T[]): T[] => order.value.map((_, i) => xs[order.value.indexOf(i)])
+const makeBase = (label: string) => { baseBy.value = [...baseBy.value.filter(l => l !== label), label] }
+// Per-success costs against the base (the same rule as evolve) and the tool-use means; '-' where a run did not report.
+// p is up to 20000 shuffles per number per harness, and a poll hands over a new result every two seconds: it is redone only when a run came in, the base or the file changed.
 let pKey = '', pMemo: string[][] = [], pText = ''
 const more = ref(false)
 /** On, the table scrolls to the first added column, just past the harness column that stays put; off, back to the start. */
@@ -252,9 +260,9 @@ async function toggleMore() {
 }
 /** What More columns adds, in the plain table's order: wide, p, then the measured extras (not med $: the default table has a cost column). A column of only '-' is dropped. */
 const moreCols = computed(() => {
-  const hs = result.value?.harnesses ?? [], key = `${result.value?.date}/${runs.value.length}`
-  if (key !== pKey) { pMemo = pCells(hs); pText = formatTable(hs, { wide: true }); pKey = key }
-  const x = extraCols(hs), w = wideCells(hs)
+  const hs = ranked.value, key = `${result.value?.date}/${runs.value.length}/${order.value}`
+  if (key !== pKey) { pMemo = back(pCells(hs)); pText = formatTable(hs, { wide: true }); pKey = key }
+  const x = extraCols(result.value?.harnesses ?? []), w = back(wideCells(hs))
   const cols = [...WIDE_HEAD.map((head, i) => ({ head, hint: t('h.wide'), cells: w.map(c => c[i]) })),
     ...P_HEAD.map((head, i) => ({ head, hint: t('h.p'), cells: pMemo.map(c => c[i]) })),
     ...x.head.flatMap((head, i) => head === 'med $' ? [] : [{ head, hint: t(EXTRA_HINT[head]), cells: x.rows.map(r => r[i]) }])]
@@ -268,12 +276,12 @@ const EXTRA_HINT: Record<string, 'h.toolChars' | 'h.medErrs' | 'h.guardBlocks' |
 // The default table's PASS p, redone on the same key as pMemo: one test per harness, not seven.
 let passKey = '', passMemo: string[] = []
 const passP = computed(() => {
-  const key = `${result.value?.date}/${runs.value.length}`
-  if (key !== passKey) { passMemo = pPass(result.value?.harnesses ?? []); passKey = key }
+  const key = `${result.value?.date}/${runs.value.length}/${order.value}`
+  if (key !== passKey) { passMemo = pPass(ranked.value); passKey = key }
   return passMemo
 })
 /** Each harness's verdict against its base; the column shows when one harness has one. */
-const vs = computed(() => vsBase(result.value?.harnesses ?? [], passP.value))
+const vs = computed(() => back(vsBase(ranked.value, passP.value)))
 /** The same verdicts as one answer under the header. */
 const verdict = computed(() => verdictLine(result.value?.harnesses ?? [], vs.value, labels.value))
 /** What n runs per harness can tell apart, as one sentence ('' for a count the server would refuse). */
@@ -299,7 +307,8 @@ const plainTable = computed(() => { moreCols.value; const l = pText.split('\n'),
 /** The headers of the table as drawn, each with its hint: the table and "What the columns mean" read this one list. */
 const heads = computed(() => [
   { head: 'harness', cls: '', hint: t('bench.colHarness') }, { head: 'pass', cls: 'n', hint: t('h.pass') }, { head: 'rate · 95% interval', cls: '', hint: t('h.rate') },
-  ...vs.value.some(Boolean) ? [{ head: 'vs base', cls: '', hint: t('h.vsBase') }] : [],
+  // one model: the head names its base; with several, each row's own base says "base"
+  ...vs.value.some(Boolean) ? [{ head: benchModels(ranked.value).length === 1 ? `vs ${shown(labels.value[order.value[0]], names.value)}` : 'vs base', cls: '', hint: t('h.vsBase') }] : [],
   { head: 'how runs ended', cls: '', hint: t('h.reasons') }, { head: 'med turns', cls: 'n', hint: t('h.medTurns') }, { head: 'med time', cls: 'n', hint: t('h.medTime') },
   ...hasCost.value ? [{ head: 'med cost', cls: 'n', hint: t('h.medCost') }] : [], ...hasPeak.value ? [{ head: 'peak tok', cls: 'n', hint: t('h.peak') }] : [],
   ...more.value ? moreCols.value.map(c => ({ head: c.label, cls: 'n more', hint: c.hint })) : []])
@@ -307,7 +316,7 @@ const heads = computed(() => [
 const labels = computed(() => result.value ? rowNames(result.value.harnesses) : [])
 /** Per row, the base harness's interval (null on the base itself, on a row without a base, and when the base never finished: it has no rate). */
 const baseIv = computed(() => (result.value?.harnesses ?? []).map((h, i) => {
-  const b = vs.value[i] && vs.value[i]!.k !== 'bench.vs.base' && vs.value[i]!.k !== 'bench.vs.baseNever' ? result.value!.harnesses.find(o => o.config.backend?.model === h.config.backend?.model) : undefined
+  const b = vs.value[i] && vs.value[i]!.k !== 'bench.vs.base' && vs.value[i]!.k !== 'bench.vs.baseNever' ? ranked.value.find(o => o.config.backend?.model === h.config.backend?.model) : undefined
   return b && wilson(b.pass, b.runs.length)
 }))
 /** "What the columns mean": one entry per hint, the heads sharing it joined. */
@@ -379,7 +388,7 @@ function openFile(f: string) {
   // in film mode no file name goes to the URL: it can name a model
   if (!props.example) patchUrl({ bench: film.value ? undefined : f })
   leaveNew(); closeDiff(); drop(); pickerOpen.value = false; fileFilter.value = ''; if (film.value) listFolded.value = true
-  file.value = f; more.value = false; sel.value = 'live'; result.value = null; analysis.value = {}; active.value = null; events.value = []
+  file.value = f; more.value = false; baseBy.value = []; sel.value = 'live'; result.value = null; analysis.value = {}; active.value = null; events.value = []
   unsub?.(); unsub = null
   restart()
   void nextTick(() => pickerRef.value?.focus())
@@ -563,7 +572,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
                     <small class="muted ci-num">{{ ci(h.pass, h.runs.length).map(x => x.toFixed(2)).join('–') }}</small></template>
                   <span v-else class="muted">-</span>
                 </td>
-                <td v-if="vs.some(Boolean)" class="vs"><template v-if="vs[hi]"><span :title="vs[hi]!.k === 'bench.vs.same' ? vsTitle(vs[hi]!) || undefined : undefined">{{ t(vs[hi]!.k, vs[hi]!.p) }}<template v-if="vs[hi]!.need !== undefined">{{ ' ' }}<small class="vs-need">{{ vs[hi]!.need === 'same' ? t('bench.vs.sameRate') : vs[hi]!.need === 'past' ? t('bench.vs.past') : tn('bench.vs.needs', vs[hi]!.need as number) }}</small></template></span></template><span v-else class="muted">-</span></td>
+                <td v-if="vs.some(Boolean)" class="vs"><span v-if="vs[hi]" class="vs-row"><input type="radio" class="base-pick" :name="`base ${h.config.backend?.model}`" :checked="vs[hi]!.k === 'bench.vs.base'" :aria-label="`${shown(labels[hi], names)} as base`" :title="t('bench.makeBase')" @change="makeBase(labels[hi])"><span :title="vs[hi]!.k === 'bench.vs.same' ? vsTitle(vs[hi]!) || undefined : undefined">{{ t(vs[hi]!.k, vs[hi]!.p) }}<template v-if="vs[hi]!.need !== undefined">{{ ' ' }}<small class="vs-need">{{ vs[hi]!.need === 'same' ? t('bench.vs.sameRate') : vs[hi]!.need === 'past' ? t('bench.vs.past') : tn('bench.vs.needs', vs[hi]!.need as number) }}</small></template></span></span><span v-else class="muted">-</span></td>
                 <td class="reasons"><span v-for="(v, k) in h.reasons" :key="k" :class="['chip', reasonTone(String(k))]">{{ k }} ×{{ v }}</span></td>
                 <td class="n">{{ h.median.turns }}</td>
                 <td class="n">{{ dur(h.median.ms) }}</td>

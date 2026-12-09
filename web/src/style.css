@@ -156,7 +156,9 @@ button.open:focus-visible, button.turnrow:focus-visible, button.dir:focus-visibl
 .runs .card:not(:hover):not(:focus-within) .actions button.mark:not(.on) { visibility: hidden; }
 .runs .actions button.on { background: var(--accent-bg); color: var(--accent); }
 .col.rail > input[type=search] { width: 100%; margin-bottom: 8px; }
-.abbar { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 -20px 8px; padding: 8px 20px; background: var(--bg); border-bottom: 1px solid var(--line); font: 12px var(--mono); }
+/* the counts and Clear on one line; Compare groups, when there is something to compare, wraps under them in the 280px rail */
+.abbar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 0 -20px 8px; padding: 8px 20px; background: var(--bg); border-bottom: 1px solid var(--line); font: 12px var(--mono); }
+.ab-marks { display: flex; gap: 4px; }
 .browse { position: relative; }
 .backdrop { position: fixed; inset: 0; z-index: 9; }
 /* Drops over the page below it; nothing under it moves. */
@@ -226,10 +228,12 @@ table.bench td.reasons { white-space: normal; } table.bench td.reasons .chip { m
 .ci .tick.mid { left: 50%; } .ci .tick.end { left: auto; right: 0; }
 .ci .pt { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 5px; background: var(--text); }
 .ci-num { display: block; }
-/* The verdict against the base: "not told apart" on one line with the runs it needs under it, "lower · p 0.008" balanced into two.
-   8.4em = 14 characters of the mono (.6em each; ch falls back to .5em with this font). */
-table.bench td.vs { white-space: normal; text-wrap: balance; min-width: 8.4em; }
+/* The verdict against the base: "not told apart" on one line beside the base radio (13px, then a 4px gap) with the runs it needs
+   under it, "lower · p 0.008" balanced into two. 8.4em = 14 characters of the mono (.6em each; ch falls back to .5em with this font). */
+table.bench td.vs { white-space: normal; text-wrap: balance; min-width: calc(8.4em + 17px); }
 table.bench td.vs small.vs-need { display: block; }
+table.bench td.vs .vs-row { display: flex; align-items: baseline; gap: 4px; }
+table.bench td.vs .base-pick { margin: 0; flex: none; }
 .chip { display: inline-block; padding: 1px 7px; border-radius: 4px; font: 500 12px var(--mono); white-space: nowrap; background: var(--sunk); color: var(--text); }
 .chip.ok { background: var(--ok-bg); color: var(--ok); } .chip.err { background: var(--err-bg); color: var(--err); } .chip.warn { background: var(--warn-bg); color: var(--warn); }
 .chip.solid.ok { background: var(--ok); color: var(--bg); } .chip.solid.err { background: var(--err); color: var(--bg); }
