@@ -262,21 +262,46 @@ const fives = (...passes: number[]) => ({ ...result, n: 5, harnesses: passes.map
   runs: [0, 1, 2, 3, 4].map(i => ({ round: i + 1, verdict: i < pass ? 'PASS' : 'FAIL', reason: 'final', turns: 2, toolCalls: 1, parseErrors: 0, ms: 100, workdir: '/tmp/wd', trace: `t${hi}${i}` })) })) })
 const cells = (m: Awaited<ReturnType<typeof mount>>) => all(table(m)).filter(n => n.tag === 'tr').slice(1).map(tr => all(tr).filter(n => n.tag === 'td').map(textOf))
 
-test('the default table has a vs base column', async () => {
+test('the default table has a vs column, its head naming the base', async () => {
   const m = await mounted(fives(5, 4, 0))
-  const at = names(m).indexOf('vs base')
+  const at = names(m).indexOf('vs h0')
   expect(at).toBe(names(m).indexOf('rate · 95% interval') + 1)
   expect(heads(m)[at].props.title).toBe(t('h.vsBase'))
   expect(cells(m).map(c => c[at])).toEqual(['base', 'not told apart needs ~33 runs each', 'lower · p 0.008'])
   // a harness alone on its model has no base: no column of dashes
-  expect(names(await mounted(fives(5)))).not.toContain('vs base')
+  expect(names(await mounted(fives(5))).some(n => n.startsWith('vs '))).toBe(false)
+})
+
+test('any row can be made the base: the head, vs, brackets, p and the plain table follow it, the rows stay put, another file starts over', async () => {
+  const m = await mounted(fives(5, 4, 0))
+  const radios = () => all(table(m)).filter(n => n.tag === 'input' && n.props.type === 'radio')
+  expect(radios().map(r => [r.props.checked, r.props['aria-label'], r.props.title])).toEqual([[true, 'h0 as base', t('bench.makeBase')], [false, 'h1 as base', t('bench.makeBase')], [false, 'h2 as base', t('bench.makeBase')]])
+  radios()[2].props.onChange(); await settle()
+  const at = names(m).indexOf('vs h2')
+  expect(at).toBe(names(m).indexOf('rate · 95% interval') + 1)
+  expect(cells(m).map(c => c[0])).toEqual(['h0', 'h1', 'h2'])
+  expect(cells(m).map(c => c[at])).toEqual(['higher · p 0.008', expect.stringMatching(/^not told apart/), 'base'])
+  expect(radios().map(r => r.props.checked)).toEqual([false, false, true])
+  // the base's brackets move to the other rows; its own row has none
+  const brackets = () => all(table(m)).filter(n => n.props.class === 'base-lo').length
+  expect(brackets()).toBe(2)
+  expect(all(all(table(m)).filter(n => n.tag === 'tr')[3]).some(n => n.props.class === 'base-lo')).toBe(false)
+  await m.click('More columns')
+  expect(cells(m).map(c => c[names(m).indexOf('p · PASS')])).toEqual([expect.stringMatching(/^0\.008/), expect.any(String), '-'])
+  // the CLI's table is the one it prints with the base first
+  expect(textOf(m.find(n => n.tag === 'pre')!).split('\n')[1]).toMatch(/^h2\b/)
+  // a second pick on the same model takes over; picking the first row again gives the file's own base back
+  radios()[1].props.onChange(); await settle()
+  expect(names(m)).toContain('vs h1')
+  radios()[0].props.onChange(); await settle()
+  expect(names(m)).toContain('vs h0')
 })
 
 test('only the "not told apart" vs cell carries the hover', async () => {
   const m = await mounted(fives(5, 4, 0))
-  const at = names(m).indexOf('vs base')
+  const at = names(m).indexOf('vs h0')
   const title = (row: number) => all(all(table(m)).filter(n => n.tag === 'tr').slice(1)[row]).filter(n => n.tag === 'td')[at]
-  const spans = (row: number) => all(title(row)).filter(n => n.tag === 'span').map(n => n.props.title)
+  const spans = (row: number) => all(title(row)).filter(n => n.tag === 'span' && n.props.class !== 'vs-row').map(n => n.props.title)
   expect([spans(0), spans(2)]).toEqual([[undefined], [undefined]])
   expect(spans(1)[0]).toContain('5 runs per harness')
 })
