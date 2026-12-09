@@ -54,10 +54,10 @@ Running the package with no command does the same. The page has two tabs:
     loaded it; and the loaded name when that cannot be checked. ⌘S does nothing while a save is running, on a held key, or while the MCP servers box holds invalid JSON. It never says Saved when the write failed. A name is 1 to 64 Latin letters,
     digits, `_`, `.` or `-`, not dots alone; another is refused before anything is sent. A failed Save as or load is said under the name row, a failed Browse or
     Create demo project under Workdir, and anything else in the Run row; each goes on that action's next success.
-  - **The address.** The tab, the open run, the open bench and a pinned trace live in the page's query
-    (`?tab=bench`, `run`, `bench`, `trace`), so a reload or a link comes back to them. `run`, `bench` and `trace` are used only
+  - **The address.** The tab, the open run, the open bench, its picked base and a pinned trace live in the page's query
+    (`?tab=bench`, `run`, `bench`, `base`, `trace`), so a reload or a link comes back to them. `run`, `bench` and `trace` are used only
     when the server's own list has them, and `tab` only when it names one of the four tabs; a malformed value is removed from the address at load. The
-    example run and example bench are never in the address, and `bench` is not written in film mode.
+    example run and example bench are never in the address, and `bench` and `base` are not written in film mode.
     Pages are sent with `x-frame-options: DENY`, so they cannot be framed.
 - **Bench** shows a `bench` run, whether it is still going in another terminal or finished long ago:
   its table, the live trace of the run in flight, and **Run bench again**, which repeats it into a
@@ -99,8 +99,8 @@ The open run has a heading with its verdict, why it ended, **To Workbench** and 
 loads that run's harness and backend as a copy and keeps your workdir; a notice names what was
 loaded and what replaced your backend (kind, host, model, and the key's env name when it is a valid
 name: a pasted key is never shown). The table has a **vs** column, its head naming the base (**vs tuned**): base is
-the first harness on the same model, unless the radio button in another row's vs cell made that row the base (on
-this page only: the rows stay put, and vs, the brackets, p, the per-PASS columns and the CLI text all follow it; another
+the first harness on the same model, unless the radio button in another row's vs cell made that row the base (one per model, kept in the
+address as row numbers, `base=2`: the rows stay put, and vs, the brackets, p, the per-PASS columns and the CLI text all follow it; another
 file starts over). A row reads base, not told apart, or higher/lower with a p-value. The rate cell
 prints its interval under the band, and on the other rows marks the base's interval with brackets
 `[ ]`. **More columns** adds the plain table's columns, drops those
@@ -150,7 +150,7 @@ results. Anthropic thinking blocks are counted in no layer, and the line says so
 larger, higher-contrast type, a form column that narrows before the stage does (to 300px), and model names, server addresses and paths under /tmp, /Users,
 /home, /var, /private replaced on display. The trace files are not changed. It is a convenience for showing a screen, **not a privacy guard**: text it does
 not recognise still shows, and an approval shows its command exactly as it will run. **Settings** has
-the same switch, **Film mode**: it writes `film=1` to the address and drops `bench=`. Film covers
+the same switch, **Film mode**: it writes `film=1` to the address and drops `bench=` and `base=`. Film covers
 Workbench and Bench, and also hides Evolve's repo row and Proxy's upstream.
 
 On a first open, with no runs yet, **Start here** (always English), under the request preview, walks through three steps: open a

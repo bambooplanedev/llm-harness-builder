@@ -26,7 +26,7 @@ const draft = readDraft()
 /** The query at load: the tab is taken as it is; the run only once the server lists it (onMounted). */
 const fromUrl = readUrlState(globalThis.location?.search ?? '')
 { // a malformed value is never used, and leaves the address bar before Bench reads it
-  const q = new URLSearchParams(globalThis.location?.search ?? ''), bad = (['tab', 'run', 'bench', 'trace'] as const).filter(k => q.has(k) && !fromUrl[k])
+  const q = new URLSearchParams(globalThis.location?.search ?? ''), bad = (['tab', 'run', 'bench', 'trace', 'base'] as const).filter(k => q.has(k) && !fromUrl[k])
   if (bad.length) patchUrl(Object.fromEntries(bad.map(k => [k, undefined])))
 }
 const tab = ref<'workbench' | 'bench' | 'evolve' | 'proxy'>(fromUrl.tab ?? 'workbench')
@@ -148,7 +148,7 @@ const composerOn = computed(() => (!runId.value || composing.value) && !groupsOp
 /** An open run read, not composed: Edit next run and the next task join Run's row, so the run's own head comes next. */
 const bar = computed(() => !!runId.value && !composing.value && !groupsOpen.value)
 /** Film mode from Settings: the address bar follows. On, a bench file name leaves it (it can name a model); Bench writes it back when off. */
-function filmMode(on: boolean) { setFilm(on); patchUrl({ film: on ? '1' : undefined, bench: undefined }) }
+function filmMode(on: boolean) { setFilm(on); patchUrl({ film: on ? '1' : undefined, bench: undefined, base: undefined }) }
 /** The form column folded to its Show form button. */
 const formFolded = ref(false)
 /** The run this page started. Run is about it, not about any run opened from the list (a live proxy session among them). */

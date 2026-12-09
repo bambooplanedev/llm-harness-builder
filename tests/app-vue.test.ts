@@ -2599,8 +2599,8 @@ test('?tab=bench&run=r1 opens Bench; r1 opens only because it is listed', async 
   } finally { es.restore() }
 })
 
-test('a malformed tab, run, bench or trace leaves the URL at load; other keys stay', async () => {
-  await mount({ ...base, '/api/harnesses': [] }, { search: '?tab=admin&run=a/b&bench=../x.json&trace=x%20y&film=1' })
+test('a malformed tab, run, bench, trace or base leaves the URL at load; other keys stay', async () => {
+  await mount({ ...base, '/api/harnesses': [] }, { search: '?tab=admin&run=a/b&bench=../x.json&trace=x%20y&base=1--2&film=1' })
   expect(globalThis.location.search).toBe('?film=1')
 })
 
@@ -2784,8 +2784,8 @@ test('Settings\' Film mode turns film on and off and keeps it in the URL', async
   } finally { setFilm(false) }
 })
 
-test('turning film on with a bench open leaves no bench= in the URL', async () => {
-  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] }, { search: '?bench=b1.json&trace=aabbccdd' })
+test('turning film on with a bench open leaves no bench= and no base= in the URL', async () => {
+  const app = await mount({ '/api/harnesses': [], '/api/runs': [], '/api/models': [] }, { search: '?bench=b1.json&base=1&trace=aabbccdd' })
   try {
     all(app.root).find(n => n.tag === 'input' && n.props.type === 'checkbox' && textOf(n.parent!).includes('Film mode'))!.props.onChange({ target: { checked: true } }); await settle()
     expect(globalThis.location.search).toBe('?trace=aabbccdd&film=1')
