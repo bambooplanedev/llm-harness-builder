@@ -17,6 +17,7 @@ export const en = {
   'app.runKeys': '⌘↵ or Ctrl+↵ runs',
   'app.discard': 'The form has changes that are not saved. Replace them?',
   'app.overwrite': 'A harness named "{name}" already exists. Overwrite it?',
+  'app.badName': 'a harness name is 1 to 64 letters, digits, _ . or -, and not dots alone',
   'app.overwriteChanged': 'harnesses/{name}.json changed on disk since you loaded it. Overwrite it?',
   'app.modelsError': 'cannot list models: {message}',
   'app.infoError': 'cannot read what the model takes: {message}',

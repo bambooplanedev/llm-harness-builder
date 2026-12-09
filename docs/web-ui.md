@@ -52,7 +52,7 @@ Running the package with no command does the same. The page has two tabs:
     **Save as**, or ⌘S / Ctrl+S, writes `harnesses/<name>.json`. It asks before replacing a file in three
     cases: a name you did not load, ignoring case; the loaded name when the file changed on disk since you
     loaded it; and the loaded name when that cannot be checked. ⌘S does nothing while a save is running, on a held key, or while the MCP servers box holds invalid JSON. It never says Saved when the write failed. A name is 1 to 64 letters,
-    digits, `_`, `.` or `-`. A failed Save as or load is said under the name row, a failed Browse or
+    digits, `_`, `.` or `-`, not dots alone; another is refused before anything is sent. A failed Save as or load is said under the name row, a failed Browse or
     Create demo project under Workdir, and anything else in the Run row; each goes on that action's next success.
   - **The address.** The tab, the open run, the open bench and a pinned trace live in the page's query
     (`?tab=bench`, `run`, `bench`, `trace`), so a reload or a link comes back to them. `run`, `bench` and `trace` are used only

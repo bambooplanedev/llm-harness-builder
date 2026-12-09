@@ -1704,7 +1704,7 @@ test('a refused Save as shows the error, no Saved line, keeps "unsaved changes" 
 test('Save as and load errors show under the form\'s name row, Browse\'s under Workdir, none in the Run row; each goes on its next success', async () => {
   const answers: Record<string, unknown> = { ...base, '/api/harnesses': [{ name: 'tuned' }, { name: 'bare' }], '/api/harnesses/tuned': harness({ name: 'tuned' }),
     '/api/harnesses/bare': new Response(JSON.stringify({ error: 'boom' }), { status: 500 }),
-    '/api/dirs?path=': new Response(JSON.stringify({ error: 'no such folder' }), { status: 400 }) }
+    '/api/dirs?path=': () => new Response(JSON.stringify({ error: 'no such folder' }), { status: 400 }) }
   const app = await mount(answers)
   const alerts = () => all(app.root).filter(n => n.props.role === 'alert' && textOf(n))
   const inside = (n: N, cls: string) => { for (let p = n.parent; p; p = p.parent) if (String(p.props.class).split(' ').includes(cls)) return true; return false }
@@ -1716,22 +1716,27 @@ test('Save as and load errors show under the form\'s name row, Browse\'s under W
   await press(app.root, 'Browse…')
   expect(alerts().map(textOf)).toEqual(['no such folder'])
   expect(inside(alerts()[0], 'browse')).toBe(true)
+  const wd = all(app.root).find(n => n.props.id === 'workdir')!; wd.value = '/w'; wd.on.input.forEach((f: (e: object) => void) => f({ target: wd })); await settle()
+  expect(alerts()).toEqual([]) // it was about the folder typed before
+  wd.value = ''; wd.on.input.forEach((f: (e: object) => void) => f({ target: wd })); await settle()
+  await press(app.root, 'Browse…')
+  expect(alerts().map(textOf)).toEqual(['no such folder'])
   answers['/api/dirs?path='] = { path: '/w', parent: null, dirs: [] }
   await press(app.root, 'Browse…')
   expect(alerts()).toEqual([])
 })
 
-test('Save as a name with # never reaches another harness\'s file: the name goes into the URL encoded, and the refusal shows under it', async () => {
-  const rule = 'a harness name is 1 to 64 letters, digits, _ . or -'
-  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }),
-    '/api/harnesses/tuned%23x': new Response(JSON.stringify({ error: rule }), { status: 400 }) })
+test('Save as a name outside the rule sends nothing and says the rule: # would cut the URL to tuned\'s file, ., .. or an empty name to another route', async () => {
+  const app = await mount({ ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) })
   await app.load('tuned')
-  const box = nameBox(app.root); box.value = 'tuned#x'; box.on.input.forEach((f: (e: object) => void) => f({ target: box })); await settle()
   const c = counting()
-  await press(app.root, 'Save as')
+  for (const name of ['tuned#x', 'a/b', '..', '']) {
+    const box = nameBox(app.root); box.value = name; box.on.input.forEach((f: (e: object) => void) => f({ target: box })); await settle()
+    await press(app.root, 'Save as')
+    expect(all(app.root).filter(n => n.props.role === 'alert' && textOf(n)).map(textOf), name).toEqual([en['app.badName']])
+  }
   expect(c.asked).toEqual([])
-  expect([puts(app), puts(app, 'tuned%23x')]).toEqual([0, 1])
-  expect(all(app.root).filter(n => n.props.role === 'alert' && textOf(n)).map(textOf)).toEqual([rule])
+  expect(app.calls.filter(c => c.body && c.url.startsWith('/api/harnesses'))).toEqual([])
 })
 
 test('a failed load leaves loaded as it was', async () => {

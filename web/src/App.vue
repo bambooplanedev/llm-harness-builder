@@ -236,6 +236,8 @@ const useVersion = async (name: string, keep: boolean) => { if (await load(name,
  *  another harness of that name in any case. The loaded file unchanged, gone (404 and no longer listed), or a new name: saved without asking. */
 async function saveAs(name: string) {
   if (saving.value) return
+  // the server's rule for a file name, and not dots alone: fetch folds `.` and `..` out of the path, and an empty name leaves none
+  if (!/^[\w.-]{1,64}$/.test(name) || /^\.+$/.test(name)) { formError.value = t('app.badName'); formFolded.value = false; return }
   saving.value = true
   try {
     let ask = ''
@@ -324,6 +326,7 @@ const approve = (callId: string, ok: boolean) => api.approve(runId.value, callId
 const abort = () => api.abort(runId.value).catch(e => (error.value = e.message))
 /** The folder picker: the server lists folders, since a browser never tells a page an absolute path. */
 const browse = ref<Awaited<ReturnType<typeof api.dirs>> | null>(null)
+watch(workdir, () => (workdirError.value = '')) // it was about the folder typed before
 const browseTo = (p: string) => api.dirs(p).then(d => { browse.value = d; workdirError.value = '' }).catch(e => (workdirError.value = e.message))
 /** The demo project made from this page, and Check's verdict on it: shown here only, never written to the trace. */
 const demoDir = ref(''); const verdict = ref<'PASS' | 'FAIL' | ''>('')
@@ -340,7 +343,7 @@ async function toModel() { tab.value = 'workbench'; formFolded.value = false; aw
 function toWorkbench(c: HarnessConfig, from: string) {
   if (!discard()) return
   const was = config.value.backend
-  config.value = JSON.parse(JSON.stringify(c)); rebase(); loaded.value = ''; loadedFile.value = ''; saved.value = ''; restored.value = false; strippedDraft.value = false
+  config.value = JSON.parse(JSON.stringify(c)); rebase(); loaded.value = ''; loadedFile.value = ''; saved.value = ''; restored.value = false; strippedDraft.value = false; formError.value = ''
   const { kind, baseUrl, model, apiKeyEnv } = config.value.backend
   const changed = kind !== was.kind || baseUrl !== was.baseUrl || model !== was.model || apiKeyEnv !== was.apiKeyEnv
   fromBench.value = { harness: c.name, bench: from, ...changed ? { backend: { kind, baseUrl, model, apiKeyEnv } } : {} }
@@ -351,7 +354,7 @@ function toWorkbench(c: HarnessConfig, from: string) {
 function discardDraft() {
   if (!discard()) return
   config.value = structuredClone(NEW_HARNESS); rebase()
-  workdir.value = ''; task.value = DEMO_TASK; loaded.value = ''; loadedFile.value = ''; saved.value = ''; restored.value = false; strippedDraft.value = false
+  workdir.value = ''; task.value = DEMO_TASK; loaded.value = ''; loadedFile.value = ''; saved.value = ''; restored.value = false; strippedDraft.value = false; formError.value = ''
   clearDraft()
 }
 /** Kept while there is anything to lose: an edit, a task of one's own, a workdir. A fresh page keeps nothing. */

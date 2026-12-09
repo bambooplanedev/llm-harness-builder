@@ -1552,6 +1552,29 @@ test('the box starts at the bench\'s n; Run bench again sends n only when it dif
   expect(m.calls[1].body).toEqual({ file: 'b1.json', n: 7 })
 })
 
+test('a Run bench again refusal that comes back after New bench opened goes to the page\'s banner, not under the hidden head', async () => {
+  let release!: () => void
+  const gate = new Promise<void>(r => { release = r })
+  const m = await mount({ '/api/bench/again': async () => { await gate; return new Response(JSON.stringify({ error: 'preflight: no answer' }), { status: 502 }) } }, false, files)
+  await m.open()
+  await m.click('Run bench again')
+  await m.click('New bench')
+  release(); await settle()
+  const said = all(m.root).filter(n => n.props.role === 'alert' && textOf(n))
+  expect(said.map(textOf)).toEqual(['preflight: no answer'])
+  expect(classes(said[0])).not.toContain('again-err')
+})
+
+test('opening another bench takes the refusal of the one before away, even at the same n', async () => {
+  const bad = () => new Response(JSON.stringify({ errors: ['b1.json changed on disk'] }), { status: 400 })
+  const m = await mount({ '/api/bench/again': bad }, false, [files[0], { ...files[0], file: 'b2.json' }])
+  await m.open()
+  await m.click('Run bench again')
+  expect(all(m.root).filter(n => n.props.role === 'alert' && textOf(n)).map(textOf)).toEqual(['b1.json changed on disk'])
+  m.find(n => n.props.onClick && textOf(n).includes('b2.json') && !textOf(n).includes('b1.json'))!.props.onClick(); await settle()
+  expect(all(m.root).filter(n => n.props.role === 'alert' && textOf(n))).toEqual([])
+})
+
 test('a box outside 1-50 is said wrong beside it and Run bench again waits, with no trip to the server', async () => {
   const m = await openAgain()
   const says = () => all(m.root).find(n => n.props.id === 'again-says')!

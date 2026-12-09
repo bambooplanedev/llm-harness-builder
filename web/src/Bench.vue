@@ -153,7 +153,8 @@ const newErrors = ref<string[]>([])
 const againN = ref<number | ''>(5)
 /** The box is said wrong beside it, and Run bench again waits, before any trip to the server. */
 const againOk = computed(() => againN.value === result.value?.n || isRuns(againN.value))
-/** Why Run bench again was refused, under the head its box is in: it goes when the box changes or the next start. */
+/** Why Run bench again was refused, under the head its box is in. It goes with the question (`drop`: the box changes, another bench opens, New bench)
+ *  and on the next start; a refusal that comes back after that is about what is gone, and goes to the page's banner. */
 const againError = ref('')
 const againCall: Call = accept => { const n = againN.value; return api.benchAgain(file.value, accept, n === result.value?.n ? undefined : n as number) }
 const again = () => start(againCall)
@@ -163,10 +164,10 @@ const pending = ref<{ call: Call; text: string; hash: string; changed: boolean; 
 const accepted = ref(false)
 /** The question goes when what it was asked about goes; an answer still on its way is then not shown. */
 let asks = 0
-const drop = () => { pending.value = undefined; newErrors.value = []; asks++ }
+const drop = () => { pending.value = undefined; newErrors.value = []; againError.value = ''; asks++ }
 // By file and by its n, never by the result object: a poll brings a new one every 2 s and must not wipe a box being typed in.
 watch(() => `${file.value}\n${result.value?.n}`, () => { if (result.value) againN.value = result.value.n })
-watch(againN, () => { drop(); againError.value = '' })
+watch(againN, drop)
 /** Both Cancels take away the panel their button was in: focus goes back to New bench. */
 const newRef = shallowRef<HTMLElement | null>(null)
 const toNew = () => void nextTick(() => newRef.value?.focus())
@@ -185,7 +186,7 @@ async function start(call: Call, accept?: string, done?: () => void) {
     own.value = r.file; openFile(r.file)
   } catch (e) {
     const errs = (e as { errors?: string[] }).errors // `done` is New bench's own; Run bench again's go under its box
-    if (errs?.length && done && !pending.value) newErrors.value = errs; else if (call === againCall) againError.value = (e as Error).message; else error.value = (e as Error).message
+    if (errs?.length && done && !pending.value) newErrors.value = errs; else if (call === againCall && my === asks) againError.value = (e as Error).message; else error.value = (e as Error).message
   } finally { starting.value = false }
 }
 async function stop() {

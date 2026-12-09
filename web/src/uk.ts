@@ -12,6 +12,7 @@ export const uk: Record<Key, string> = {
   'app.runKeys': '⌘↵ або Ctrl+↵ запускає',
   'app.discard': 'У формі є незбережені зміни. Замінити їх?',
   'app.overwrite': 'Харнес із назвою "{name}" уже існує. Перезаписати його?',
+  'app.badName': 'назва харнеса — від 1 до 64 літер, цифр, _ . або -, і не самі крапки',
   'app.overwriteChanged': 'harnesses/{name}.json змінився на диску після того, як ви його завантажили. Перезаписати його?',
   'app.modelsError': 'не вдалося отримати список моделей: {message}',
   'app.infoError': 'не вдалося дізнатися, що приймає модель: {message}',
