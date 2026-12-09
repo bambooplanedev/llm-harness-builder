@@ -502,8 +502,14 @@ test('New bench says every reason Start waits at once, the runs box among them, 
   expect(m.button('Start')!.props.disabled).toBe(true)
   expect(m.button('Start')!.parent!.children.map(textOf)).toEqual(expect.arrayContaining(['Pick a model in Workbench', t('bench.needHarness'), t('bench.nRange')]))
   expect(m.find(n => n.tag === 'span' && n.props.class === 'warn' && textOf(n) === '(none picked)')).toBeDefined()
+  expect([box.props['aria-invalid'], box.props['aria-describedby']]).toEqual([true, 'new-n-wrong'])
+  expect(m.find(n => n.props.id === 'new-n-wrong')!.props.class).toBe('err')
+  await m.pick('a')
+  expect(textOf(m.root)).not.toContain('runs of') // no count from a number that is not one
   box.value = '5'; box.on.input.forEach(f => f({ target: box })); await settle()
   expect(textOf(m.root)).not.toContain(t('bench.nRange'))
+  expect(box.props['aria-invalid']).toBeUndefined()
+  expect(textOf(m.root)).toContain('runs of')
 })
 
 /** The Task select's v-model reads the option the page marks selected. */

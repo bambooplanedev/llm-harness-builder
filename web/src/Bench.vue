@@ -498,18 +498,18 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', onVisible);
         <div class="row">
           <label><b>Task</b> <select v-model="task"><option v-for="(_, name) in BENCH_TASKS" :key="name" :value="name">{{ name }}</option></select></label>
           <label v-if="BENCH_TASKS[task]"><b>size</b> <input type="number" min="1" :max="BENCH_TASKS[task]" v-model.number="size"> <span class="muted">{{ t(`bench.size.${task.replace(/\d$/, '')}` as Key, { max: BENCH_TASKS[task] }) }}</span></label>
-          <label><b>runs per harness</b> <input type="number" min="1" max="50" v-model.number="runsPer"></label>
+          <label><b>runs per harness</b> <input type="number" min="1" max="50" :aria-invalid="!isRuns(runsPer) || undefined" aria-describedby="new-n-wrong" v-model.number="runsPer"></label>
         </div>
         <div class="hint">{{ t(`bench.task.${task}` as Key) }}</div>
         <div class="hint" aria-live="polite">{{ nSaysLine(runsPer) }}</div>
-        <div v-if="picked.length" class="warn">{{ tn('bench.runsWarn', picked.length * runsPer, { task }) }}</div>
+        <div v-if="picked.length && isRuns(runsPer)" class="warn">{{ tn('bench.runsWarn', picked.length * runsPer, { task }) }}</div>
         <div class="warn block">{{ t('bench.autoApproves') }}</div>
         <div class="row start-row">
           <button class="primary" :disabled="starting || !picked.length || !props.backend.model || !isRuns(runsPer)" @click="startNew">{{ starting ? 'Starting…' : 'Start' }}</button>
           <button @click="toggleNew(); toNew()">Cancel</button>
           <button v-if="!props.backend.model" @click="emit('toModel')">Pick a model in Workbench</button>
           <span v-if="!picked.length" class="muted">{{ t('bench.needHarness') }}</span>
-          <span v-if="!isRuns(runsPer)" class="err">{{ t('bench.nRange') }}</span>
+          <span v-if="!isRuns(runsPer)" id="new-n-wrong" class="err">{{ t('bench.nRange') }}</span>
           <ul v-if="newErrors.length" class="err" role="alert"><li v-for="e in newErrors" :key="e">{{ shown(e, names) }}</li></ul>
         </div>
       </div>

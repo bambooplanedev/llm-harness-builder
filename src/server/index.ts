@@ -4,10 +4,10 @@ import { readFile, readdir, writeFile, mkdir, mkdtemp, rm, stat, realpath } from
 import type { ChildProcess } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { RunStore, WorkdirBusyError, safeName } from './runs.js'
+import { RunStore, WorkdirBusyError } from './runs.js'
 import { refusal } from '../core/origin.js'
 import { proxies as proxyRunner } from './proxies.js'
-import { validateConfig, backendErrors, keyProblem, type HarnessConfig, type RunParams } from '../core/config.js'
+import { validateConfig, backendErrors, keyProblem, safeName, type HarnessConfig, type RunParams } from '../core/config.js'
 import { validateWorkdir } from '../core/tools/sandbox.js'
 import { createBackend, type Backend } from '../core/backends/index.js'
 import { keyRedactor } from '../core/redact.js'
@@ -30,9 +30,9 @@ export type ServerOpts = { port: number; runsDir: string; harnessesDir: string; 
 const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' }
 const MAX_BODY_BYTES = 5e6
 
-/** Runs per harness the page may ask for: New bench and Run bench again share it. */
+/** Why a runs per harness outside isRuns, or a harness name outside safeName, is refused. */
 const RUNS_ERROR = 'n must be an integer from 1 to 50'
-const HARNESS_NAME_ERROR = 'a harness name is 1 to 64 letters, digits, _ . or -'
+const HARNESS_NAME_ERROR = 'a harness name is 1 to 64 Latin letters, digits, _ . or -'
 /** A bench JSON the page may name: one plain segment ending in .json. */
 const benchName = (f: unknown): f is string => typeof f === 'string' && safeName(f) && f.endsWith('.json')
 /** The words for a key the environment of serve does not hold, or undefined. */

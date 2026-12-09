@@ -571,6 +571,19 @@ test('Load v1 into the form puts tuned.v1 in the form on the Workbench tab', asy
   expect(dialogOf(app.root)).toBeUndefined()
 })
 
+test('a Load v1 that fails goes to the Workbench tab, where the form says why', async () => {
+  const answers: Record<string, unknown> = evolved({})
+  const app = await mount(answers)
+  await openWindow(app)
+  button(app.root, 'Use v1')!.props.onClick(); await settle()
+  answers['/api/harnesses/tuned.v1'] = new Response(JSON.stringify({ error: 'boom' }), { status: 500 })
+  button(app.root, 'Load v1 into the form')!.props.onClick(); await settle()
+  expect(dialogOf(app.root)).toBeUndefined()
+  const said = all(app.root).filter(n => n.props.role === 'alert' && textOf(n))
+  expect(said.map(textOf)).toEqual(['boom'])
+  expect(said[0].parent!.props.class).toBe('cfg')
+})
+
 test('Load v1 over unsaved edits asks; a no keeps the Evolve tab and its review, a yes loads and goes to Workbench', async () => {
   const app = await mount(evolved({}))
   const b = all(app.root).find(n => n.props['aria-label'] === 'System prompt')!
@@ -1737,6 +1750,34 @@ test('Save as a name outside the rule sends nothing and says the rule: # would c
   }
   expect(c.asked).toEqual([])
   expect(app.calls.filter(c => c.body && c.url.startsWith('/api/harnesses'))).toEqual([])
+})
+
+test('a Browse answer about a folder no longer typed is dropped', async () => {
+  let release!: () => void
+  const gate = new Promise<void>(r => { release = r })
+  const app = await mount({ ...base, '/api/harnesses': [], '/api/dirs?path=%2Fnope': async () => { await gate; return new Response(JSON.stringify({ error: 'ENOENT /nope' }), { status: 400 }) } })
+  const wd = all(app.root).find(n => n.props.id === 'workdir')!
+  const type = async (v: string) => { wd.value = v; wd.on.input.forEach((f: (e: object) => void) => f({ target: wd })); await settle() }
+  await type('/nope')
+  await press(app.root, 'Browse…')
+  await type('/home/me/proj')
+  release(); await settle()
+  expect(all(app.root).filter(n => n.props.role === 'alert' && textOf(n))).toEqual([])
+})
+
+test('Save as whose write went through says Saved; a list that then fails to come back is said in the Run row, not as a failed save', async () => {
+  const answers: Record<string, unknown> = { ...base, '/api/harnesses': [{ name: 'tuned' }], '/api/harnesses/tuned': harness({ name: 'tuned' }) }
+  const app = await mount(answers)
+  await app.load('tuned')
+  await editPrompt(app.root, 'MINE')
+  answers['/api/runs'] = new Response(JSON.stringify({ error: 'runs: boom' }), { status: 500 })
+  counting().answer = true
+  await press(app.root, 'Save as')
+  expect(puts(app)).toBe(1)
+  expect(stateOf(app.root)).toBe(en['form.saved'].replace('{name}', 'tuned'))
+  const said = all(app.root).filter(n => n.props.role === 'alert' && textOf(n))
+  expect(said.map(textOf)).toEqual(['runs: boom'])
+  expect(said[0].parent!.props.class).not.toBe('cfg')
 })
 
 test('a failed load leaves loaded as it was', async () => {

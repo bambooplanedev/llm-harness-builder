@@ -2,7 +2,7 @@
 import { ref, shallowRef, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { api, type Delta, type EvolveStatus, type HarnessConfig, type HarnessEvent, type RunSummary, type ServerInfo } from './api'
 import { DEMO_TASK } from '../../src/core/prompts'
-import { isLoopbackUrl, listsModelsByItself, KEY_ENV } from '../../src/core/config'
+import { isLoopbackUrl, listsModelsByItself, KEY_ENV, safeName } from '../../src/core/config'
 import { knobsOff } from '../../src/core/knobs'
 import { stable } from '../../src/core/diff'
 import { showableText } from '../../src/core/events'
@@ -222,22 +222,23 @@ async function refreshLists() { harnessNames.value = (await api.harnesses()).map
  *  harness's own backend is the only usable one. True when the form was replaced, false on a refused discard. */
 async function load(name: string, keepBackend = false) {
   if (!name || saving.value) return false // a Save as in flight writes the form it started with, not one loaded under it
+  formError.value = ''
   const keeps = keepBackend || !!config.value.backend.model
   if (!discard(keeps)) return false
   let c: HarnessConfig, file: string
   try { c = await api.harness(name); file = await digest(c) } catch (e) { formError.value = (e as Error).message; formFolded.value = false; return false } // the form and what it came from stay
   config.value = { ...c, backend: keeps ? config.value.backend : c.backend }
-  rebase(); loaded.value = name; loadedFile.value = file; saved.value = ''; restored.value = false; strippedDraft.value = false; fromBench.value = undefined; formFolded.value = false; formError.value = ''
+  rebase(); loaded.value = name; loadedFile.value = file; saved.value = ''; restored.value = false; strippedDraft.value = false; fromBench.value = undefined; formFolded.value = false; error.value = ''
   return true
 }
-/** Evolve's Load vN: the tab changes only once the form holds the version, so a refused discard keeps the review. */
-const useVersion = async (name: string, keep: boolean) => { if (await load(name, keep)) tab.value = 'workbench' }
+/** Evolve's Load vN: the tab changes once the form holds the version, or to show why it could not; a refused discard keeps the review. */
+const useVersion = async (name: string, keep: boolean) => { if (await load(name, keep) || formError.value) tab.value = 'workbench' } // a failed load is said in the form
 /** Asks only when the write could replace something the form did not come from: the loaded file changed on disk since, or
  *  another harness of that name in any case. The loaded file unchanged, gone (404 and no longer listed), or a new name: saved without asking. */
 async function saveAs(name: string) {
   if (saving.value) return
-  // the server's rule for a file name, and not dots alone: fetch folds `.` and `..` out of the path, and an empty name leaves none
-  if (!/^[\w.-]{1,64}$/.test(name) || /^\.+$/.test(name)) { formError.value = t('app.badName'); formFolded.value = false; return }
+  // the server's rule, and not dots alone: fetch folds `.` and `..` out of the path, and an empty name leaves none
+  if (!safeName(name) || /^\.+$/.test(name)) { formError.value = t('app.badName'); formFolded.value = false; return }
   saving.value = true
   try {
     let ask = ''
@@ -263,7 +264,7 @@ async function saveAs(name: string) {
     const out = JSON.parse(JSON.stringify(outbound(config.value))), kept = JSON.parse(JSON.stringify(config.value)), file = await digest(out)
     await api.saveHarness(name, out)
     baseConfig.value = kept; loaded.value = name; loadedFile.value = file; saved.value = name; restored.value = false; strippedDraft.value = false; fromBench.value = undefined
-    await refreshLists()
+    await refreshLists().catch(e => (error.value = (e as Error).message)) // the file is written: a list that fails to come back is not a failed save
   } catch (e) { formError.value = (e as Error).message; formFolded.value = false } finally { saving.value = false }
 }
 /** The recorded run on screen from Start here: its summary and PASS/FAIL, since `runs` lists only the page's own. */
@@ -326,8 +327,9 @@ const approve = (callId: string, ok: boolean) => api.approve(runId.value, callId
 const abort = () => api.abort(runId.value).catch(e => (error.value = e.message))
 /** The folder picker: the server lists folders, since a browser never tells a page an absolute path. */
 const browse = ref<Awaited<ReturnType<typeof api.dirs>> | null>(null)
-watch(workdir, () => (workdirError.value = '')) // it was about the folder typed before
-const browseTo = (p: string) => api.dirs(p).then(d => { browse.value = d; workdirError.value = '' }).catch(e => (workdirError.value = e.message))
+let browseAsk = 0
+watch(workdir, () => { workdirError.value = ''; browseAsk++ }) // it was about the folder typed before; so is a listing still on its way
+const browseTo = (p: string) => { const ask = ++browseAsk; api.dirs(p).then(d => { if (ask === browseAsk) { browse.value = d; workdirError.value = '' } }).catch(e => { if (ask === browseAsk) workdirError.value = e.message }) }
 /** The demo project made from this page, and Check's verdict on it: shown here only, never written to the trace. */
 const demoDir = ref(''); const verdict = ref<'PASS' | 'FAIL' | ''>('')
 const createDemo = () => api.demo().then(d => { workdir.value = demoDir.value = d.workdir; browse.value = null; workdirError.value = '' }).catch(e => (workdirError.value = e.message))
